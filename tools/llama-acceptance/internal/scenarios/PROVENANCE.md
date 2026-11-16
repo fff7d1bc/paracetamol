@@ -42,5 +42,15 @@ epsilon/0 at 74K, epsilon/0 extending to approximately 114K, then zeta/2 at 16K.
 Near-pool occupancy must be observed independently. This sequence conditions the
 maintained reproducer; it does not prove a particular physical k-pool span or an
 optimized kernel launch. Those require separate native traces/operator gates.
-Media is a newly generated 64-by-64 solid red/blue PNG, with no external assets.
+Media comprises original synthetic 64-by-64 opaque solid red/blue PNGs, with no
+external assets. Their complete data URLs are frozen in `advanced.go`, preserving
+the original Go 1.26 encoder output and existing media identity hashes without
+depending on future encoder compression choices. The manifest hashes those exact
+request bytes, not an independently editable color descriptor. Tests decode every
+pixel and require the expected dimensions, color and opacity; changing a pixel or
+encoding requires review of the frozen identity. Raw request evidence is unchanged.
+This source/provenance change still changes the full fixture manifest, so old and
+new runner results remain comparison-incompatible; no result schema change or
+compatibility bypass is introduced. Generate both comparison arms with the same
+reviewed runner revision.
 Four worker markers are new synthetic inputs and do not imply measured overlap.

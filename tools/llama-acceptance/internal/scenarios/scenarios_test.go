@@ -1,10 +1,17 @@
 package scenarios
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"reflect"
 	"strings"
 	"sync"
@@ -802,7 +809,62 @@ func TestFourWorkersDoNotMixMarkers(t *testing.T) {
 	}
 }
 
-func TestMediaUsesGeneratedImagesAndPreservesChangedHistory(t *testing.T) {
+func TestFrozenMediaPixelsAndIdentity(t *testing.T) {
+	manifest := FixtureManifest()
+	for _, red := range []bool{false, true} {
+		t.Run(fmt.Sprintf("red-%t", red), func(t *testing.T) {
+			url := imageURL(red)
+			const prefix = "data:image/png;base64,"
+			if !strings.HasPrefix(url, prefix) || url != imageURL(red) {
+				t.Fatal("missing or unstable frozen data URL")
+			}
+			data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(url, prefix))
+			if err != nil {
+				t.Fatal(err)
+			}
+			decoded, err := png.Decode(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if decoded.Bounds() != image.Rect(0, 0, 64, 64) {
+				t.Fatalf("unexpected media dimensions: %v", decoded.Bounds())
+			}
+			want := color.RGBA{0, 0, 255, 255}
+			if red {
+				want = color.RGBA{255, 0, 0, 255}
+			}
+			changed := image.NewRGBA(decoded.Bounds())
+			for y := 0; y < 64; y++ {
+				for x := 0; x < 64; x++ {
+					pixel := color.RGBAModel.Convert(decoded.At(x, y)).(color.RGBA)
+					if pixel != want {
+						t.Fatalf("unexpected media pixel at (%d,%d): %v, want %v", x, y, pixel, want)
+					}
+					changed.SetRGBA(x, y, pixel)
+				}
+			}
+			// Identity hashes the actual request data URL, never a separate color
+			// descriptor that could keep passing after rendered pixels drift.
+			identity := manifest[fmt.Sprintf("solid-media-red-%t", red)]
+			sum := sha256.Sum256([]byte(url))
+			if hex.EncodeToString(sum[:]) != identity {
+				t.Fatal("fixture identity does not identify the request bytes")
+			}
+			changed.SetRGBA(0, 0, color.RGBA{0, 255, 0, 255})
+			var encoded bytes.Buffer
+			if err := png.Encode(&encoded, changed); err != nil {
+				t.Fatal(err)
+			}
+			changedURL := prefix + base64.StdEncoding.EncodeToString(encoded.Bytes())
+			sum = sha256.Sum256([]byte(changedURL))
+			if hex.EncodeToString(sum[:]) == identity {
+				t.Fatal("changed pixel retained the frozen request identity")
+			}
+		})
+	}
+}
+
+func TestMediaUsesFrozenImagesAndPreservesChangedHistory(t *testing.T) {
 	results := media(context.Background(), contract.Options{}, func(_ context.Context, name string, r map[string]any) (contract.Response, error) {
 		raw, _ := json.Marshal(r)
 		if !strings.Contains(string(raw), "data:image/png;base64,") {

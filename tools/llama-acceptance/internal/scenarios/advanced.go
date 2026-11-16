@@ -1,14 +1,9 @@
 package scenarios
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"time"
 
 	"paracetamol/internal/gateway"
@@ -341,19 +336,14 @@ func cancellation(ctx context.Context, opts contract.Options, call contract.Call
 }
 
 func imageURL(red bool) string {
-	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
-	c := color.RGBA{0, 0, 255, 255}
+	// Freeze the original PNG data URLs, not an encoder invocation: Go's PNG
+	// compression may change without changing pixels. These exact request bytes
+	// retain the frozen media identities and are checked against decoded pixels
+	// in tests. A deliberate pixel or encoding change needs an identity review.
 	if red {
-		c = color.RGBA{255, 0, 0, 255}
+		return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAZElEQVR4nOzPUQkAIBTAQBH7V9YQfhwPdgm2c9dsWwf8akBrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0B7AQAA///jRQGCmaQfxwAAAABJRU5ErkJggg=="
 	}
-	for y := 0; y < 64; y++ {
-		for x := 0; x < 64; x++ {
-			img.SetRGBA(x, y, c)
-		}
-	}
-	var data bytes.Buffer
-	_ = png.Encode(&data, img)
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes())
+	return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAZUlEQVR4nOzPUQkAIBTAwIfYv7KG8OMQdgm2PXPmZ0sHvGpAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAa0BrQGtAuwEAAP//4UcBgvupPHMAAAAASUVORK5CYII="
 }
 
 func media(ctx context.Context, opts contract.Options, call contract.Call) []contract.Result {
