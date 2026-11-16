@@ -86,6 +86,32 @@ compatibility workaround is not automatically a numerical accuracy fix.
 The [numerical investigation](research/hardware-acceptance-history.md#internal-numerical-mechanism)
 records the controls behind that distinction.
 
+### Acceptance-kit qualification, 2026-11-15 and 2026-11-16
+
+The later [kit qualification](research/llama-acceptance-kit-qualification.md)
+tested the tracked public fixtures against the same r78 engine. It did not
+deliver a new engine baseline or establish complete source-update acceptance.
+Use the [campaign runbook](../tools/llama-acceptance/campaign.md) to repeat the
+checks from a clean checkout, keeping one reviewed checker and grader identity
+across the baseline and candidate arms.
+
+| Coverage | Qualification result | Meaning for the next update |
+| --- | --- | --- |
+| Bootstrap and grading | Clean-clone preparation and source-only checks passed. The real CPU grader passed both references and rejected six broken implementations. | Rebuild these from tracked source. Old private artifacts are not prerequisites. |
+| Thinking-off and service lifecycle | Both plain and DFlash2 passed the 12 short cases and the final 18-case, 21-request lifecycle suite. The isolated MMQ control was rejected while the normal plain model passed the identical replay. | These are exercised regression gates, including a rejected known-bad control, not broad model-quality proof. |
+| Near-limit history | Both variants failed an exact retrieval oracle, at different phases. The earlier cache-conditioning run also ended with a wrong answer. | Retain each FAIL. A baseline miss alone does not establish a candidate regression, but matching misses cannot qualify the gate or excuse new candidate failures. |
+| Public coding screen | Python passed. Go remained REVIEW after its first attempt, one predeclared repair and fresh seeds 1234 and 2026. | Preserve the full attempt matrix. Persistent baseline failure makes this Go screen non-discriminating; the coding-only inherited-limitation policy does not waive other gates. |
+| Native execution | Eight top-k lifetime cases and forty convolution cases, comprising 160 rounds, passed on ROCm. The complete 506-case custom numerical matrix was enumerated, not executed. | Do not report the full numerical gate as passed. Rebuild and execute the applicable matching-source probes. |
+| GPU poisoned reset | The tracked reset fixture runs CPU graphs only. A qualified GPU fixture and rejected old-helper control are missing. | This required coverage remains BLOCKED. Full-model save/restore is a different test and cannot replace it. |
+| Prefill regression qualification | The QSA slow-control campaign and counterbalanced source-update timing comparison were deferred. | Existing timing observations do not prove that the performance gate rejects the slow path or that a candidate passes it. |
+
+Start with matched baseline evidence, not an assumption that `--suite all`
+will be green. A retrieval FAIL stops `all` before prefill, and incomplete
+arms cannot be compared as complete acceptance. Separately justified suite
+runs may recover diagnostic coverage in fresh output directories, but must
+not erase the original failure. REVIEW and BLOCKED are not PASS, and missing
+runtime qualification cannot be repaired by documentation alone.
+
 ## Freeze a comparison before running it
 
 Give baseline and candidate separate immutable image IDs and retain their

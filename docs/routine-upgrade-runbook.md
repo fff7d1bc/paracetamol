@@ -28,6 +28,8 @@ including its accepted baseline, regression procedure and evidence contract.
 It also distinguishes the bounded coding screen from retired agent benchmarks.
 Its [tracked acceptance kit](../tools/llama-acceptance/README.md) rebuilds from
 a clone without earlier `build/` artifacts; private results are not test source.
+Follow its [inference-update campaign](../tools/llama-acceptance/campaign.md)
+for ordered preparation, explicit gateway lifecycle and counterbalanced runs.
 If original fixtures are missing, report that limitation before reconstructing
 them. Do not present a new fixture as an exact replay of a lost one.
 

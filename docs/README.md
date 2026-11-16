@@ -40,6 +40,8 @@ experiment as a version list.
 - [llama.cpp acceptance kit](../tools/llama-acceptance/README.md) preserves
   runnable production-path regression cases, coding oracles and sandbox setup
   independently of ignored experiment results.
+  Its [inference-update campaign](../tools/llama-acceptance/campaign.md) orders
+  fixed-identity preparation, ordinary gateway runs and matched comparisons.
 - [Upgrading](upgrading.md) describes coupled pins, patch contracts, removal
   gates and application-specific procedures.
 - [Content catalog maintenance](content-catalog.md) covers exact artifacts,

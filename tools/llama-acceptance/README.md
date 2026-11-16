@@ -13,6 +13,9 @@ for the complete update gate. A passing selected suite is not full upgrade
 acceptance. Operator/state fixtures, image/CPU checks, other API endpoints and
 applicable hardware acceptance remain separate requirements.
 
+For the ordered clean-checkout-to-handoff workflow, use the
+[inference-update campaign](campaign.md).
+
 The kit's executable test logic, generators, prompts, independent oracles and
 grading inputs live in this directory, not in a previous experiment's
 `build/` path. Private results are disposable build artifacts, not the only

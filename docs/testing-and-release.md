@@ -119,6 +119,11 @@ git diff --check
 
 If a shell entrypoint or JSON manifest is added, include it explicitly.
 
+CI also builds `make llama-acceptance` and invokes the resulting helper's
+`self-test --source-only`. Package tests already exercise that operation in
+process; the separate invocation checks executable bootstrap without Podman,
+model content or inference.
+
 Package-local Go tests cover catalog invariants, download command confinement,
 workflow-resource identity, benchmark preparation, CLI resolution, profile detection,
 Podman command construction, persistent verification, and client-config exports.
@@ -810,6 +815,9 @@ metadata-backed preset. Successful allocation alone is not acceptance.
 Use this finite sequence after moving `LLAMA_CPP_COMMIT` or rebasing a native
 backend patch. It turns the general validation tiers into a repeatable update
 gate without assuming that one contributor owns every hardware class.
+The [campaign runbook](../tools/llama-acceptance/campaign.md) supplies the
+operational gateway, checker and baseline/candidate arm sequence. This section
+still owns the complete acceptance requirements.
 
 1. **Host-independent checks:** run Tier 1, perform the final no-cache
    `llama-cpp` build, inspect image labels and history, check the native
