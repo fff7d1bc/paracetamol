@@ -369,6 +369,11 @@ evidence or the separately missing GPU poisoned-reset gate.
 
 ### Source-update procedure
 
+The [patch-refresh companion](llama-cpp-patch-maintenance.md) supplies the
+guard inventory, scratch replay/rebase mechanics and validation routes for
+this procedure. The ledger above remains authoritative for patch scope and
+removal gates.
+
 For an upstream source update:
 
 1. Resolve and review a full llama.cpp commit and its license.

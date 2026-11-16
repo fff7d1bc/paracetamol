@@ -31,6 +31,12 @@ candidates remain evidence, not instructions to restore an old production
 pin. Preserve uncommitted work and inspect it before attributing a failure to
 the committed source.
 
+For a pin move or patch change, use the
+[patch-refresh companion](llama-cpp-patch-maintenance.md) for guard locations,
+replay mechanics and patch-specific validation routes. The
+[campaign runbook](../tools/llama-acceptance/campaign.md) then orders the
+baseline/candidate inference checks.
+
 Before runtime work, establish which host and render node are available,
 whether another workload is active, and who owns its gateway and containers.
 A previous session's permission or recorded PID is not evidence that a

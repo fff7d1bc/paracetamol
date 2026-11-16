@@ -37,6 +37,8 @@ experiment as a version list.
   application and model refresh without changing everything at once.
 - [llama.cpp maintenance](llama-cpp-maintenance.md) records the accepted
   baseline, open regressions and how to resume an investigation.
+- [llama.cpp patch refresh](llama-cpp-patch-maintenance.md) maps source guards,
+  patch replay and rebase steps to their validation gates.
 - [llama.cpp acceptance kit](../tools/llama-acceptance/README.md) preserves
   runnable production-path regression cases, coding oracles and sandbox setup
   independently of ignored experiment results.

@@ -1,0 +1,306 @@
+# Refresh the llama.cpp patch stack
+
+This is the practical source-editing companion to
+[llama.cpp maintenance](llama-cpp-maintenance.md), not another acceptance
+policy or an end-to-end inference manual. Use it when moving the upstream pin,
+rebasing a carried patch, or adding/removing one. The
+[patch ledger](upgrading.md#current-patch-contracts) owns each patch's scope,
+provenance and removal gate; [source-update acceptance](testing-and-release.md#llamacpp-source-update-acceptance)
+owns the complete delivery gate. A clean apply, CPU fixture or successful build
+does not satisfy those gates.
+
+## 1. Inventory the identities before editing
+
+Preserve existing work and establish the accepted baseline and open issues in
+the maintenance guide. From the repository root:
+
+```bash
+git status --short
+rg -n 'LLAMA_CPP_COMMIT|git apply|git write-tree|sha256sum' Containerfile
+rg -n 'llama-cpp-ubuntu' internal/application/registry.go
+rg -n 'rev-parse HEAD|write-tree|digest|sha256|HasSuffix|controlCommit|controlBaseTree' \
+  applications/llama-cpp/build-*.sh applications/llama-cpp/extract-*.sh \
+  internal/application/*patch_test.go tools/llama-acceptance/native.go \
+  tools/llama-acceptance/negative.go tools/llama-acceptance/trace.go \
+  tools/llama-acceptance/*.Containerfile.fragment \
+  tools/llama-acceptance/{native,negative,trace}_test.go
+```
+
+Also search for the actual outgoing pin and tree IDs. Inspect every hit before
+changing it; unrelated historical references are not active guards.
+
+| Identity or boundary | Owning files to inspect |
+| --- | --- |
+| Full upstream pin, fetched `HEAD`, patch order, late-stage placement, patch SHA-256, intermediate/final trees and OCI patch list | [Containerfile](../Containerfile) |
+| Application image reference and short-pin/`rN` suffix | [registry.go](../internal/application/registry.go); the native suffix assertion in [native_patch_test.go](../internal/application/native_patch_test.go) |
+| Build-context inputs | [.containerignore](../.containerignore) and explicit `COPY` instructions |
+| Frozen patch bytes, permitted subsets and packaging/ABI ordering | [native_patch_test.go](../internal/application/native_patch_test.go), [kpool_patch_test.go](../internal/application/kpool_patch_test.go), [active_pool_patch_test.go](../internal/application/active_pool_patch_test.go), [recurrent_state_patch_test.go](../internal/application/recurrent_state_patch_test.go) |
+| MMQ/routing/rollback extraction, pin and region guards | `applications/llama-cpp/build-{mmq-activation-sum,routing,conv-rollback}-test.sh` and their fixtures |
+| Prefix extraction and old/new pool/reset source guards | `applications/llama-cpp/extract-kpool-prefix-test.sh`, `build-kpool-prefix-test.sh`, `build-active-pool-test.sh`, `build-recurrent-state-clear-test.sh` |
+| Matching-source native recipe, final-tree and fixture contracts | [native.go](../tools/llama-acceptance/native.go) and [native fragment](../tools/llama-acceptance/native.Containerfile.fragment) |
+| Frozen MMQ/QSA controls, mutation scope, owning-file and unaffected-library guards | [negative.go](../tools/llama-acceptance/negative.go) and [control fragment](../tools/llama-acceptance/negative.Containerfile.fragment) |
+| Owning-source/tree guards for dispatch and physical-span diagnostics | [trace.go](../tools/llama-acceptance/trace.go), [trace fragment](../tools/llama-acceptance/trace.Containerfile.fragment) and [trace protocol](../tools/llama-acceptance/trace.md) |
+| Current accepted baseline/open issues and third-party attribution | [llama.cpp maintenance](llama-cpp-maintenance.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
+
+The fixed `controlCommit`/`controlBaseTree` in `negative.go` guard both control
+and trace preparation; its owning-file hashes and the trace fragment's
+`qwen4exp.cpp` digest are separate guards. Review recipe contracts with
+[native_test.go](../tools/llama-acceptance/native_test.go),
+[negative_test.go](../tools/llama-acceptance/negative_test.go) and
+[trace_test.go](../tools/llama-acceptance/trace_test.go), not just generated
+Containerfiles. These generators prepare recipes; they run no build or inference.
+
+A patch digest identifies file bytes, a Git tree identifies the reviewed source
+snapshot, and installed-library hashes identify a native ABI/runtime closure.
+None substitutes for the others. Do not search-and-replace hashes or update
+guards merely to get past their rejection. Explain and review the changed
+source/fixture boundary first; preserve independent oracles and thresholds.
+
+For each ledger row, record one disposition in a private refresh note below
+`build/`: **unchanged**, **rebased**, **replaced upstream**, or **blocked**.
+Attach the incoming/outgoing source identity, patch digest and focused evidence.
+An apply conflict is blocked work, not evidence of upstream replacement.
+
+## 2. Replay in a disposable source checkout
+
+Keep experiment source, generated patches and logs below ignored `build/`.
+Use a fresh clone/worktree of the reviewed upstream source, detached at the
+full candidate commit; never reset an existing user checkout. `SOURCE` below
+is its absolute path and `REPO` is this integration checkout's absolute path.
+Resolve submodules as the Containerfile does and verify the selected commit:
+
+```bash
+git -C "$SOURCE" rev-parse HEAD
+git -C "$SOURCE" status --short
+rg -n 'git apply (--check )?' "$REPO/Containerfile"
+```
+
+Compare `HEAD` with the reviewed full `LLAMA_CPP_COMMIT`. Start clean. Replay
+the actual `git apply` order, not alphabetical filenames, `COPY` order or
+ledger order. The validation table below is in current application order.
+For reviewable before/after trees, initialize a private index once in the
+fresh scratch directory (`REFRESH_DIR` is its absolute path below `build/`):
+
+```bash
+export GIT_OPTIONAL_LOCKS=0 GIT_INDEX_FILE="$REFRESH_DIR/source.index"
+test ! -e "$GIT_INDEX_FILE"
+git -C "$SOURCE" read-tree HEAD
+```
+
+For each retained patch, check and apply to the accumulated preceding source.
+Keep both printed tree IDs with that patch's evidence:
+
+```bash
+PATCH="$REPO/applications/llama-cpp/REVIEWED_PATCH.patch"
+git -C "$SOURCE" write-tree
+git -C "$SOURCE" apply --check --index "$PATCH"
+git -C "$SOURCE" apply --index "$PATCH"
+git -C "$SOURCE" diff --cached --check
+git -C "$SOURCE" write-tree
+```
+
+The private index follows only the reviewed source changes; do not stage build
+outputs. `git diff BEFORE_TREE AFTER_TREE -- REVIEWED_PATH` isolates one
+patch's change. When finished, `unset GIT_INDEX_FILE GIT_OPTIONAL_LOCKS` before
+working in the integration checkout. Production `HEAD` remains the immutable
+upstream commit: patch trees are not commits. Any scratch commits used for
+regeneration are bookkeeping, not the candidate pin, and will not satisfy
+helpers that check the exact upstream `HEAD`.
+
+`apply --check` alone does not change the working tree or apply earlier
+dependencies. Stop on failure and retain the failing state/log. Do not add
+`--reject`, whitespace relaxation or three-way fallback to production builds.
+If useful for manual resolution, try `git apply --3way` only in a separate
+disposable checkout with the requisite base objects and a matching index.
+It can update the index and leave conflicts; review the resolved semantics,
+then regenerate and replay the resulting ordinary patch from clean source.
+It is not acceptance or a replacement for the build's `--check`.
+
+Source-only replay can traverse all eighteen patches, but it does not reproduce
+the build's CPU controls, cache boundaries or ABI ordering. Preserve these
+production stages in `Containerfile`:
+
+1. The first thirteen patches precede GPU compilation. MMQ extraction runs
+   before that compilation; native-policy, routing and rollback CPU checks
+   follow installation.
+2. `server-speculative-metrics.patch` is server-only and follows that build.
+   Its matching-source serialization fixture runs after the server rebuild.
+3. `dflash-mtmd-position-gap.patch` follows the metrics step. Keep its digest,
+   private Git index and normal CMake/Ninja rebuild/install, then rerun policy
+   and serialization checks. Do not use header shims, restored timestamps or
+   configure bypasses to preserve objects.
+4. Prefix retention, active pools and recurrent reset form one late host-source
+   group, detailed below. They are not independent early GPU-build inputs.
+
+### Resolve and regenerate only the changed patch
+
+Keep a reviewed before/after snapshot for each patch so regeneration contains
+only that change, not the cumulative stack. Inspect `git diff --stat`, every
+hunk and `git diff --check` against that immediate predecessor. Substitute
+the captured tree IDs and exact reviewed path(s) in this plain-diff example:
+
+```bash
+git -C "$SOURCE" diff --binary --full-index BEFORE_TREE AFTER_TREE \
+  -- REVIEWED_PATH > "$REFRESH_DIR/REVIEWED_PATCH.diff"
+```
+
+A plain diff may suit a plain-diff patch. An attributed commit workflow may
+instead need `git format-patch -1 --stdout REVIEWED_PATCH_COMMIT`, naming the
+reviewed patch commit explicitly, not the upstream `HEAD`. Such a commit is
+scratch bookkeeping as described above. Inspect the existing format first;
+neither command is a universal rewrite recipe for this directory.
+
+In particular, current active-pool tests require its literal upstream `From`
+commit header and exactly one owning-file diff. The recurrent-reset patch is
+only the shared `src/llama-graph.cpp` hunk: do not import the excluded DeepSeek
+change or upstream test. The active-pool patch excludes later attention and
+NVIDIA row-list changes. The DFlash patch has locally qualified comment text
+and a frozen digest. These constraints are patch-specific, not a rule that
+every patch must have one diff or a format-patch header.
+
+Preserve attribution, dependency notes and intentional exclusions. A rebased
+mail header must not misleadingly present changed code as untouched upstream
+bytes. If a refresh deliberately changes a frozen subset or its representation,
+review and update its owning test/contract together rather than deleting the
+test. Regenerated bytes require the applicable digest guards to be reviewed,
+but unchanged patches should remain byte-for-byte unchanged.
+
+### Preserve the late host-group ABI boundary
+
+Follow [host pool and reset regressions](testing-and-release.md#host-pool-and-reset-regressions)
+and the exact Containerfile sequence, including intermediate tree guards:
+
+1. Activate the private index **before every Git subprocess**, read `HEAD`,
+   stage the actual patched source as the recipe does, and verify the incoming
+   tree. A normal-index refresh can change build-info dependencies and trigger
+   unintended rebuilds.
+2. Record separate pre-build and installed manifests for the explicitly named
+   `libggml`, `libggml-base`, CPU, HIP and Vulkan libraries. Missing files fail;
+   an empty discovery pipeline must not produce a successful manifest.
+3. Compile/run the old reset characterization and its exact candidate-contract
+   rejection. Compile/run the old active-pool policy oracle and its exact
+   candidate-contract rejection. Finish both **before prefix retention**
+   changes the private class/header layout.
+4. Apply/check prefix retention, active pools, then recurrent clear. Verify
+   each intermediate tree and the final tree. Run the prefix integer oracle.
+5. Rebuild common/server/CLI/bench together once, verify unchanged build-tree
+   backend hashes, install normally, and verify unchanged installed backend
+   hashes. Installation changes RPATHs, so do not compare a build hash with an
+   installed hash.
+6. Compile fresh candidate reset/pool fixtures against final headers and
+   installed libraries, then execute their candidate oracles and assertion
+   guards. Rerun native policy, serialization and `pip check`.
+
+Never run an old fixture binary against the changed private ABI. The helper
+scripts for active pools and recurrent clear compile only; a successful helper
+exit is not execution. Keep their explicit run/log checks in the caller.
+
+## 3. Route each patch to its focused checks
+
+This table routes validation while retaining/rebasing a patch. It does **not**
+replace the ledger's stronger removal conditions or full source-update gates.
+Paths without a directory prefix are below `applications/llama-cpp/`.
+Use matching source, final installed libraries and normal GPU confinement as
+described in the [native probe procedure](../tools/llama-acceptance/README.md#prepare-matching-source-native-probes).
+Commands naming a native executable run inside that prepared environment,
+not against an arbitrary host library set.
+
+MMQ and prefix helpers execute CPU tests. Routing, convolution, active-pool
+and recurrent-clear helpers compile probes that callers must run explicitly.
+For a routing CPU-only compile, set `ROUTING_CPU_ONLY=1`; without it the helper
+also invokes the HIP compiler. The Containerfile shows the explicit binary
+runs and the old/new control expectations.
+
+| Patch, in application order | Focused validation route |
+| --- | --- |
+| `hip-apu-host-buffer.patch` | Inspect integrated-GPU buffer ownership and pinned allocation; run the ledger's long-input server/CLI/tool/concurrent-slot checks on both APU architectures. A `gfx1151` result does not cover `gfx1150`. |
+| `quantized-kv-flash-attention.patch` | Run the [source-update cache/backend matrix](testing-and-release.md#llamacpp-source-update-acceptance), including F16/Q8_0/Q4_0 state-copy checks: `test-llama-context --test '^(baseline|cp_d|cp_d_s|ps)$'`, four passed and zero skipped per cache type, plus real MTP checkpoint reuse. Preserve separate HIP quantized-attention coverage. |
+| `qwen4exp-direct-reader.patch` | Containerfile's `test-native-policy.cpp` requires 50 reader dequantizer/EOF checks plus allocation-policy isolation. Follow with the managed reader [state screen](testing-and-release.md#fast-flash-next-state-screen) and production router/tools/populated-context cases. |
+| `process-allocation-policy.patch` | Run the same native-policy fixture; recheck preset inspection without parent/sibling environment mutation and actual child allocator opt-out. Exercise ordinary-model/Flash-Next router switches in both directions. |
+| `hip-strix-halo-graph-recapture.patch` | `test-qwen4exp-state --state-smoke` and its default causal-transition mode: ordinary restore, clear/restore and populated logits with graph capture retained; then long-context/older-model checks. |
+| `hip-strix-halo-tiled-gdn.patch` | Run upstream `test-backend-ops` GDN cases and the patch's CPU-reference shape/snapshot cases; check exact dispatch geometry/fallback and managed Flash-Next state/protocol/performance. |
+| `hip-qwen4exp-qsa-kernels.patch` | [Numerical manifest](../tools/llama-acceptance/README.md#numerical-case-manifest): `QSA_ORDER` 9, `QSA_PREFILL` 10, `QSA_DECODE` 5; independent order/numerical oracles plus actual dispatch and normal-image populated-context/prefill comparison. |
+| `hip-qwen4exp-pipeline.patch` | `build-routing-test.sh` CPU oracle and extracted production helper; `QWEN_MOE_TILES` 26, `QWEN_MOE_REDUCE` 6, `QWEN_Q8_GROUP` 12, `QWEN_Q8_MMV` 23, convolution/HC groups in the manifest. Rollback fixture requires 40 cases/160 rounds on ROCm, followed by observed kernel activation, not just a safe fallback. |
+| `hip-qwen4exp-graph-optimizations.patch` | `QSA_INTERSECTION` 7, `QSA_END_BLOCK` 4, `QSA_MASKLESS` 7; independent selected-mask oracle, unsupported-layout fallback, populated restore/prefix reuse, older-model/backend checks and [dispatch/span protocol](../tools/llama-acceptance/trace.md). |
+| `hip-mmq-activation-sum-compat.patch` | `bash applications/llama-cpp/build-mmq-activation-sum-test.sh SOURCE_DIR build/NEW`: all three HIP/non-HIP layouts. Then unchanged compact replay, speculative/plain gateway, numerical/state and populated-context checks; applicability is all HIP devices. |
+| `server-stream-keepalive.patch` | [Service/gateway checks](testing-and-release.md#service-and-gateway-inference-acceptance): complete SSE then make a second request on the exact same TCP socket without reconnect. Keep failed-write behavior and both gateway cancellation-to-idle paths. |
+| `topk-moe-boundaries.patch` | `test-topk-moe-lifetime`: eight cases with nonzero valid dependency callbacks; `test-backend-ops -b ROCm0 -o TOPK_MOE`, then model-level checks. See [native execution](../tools/llama-acceptance/README.md#execute-exported-probes). |
+| `hip-qwen4exp-decode.patch` | `QWEN_GDN_DECODE` 260, `QWEN_NARROW_NORM` 66, HC positive/fallback cases; check shapes, consumers, aliases/lifetimes, actual decode activation, state restore, older-model controls and matched normal-image decode timing. |
+| `server-speculative-metrics.patch` | Containerfile's `test-server-speculative-metrics.cpp` checks matching-source serialization. Recheck optional gateway `timings.draft_verif_steps` reporting; do not infer rounds from draft-token counts. |
+| `dflash-mtmd-position-gap.patch` | [Late native image checks](testing-and-release.md#tier-3-image-builds), policy/serializer reruns, image decode, identical/changed-image histories, actual prefix reuse and natural text recovery; distinguish MTMD tokens from M-RoPE positions. |
+| `kpool-prefix-retention.patch` | `build-kpool-prefix-test.sh`: 28,032 updates, four broken variants, verifier and ASan/UBSan; actual stale/rollback/restore and populated histories remain separate device/model gates. |
+| `qwen4exp-active-pools.patch` | `build-active-pool-test.sh` plus explicit old/new execution: 56 cases and four exact assertion guards. Preserve masks/padding/shared ownership, long idle-slot reactivation and overlapping generation. |
+| `recurrent-state-clear.patch` | `build-recurrent-state-clear-test.sh` plus explicit old/new execution: six graphs, including poison, empty clear, copies and protected attention/indexer state. This is CPU-only; GPU poisoned-reset coverage remains separately BLOCKED. |
+
+The manifest's full custom group is
+`test-backend-ops test -b ROCm0 -o 'QSA_.*,QWEN_.*'`: currently 506 enumerated
+cases, not 506 qualified GPU passes. Preserve per-case results and skips.
+Do not use grouped parentheses with `-o`; the pinned parser can silently select
+no cases. The manifest owns the detailed HC/convolution counts and thresholds;
+upstream GDN, TOPK_MOE and cache/state groups are additional checks.
+
+## 4. Check upstream equivalence and add/drop coherently
+
+For a patch originating in a PR, inspect the selected PR's current state and
+the exact merged commit/diff when available. A closed or merged label alone
+does not establish inclusion or equivalence at the chosen candidate pin.
+In the reviewed upstream checkout, `git merge-base --is-ancestor MERGED_COMMIT
+CANDIDATE_COMMIT` checks ancestry when the original commit was retained.
+Squash/rebase merges need a diff/behavior comparison instead. Compare owning
+functions, supported shapes/backends, fallback and negative controls; upstream
+may contain only part of the required fix or may have subsequently changed it.
+
+Record the resolved full commits, comparison and unchanged protected-behavior
+results in the refresh note. Apply the ledger's removal gate before dropping a
+patch. Do not replace it with “upstream has a similarly named feature,” or
+delete tests just because the local patch is gone. Choosing a release tag or
+another full upstream commit is a review decision, not a mandatory branch rule.
+
+For an added or removed patch, inspect this focused checklist:
+
+- Patch attribution, purpose, dependencies, scope and removal condition in
+  the ledger; applicable fixtures and expected positive/negative behavior.
+- Explicit Containerfile `COPY`, apply/check position, relevant digest/tree
+  guards and final OCI patch provenance list.
+- `.containerignore` allowlist, any new fixture/helper inputs and ownership
+  tests; no native regression executable in the production runtime payload.
+- Old/new ABI ordering and installed-library identities; native/trace recipe
+  guards and manifests where affected. Retain useful upstream-owned regressions.
+- [Image identity policy](upgrading.md#update-image-tags): update the registry
+  suffix for a material patch change and its native packaging suffix assertion.
+  Do not change unrelated shared runtime/PyTorch identities for a patch-only edit.
+- Current maintainer prose, [third-party notices](../THIRD_PARTY_NOTICES.md)
+  and acceptance coverage; do not rewrite
+  dated evidence or frozen coding fixtures to make a candidate pass.
+
+## 5. Finish the refresh in increasing cost order
+
+1. Review the complete source/patch diff and classifications. Replay from a
+   clean candidate again; review pin, per-patch digests, intermediate/final
+   trees and every deliberately changed guard at its owner.
+2. Run [Tier 1](testing-and-release.md#tier-1-static-and-unit-checks), including
+   packaging tests (`make test GO_PACKAGES=./internal/application` is a focused
+   iteration check, not the whole tier). Bootstrap the kit and run its
+   `self-test --source-only`; prepare matching-source probes without bypasses.
+3. Perform the ordinary final `./paracetamol build llama-cpp --no-cache`,
+   inspect labels/history, `pip check`, retained binaries/`ldd`, offline
+   behavior and CPU CLI/router startup. Follow the coupled refresh procedure
+   if the change also touches ROCm or other shared pins.
+4. Execute the applicable matching-source native cases and qualified dispatch
+   diagnostics, then the [inference-update campaign](../tools/llama-acceptance/campaign.md)
+   and remaining source-update integration/hardware checks. Keep diagnostic
+   images separate from normal timing images and use the campaign's existing
+   predeclared comparison policy; this companion adds no performance threshold.
+5. Record the decision, exact source/tree/image and fixture identities,
+   commands/counts, non-PASS evidence, cleanup and deployment state. Make the
+   focused implementation commit only after the required review/checks.
+
+Consult the current [qualification summary](llama-cpp-maintenance.md#acceptance-kit-qualification-2026-11-15-and-2026-11-16)
+and its [dated evidence](research/llama-acceptance-kit-qualification.md) before
+treating the campaign as executable complete acceptance. Current missing
+GPU poisoned-reset coverage, incomplete full numerical execution and deferred
+performance/control qualification remain missing evidence. Exact retrieval
+errors are FAIL, not coding REVIEW; matching baseline misses do not qualify a
+gate. Record unavailable `gfx1150`, `gfx1151`, `gfx1200` or `gfx1201` coverage
+explicitly as applicable. A completed patch rebase is not a claim that those
+GPU or inference gates passed.

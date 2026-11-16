@@ -125,7 +125,7 @@ Use the matching guide:
 | Ubuntu base | [Upgrade the Ubuntu base](upgrading.md#upgrade-the-ubuntu-base) |
 | ROCm and PyTorch | [Upgrade ROCm and PyTorch](upgrading.md#upgrade-rocm-and-pytorch) |
 | Content download tools | [Upgrade content download tools](upgrading.md#upgrade-content-download-tools) |
-| llama.cpp | [Maintenance and regression workflow](llama-cpp-maintenance.md), then [source and dependency procedure](upgrading.md#upgrade-llamacpp) |
+| llama.cpp | [Maintenance and regression workflow](llama-cpp-maintenance.md), [patch refresh](llama-cpp-patch-maintenance.md), then [source and dependency procedure](upgrading.md#upgrade-llamacpp) |
 | ComfyUI | [Upgrade ComfyUI](upgrading.md#upgrade-comfyui) |
 | Bundled ComfyUI extensions | [Upgrade bundled ComfyUI extensions](upgrading.md#upgrade-bundled-comfyui-extensions) |
 | Python dependencies | [Upgrade ordinary Python dependencies](upgrading.md#upgrade-ordinary-python-dependencies) |
