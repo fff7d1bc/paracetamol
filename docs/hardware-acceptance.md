@@ -195,6 +195,10 @@ Result/log location:
 
 ## Deferred acceptance handoff
 
+The [cross-architecture command block](llama-cpp-cross-architecture.md)
+supplies the current llama.cpp Doctor, tiny-smoke and representative benchmark
+handoff for `gfx1150`, `gfx1200` and `gfx1201`. It records no new acceptance.
+
 When one contributor cannot reach every required hardware class, leave a
 bounded, reproducible handoff instead of a generic request to “test on another
 GPU.” Keep hostnames and personal infrastructure out of this document; record

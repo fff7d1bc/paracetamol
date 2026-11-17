@@ -255,6 +255,11 @@ sweep without a remaining hypothesis.
 
 ## Preserve enough to resume
 
+For a source/patch refresh, start with the companion's
+[private refresh-note template](llama-cpp-patch-maintenance.md#private-refresh-note-template).
+It keeps all eighteen patch dispositions, guard reviews, build/checker/grader
+identities, results and remaining gates together with cleanup/deployment state.
+
 Keep the public record and private evidence separate:
 
 - Commit source changes, versioned synthetic fixtures/oracles, maintenance
