@@ -22,6 +22,8 @@ without the relevant acceptance checks.
 - [Maintainer acceptance kit qualification](llama-acceptance-kit-qualification.md)
   records clean-clone, sandbox and production-path checks of the tracked kit,
   including failed and deferred coverage.
+- [llama.cpp patch/PR snapshot, 2026-11-17](llama-cpp-patch-status-2026-11-17.md)
+  records a dated upstream status review without changing the accepted pin.
 - [Archived coding-agent evaluation](coding-agent-evaluation.md) describes
   frozen tasks and fixtures from the retired Pi runner.
 
