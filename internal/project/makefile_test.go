@@ -45,6 +45,15 @@ func TestMakeCleanConfinesMutationToBuildDirectory(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = os.Chmod(outside, 0o755) })
 
+			archive := filepath.Join(checkout, "archive")
+			if err := os.Mkdir(archive, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			archived := filepath.Join(archive, "evidence.txt")
+			if err := os.WriteFile(archived, []byte(contents), 0o400); err != nil {
+				t.Fatal(err)
+			}
+
 			buildRoot := filepath.Join(checkout, "build")
 			args := []string{"--no-print-directory", "clean", "HOST_GOOS=linux", "HOST_GOARCH=amd64", "GO_SOURCE_ROOTS=Makefile"}
 			switch kind {
@@ -108,9 +117,12 @@ func TestMakeCleanConfinesMutationToBuildDirectory(t *testing.T) {
 			if data, err := os.ReadFile(sentinel); err != nil || string(data) != contents {
 				t.Errorf("outside sentinel=%q err=%v", data, err)
 			}
-			for path, want := range map[string]os.FileMode{outside: 0o500, sentinel: 0o400} {
+			if data, err := os.ReadFile(archived); err != nil || string(data) != contents {
+				t.Errorf("archived evidence=%q err=%v", data, err)
+			}
+			for path, want := range map[string]os.FileMode{outside: 0o500, sentinel: 0o400, archive: 0o700, archived: 0o400} {
 				if info, err := os.Stat(path); err != nil || info.Mode().Perm() != want {
-					t.Errorf("outside permissions changed: path=%s info=%v err=%v", path, info, err)
+					t.Errorf("non-build permissions changed: path=%s info=%v err=%v", path, info, err)
 				}
 			}
 			info, err := os.Lstat(buildRoot)

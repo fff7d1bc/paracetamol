@@ -276,7 +276,16 @@ them from an obsolete plan.
 Session loss does not normally delete these files, but `build/` is not a
 backup and `make clean` removes it. A fresh clone has the tracked maintainer
 kit, but no historical private runners or results. Preserve important evidence
-in an operator-managed backup before cleanup. If it is missing, document that
+by copying it into the ignored repository-root `archive/` before cleanup.
+Create that directory once with `mkdir -m 0700 archive`. It is operator-owned,
+survives `make clean`, and is excluded from the documented deployment transfer
+and container build context. Paracetamol does not populate, rotate, delete or
+back it up. Include it in normal external backups, keep credentials out, and
+retain commands, identities and checksums with selected evidence, not caches,
+binaries or downloaded weights. Git ignore is not access control or a backup;
+force-add and cleanup commands can still publish or remove ignored files.
+
+If historical evidence is missing, document that
 limitation and reconstruct a new, versioned fixture from the test contract.
 Do not claim an exact replay of a lost experiment or treat a Markdown summary
 as its raw evidence.

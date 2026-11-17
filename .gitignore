@@ -19,5 +19,8 @@ venv/
 # Repository-local Go binaries, caches, module state, and temporary files.
 /build/
 
+# Operator-retained private evidence, backed up outside Paracetamol.
+/archive/
+
 # Local content-pack definitions and companion manifests.
 /local-content/

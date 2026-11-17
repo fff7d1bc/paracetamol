@@ -66,6 +66,10 @@ withheld from model requests, not secret. `evaluations/coding/` remains
 archived evidence, not an active Pi runner. Native Maki configuration export
 does not own client execution, installation, sandboxing, credentials or user state.
 
+Selected private evidence may be copied from `build/` into the ignored root
+`archive/` for operator-managed retention and backup. Never use it as a required
+test input, build output directory, deployment input or cleanup target.
+
 ## Behavior to preserve
 
 Treat these as architectural invariants unless the task explicitly redesigns

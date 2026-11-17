@@ -41,7 +41,7 @@ Go caches, use:
 
 ```bash
 rsync -a -n -v --progress --delete \
-  --exclude=/.git --exclude=/build/ --exclude=/local-content/ \
+  --exclude=/.git --exclude=/build/ --exclude=/archive/ --exclude=/local-content/ \
   --exclude='__pycache__/' --exclude='*.py[cod]' \
   /absolute/source-checkout/ gateway.example:src/paracetamol/
 ```
@@ -49,8 +49,8 @@ rsync -a -n -v --progress --delete \
 `gateway.example` and the paths are examples. This is a dry run for a
 dedicated deployment directory, not a contribution or user-update workflow.
 Review every deletion and transfer, then remove `-n` only when that directory
-contains no unrelated work. Excluded Git metadata, build state and private
-local packs remain at the destination; do not add `--delete-excluded`.
+contains no unrelated work. Excluded Git metadata, build state, private
+archives and local packs remain at the destination; do not add `--delete-excluded`.
 Check other untracked/private files before transfer. Record the source commit
 and dirty state separately because this copy deliberately excludes Git.
 
