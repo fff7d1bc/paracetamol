@@ -7,7 +7,7 @@ import (
 
 func ShellCommand(image, dataDir, volumeSuffix, application string) []string {
 	layout := storage.Layout{Root: dataDir}
-	readOnly := readOnlySharedSuffix(volumeSuffix)
+	readOnly := readOnlyManagedSuffix(volumeSuffix)
 	volumes := []string{"--volume", layout.Application(application) + ":/data" + volumeSuffix}
 	switch application {
 	case "comfyui":

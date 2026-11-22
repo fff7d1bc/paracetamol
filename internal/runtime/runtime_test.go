@@ -10,7 +10,7 @@ import (
 )
 
 func TestWebCommandConfinesCPUApplication(t *testing.T) {
-	command := WebCommand(WebOptions{Image: "image", Profile: "cpu", Listen: "127.0.0.1", Port: 8188, DataDir: "/data", Application: "comfyui", MemoryPolicy: "balanced", KernelPolicy: "default", Publish: true}, ":rw")
+	command := WebCommand(WebOptions{Image: "image", Profile: "cpu", Listen: "127.0.0.1", Port: 8188, DataDir: "/data", Application: "comfyui", MemoryPolicy: "balanced", KernelPolicy: "default", Publish: true}, ":rw,Z")
 	joined := strings.Join(command, " ")
 	for _, required := range []string{"--read-only", "--cap-drop all", "no-new-privileges", "127.0.0.1:8188:8188/tcp", "/data/content/comfyui/models:/content/models:ro"} {
 		if !strings.Contains(joined, required) {
@@ -48,7 +48,7 @@ func TestLlamaServerExposesOnlySelectedGPUAndOnePort(t *testing.T) {
 		DataDir: "/data", ManagedModel: "model.gguf", RenderNodes: []string{"/dev/dri/renderD129"},
 		Listen: "127.0.0.1", Port: 8080, AutoRemove: true,
 		ProfileModelLoad: map[string]string{"strix-halo": catalog.LlamaModelLoadMMapLazyTokenEmbedding},
-	}, ":rw")
+	}, ":rw,Z")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,5 +231,21 @@ func TestReasoningHistoryPolicyIsExplicitForDirectAndRouter(t *testing.T) {
 func TestReadOnlySharedMountUsesSharedSELinuxCategory(t *testing.T) {
 	if got := readOnlySharedSuffix(":rw,Z"); got != ":ro,z" {
 		t.Fatalf("suffix=%q", got)
+	}
+}
+
+func TestManagedContentMountDoesNotRelabel(t *testing.T) {
+	if got := readOnlyManagedSuffix(":rw,Z"); got != ":ro" {
+		t.Fatalf("managed suffix=%q", got)
+	}
+	if got := readOnlyManagedSuffix(":rw"); got != ":ro" {
+		t.Fatalf("managed suffix=%q", got)
+	}
+	command := ShellCommand("image", "/data", ":rw,Z", "llama-cpp")
+	if !slices.Contains(command, "/data/content/llama-cpp/models:/content/models:ro") {
+		t.Fatalf("managed shell mount relabels content: %v", command)
+	}
+	if slices.Contains(command, "/data/content/llama-cpp/models:/content/models:ro,z") {
+		t.Fatalf("managed shell mount kept shared relabel: %v", command)
 	}
 }

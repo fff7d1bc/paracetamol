@@ -115,10 +115,13 @@ raising #31274's priority. #29166 is superseded because its API is absent in
 `e300919`; #32299/#32297 are insulated by the local canonical QSA kernels.
 See the [screening record](research/llama-pr-screening-2026-11-22.md).
 
-A separate workflow finding: a gateway mount with `:Z` relabels content and
-changes ctime, so a later gateway start can report receipts stale after a
-previous run. Refresh with a normal installer pass for now; fix the receipt
-boundary deliberately rather than weakening verification.
+A separate workflow finding is fixed: managed models were mounted with the
+shared `:z` suffix even though the installer had already applied the shared
+SELinux label. Reapplying it changed ctime, which is part of the verification
+receipt, so a later gateway start could report content unverified. Managed
+content is now mounted read-only without a relabel; external/local files keep
+their file-scoped shared relabel. Do not weaken receipt checks to work around
+this class of issue.
 
 ### Acceptance-kit qualification, 2026-11-15 and 2026-11-16
 

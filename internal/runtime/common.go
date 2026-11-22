@@ -39,6 +39,17 @@ func readOnlySharedSuffix(suffix string) string {
 	return strings.Replace(suffix, ",Z", ",z", 1)
 }
 
+// Managed content is already labeled by the installer's shared-content label.
+// Mount it read-only without a relabel suffix: repeating :z on the managed
+// models tree changes ctime even when the label is already shared, which
+// invalidates verification receipts. External model files still use a
+// file-scoped shared relabel because they are not installer-labeled.
+func readOnlyManagedSuffix(suffix string) string {
+	suffix = strings.Replace(suffix, ":rw", ":ro", 1)
+	suffix = strings.ReplaceAll(suffix, ",Z", "")
+	return strings.ReplaceAll(suffix, ",z", "")
+}
+
 func gpuDeviceArguments(renderNodes []string) []string {
 	arguments := []string{"--device", "/dev/kfd"}
 	for _, node := range renderNodes {

@@ -38,7 +38,7 @@ func WebCommand(options WebOptions, volumeSuffix string) []string {
 		options.ContainerRole = "application"
 	}
 	layout := storage.Layout{Root: options.DataDir}
-	readOnly := readOnlySharedSuffix(volumeSuffix)
+	readOnly := readOnlyManagedSuffix(volumeSuffix)
 	command := []string{"podman", "run", "--rm", "--userns", "keep-id", "--umask", podman.CurrentUmask(), "--name", options.ContainerName}
 	command = append(command, podman.ManagedArguments(options.Application, options.ContainerRole)...)
 	if options.Publish {

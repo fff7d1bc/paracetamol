@@ -93,14 +93,20 @@ MMQ trigger is clearly met, so #26621 (cache-set aliasing) and #31751 (J=32
 register spills) deserve test arms once reviewed heads exist. Traced time is
 attribution only, not a rate.
 
-## Follow-up finding
+## Follow-up finding and fix
 
-The gateway mounts the data root with `:Z`, which relabels managed content and
-changes ctime. Receipts include ctime, so a later gateway start can report
-content unverified after a previous run. A normal `content install` refresh
-before each session worked around it during this campaign. This is a product
-workflow bug and should be fixed deliberately; do not weaken receipt checks as
-a workaround.
+Managed model mounts used the shared `:z` suffix even though the content
+installer already gives managed bytes the shared SELinux label. Reapplying
+`:z` changes ctime even when the label value is unchanged, and the verification
+receipt includes ctime; a later gateway start therefore reported managed
+content unverified. Diagnostic commands that mounted the whole models tree
+with `:Z` made the same problem worse.
+
+The fix mounts installer-labeled managed content read-only without a relabel
+suffix (`:ro`). External/local model files still use a file-scoped `:z` because
+they are not installer-labeled. A gateway model load now leaves the managed
+file ctime and label unchanged, and `content status` remains ready without a
+refresh. Do not weaken receipt checks to work around this class of issue.
 
 ## Coverage limits
 

@@ -106,6 +106,14 @@ func TestExternalLlamaRejectsInvalidMountPlan(t *testing.T) {
 	}
 }
 
+func TestManagedLlamaMountUsesInstallerSharedLabelWithoutRelabel(t *testing.T) {
+	mounts, model, err := llamaModelMounts(storage.Layout{Root: "/data"}, "", "model.gguf", ":rw,Z")
+	if err != nil || model != "/content/models/model.gguf" ||
+		!slices.Equal(mounts, []string{"--volume", "/data/content/llama-cpp/models:/content/models:ro"}) {
+		t.Fatalf("mounts=%v model=%s err=%v", mounts, model, err)
+	}
+}
+
 func TestExternalLlamaResolvesSelectedSymlinkWithoutMountingParent(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "model.gguf")

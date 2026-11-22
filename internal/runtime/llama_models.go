@@ -17,13 +17,14 @@ var localGGUFShard = regexp.MustCompile(`(?i)^(.+)-([0-9]{5})-of-([0-9]{5})(\.gg
 // relabels unrelated host data, even when that directory is mounted read-only.
 // Planning only inspects paths, so dry runs neither stage bytes nor relabel them.
 func llamaModelMounts(layout storage.Layout, local, managed, suffix string) ([]string, string, error) {
-	readOnly := readOnlySharedSuffix(suffix)
+	managedReadOnly := readOnlyManagedSuffix(suffix)
+	localReadOnly := readOnlySharedSuffix(suffix)
 	if local == "" {
 		model := ""
 		if managed != "" {
 			model = "/content/models/" + managed
 		}
-		return []string{"--volume", layout.LlamaModels() + ":/content/models" + readOnly}, model, nil
+		return []string{"--volume", layout.LlamaModels() + ":/content/models" + managedReadOnly}, model, nil
 	}
 	resolved, err := filepath.EvalSymlinks(local)
 	if err != nil {
@@ -61,7 +62,7 @@ func llamaModelMounts(layout storage.Layout, local, managed, suffix string) ([]s
 		if !status.Mode().IsRegular() {
 			return nil, "", fmt.Errorf("local GGUF file is not a regular file: %s", path)
 		}
-		mounts = append(mounts, "--volume", path+":/content/models/"+filepath.Base(path)+readOnly)
+		mounts = append(mounts, "--volume", path+":/content/models/"+filepath.Base(path)+localReadOnly)
 	}
 	return mounts, "/content/models/" + filepath.Base(resolved), nil
 }
