@@ -138,6 +138,7 @@ type LlamaPreset struct {
 	BackendProfiles              map[string][]string
 	DefaultContext               int64
 	SpeculativeType              string
+	SpeculativeNgramFirst        bool
 	DraftTokens                  int64
 	DraftTokensByBackend         map[string]int64
 	DraftArtifact                string
@@ -344,6 +345,7 @@ type rawLlamaPreset struct {
 	BackendProfiles              map[string][]string `json:"backend_profiles"`
 	DefaultContext               int64               `json:"default_context"`
 	SpeculativeType              string              `json:"speculative_type"`
+	SpeculativeNgramFirst        bool                `json:"speculative_ngram_first"`
 	DraftTokens                  int64               `json:"draft_tokens"`
 	DraftTokensByBackend         map[string]int64    `json:"draft_tokens_by_backend"`
 	DraftArtifact                string              `json:"draft_artifact"`
@@ -770,6 +772,10 @@ func loadLlamaPreset(id string, value json.RawMessage) (LlamaPreset, error) {
 	if raw.DraftTokens < 0 {
 		return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s draft_tokens cannot be negative", id)
 	}
+	if raw.SpeculativeNgramFirst && (raw.SpeculativeType != "draft-dflash" || raw.DraftTokens != 3 ||
+		raw.ModelLoad["strix-halo"] != LlamaModelLoadStreamTokenEmbedding) {
+		return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s ngram-first speculation requires the accepted Strix Halo DFlash tuple", id)
+	}
 	for backend, tokens := range raw.DraftTokensByBackend {
 		if (backend != string(platform.BackendROCm) && backend != string(platform.BackendVulkan)) || tokens <= 0 {
 			return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s has invalid backend draft tokens", id)
@@ -874,7 +880,8 @@ func loadLlamaPreset(id string, value json.RawMessage) (LlamaPreset, error) {
 		ID: id, Bundle: raw.Bundle, Artifact: raw.Artifact,
 		Backends: append([]string(nil), raw.Backends...), BackendProfiles: cloneMap(raw.BackendProfiles),
 		DefaultContext: raw.DefaultContext, SpeculativeType: raw.SpeculativeType,
-		DraftTokens: raw.DraftTokens, DraftTokensByBackend: cloneMap(raw.DraftTokensByBackend),
+		SpeculativeNgramFirst: raw.SpeculativeNgramFirst,
+		DraftTokens:           raw.DraftTokens, DraftTokensByBackend: cloneMap(raw.DraftTokensByBackend),
 		DraftArtifact: raw.DraftArtifact, MMProjArtifact: raw.MMProjArtifact,
 		ContextOverrideArchitectures: append([]string(nil), raw.ContextOverrideArchitectures...),
 		Jinja:                        raw.Jinja, AgentTools: raw.AgentTools, ReasoningControl: raw.ReasoningControl,

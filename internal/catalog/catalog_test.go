@@ -22,7 +22,7 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Agreements) != 4 || len(loaded.Artifacts) != 66 || len(loaded.Bundles) != 45 || len(loaded.Workflows) != 28 || len(loaded.Benchmarks) != 28 || len(loaded.SamplingPolicies) != 2 || len(loaded.LlamaPresets) != 9 {
+	if len(loaded.Agreements) != 4 || len(loaded.Artifacts) != 66 || len(loaded.Bundles) != 45 || len(loaded.Workflows) != 28 || len(loaded.Benchmarks) != 28 || len(loaded.SamplingPolicies) != 2 || len(loaded.LlamaPresets) != 10 {
 		t.Fatalf("unexpected catalog counts: agreements=%d artifacts=%d bundles=%d workflows=%d benchmarks=%d policies=%d llama_presets=%d", len(loaded.Agreements), len(loaded.Artifacts), len(loaded.Bundles), len(loaded.Workflows), len(loaded.Benchmarks), len(loaded.SamplingPolicies), len(loaded.LlamaPresets))
 	}
 	preset := loaded.LlamaPresets["unsloth-qwen3.8-27b-ud-q8-k-xl"]
@@ -32,6 +32,14 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	flashNextQ4 := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"]
 	if flashNextQ4.DefaultContext != 262144 || strings.Join(flashNextQ4.Backends, ",") != "rocm,vulkan" || flashNextQ4.ModelLoad["strix-halo"] != LlamaModelLoadStreamTokenEmbedding || flashNextQ4.SpeculativeType != "" || flashNextQ4.KVCache["strix-halo"] != "f16" {
 		t.Fatalf("unexpected Qwen3.8 Flash-Next Q4_K_XL preset: %#v", flashNextQ4)
+	}
+	flashNextNgram := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram"]
+	if !flashNextNgram.SpeculativeNgramFirst || flashNextNgram.SpeculativeType != "draft-dflash" || flashNextNgram.DraftTokens != 3 {
+		t.Fatalf("unexpected ngram-first Qwen3.8 Flash-Next preset: %#v", flashNextNgram)
+	}
+	flashNextDFlash := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"]
+	if flashNextDFlash.SpeculativeNgramFirst {
+		t.Fatal("the accepted DFlash preset gained ngram-first speculation")
 	}
 	for id, preset := range loaded.LlamaPresets {
 		if preset.SamplingPolicy != "qwen3.8-flash-next" && (len(preset.BackendProfiles) != 0 || len(preset.ModelLoad) != 0) {

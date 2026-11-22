@@ -237,6 +237,7 @@ For retired models, see the [upgrade notes](upgrade-notes.md).
 | `unsloth-qwen3.8-27b-ud-q4-k-xl` | Dense 27B Dynamic v3 Q4_K_XL at 128K | Optional smaller non-speculative control |
 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl` | Sparse 125B-A6B Dynamic Q4_K_XL, no speculation | Plain fallback and parallel-throughput alternative |
 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2` | Same target with Inco's Q8_0 draft and greedy depth-three proposals | Maki default at xhigh on ROCm Strix Halo |
+| `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram` | Same target and draft, with the prompt-copy matcher tried before DFlash | Opt-in for copy-heavy code, tool output and repeated text |
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl` | Huihui abliterated v2, Unsloth-derived Dynamic Q4_K_XL | Optional modified weights with the same Flash-Next runtime policy |
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-dflash2` | Same Huihui target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, not a new target quantization |
 
@@ -377,6 +378,16 @@ controls, gateway sampling, 256K context and F16 KV. They add one shared
 They are limited to ROCm on Strix Halo. There is no managed probabilistic
 proposal mode. Regular Flash-Next DFlash2 is the Maki default at xhigh.
 The plain variant remains available without speculation.
+
+The `-dflash2-ngram` preset is a separate opt-in variant of the same tuple.
+It asks llama.cpp's prompt-copy matcher for a draft first and falls back to
+the Inco draft when the recent history has no repeated sequence. Greedy
+output matched the plain DFlash2 preset byte for byte in the bounded screen;
+sampled text can differ because the proposals differ, while target sampling
+is unchanged. Gains depend on the workload: a repeated block and a
+re-written code file were much faster, while the mixed retrieval requests
+were neutral. The copy matcher uses its default lookup width and draft
+length. It reuses the same installed bundle and draft file.
 
 Install either exact bundle, or both:
 

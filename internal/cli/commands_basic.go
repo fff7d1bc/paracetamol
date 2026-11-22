@@ -694,6 +694,7 @@ func (app *App) runLlama(mode string, args []string) error {
 			options.ManagedMMProj = managed.Artifacts[preset.MMProjArtifact].Destination
 		}
 		options.SpeculativeType = preset.SpeculativeType
+		options.SpeculativeNgramFirst = preset.SpeculativeNgramFirst
 		options.DraftTokens = preset.DraftTokensForBackend(*backend)
 		options.ContextOverrideArchitectures = preset.ContextOverrideArchitectures
 		options.Jinja = preset.Jinja

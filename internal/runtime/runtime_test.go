@@ -249,3 +249,26 @@ func TestManagedContentMountDoesNotRelabel(t *testing.T) {
 		t.Fatalf("managed shell mount kept shared relabel: %v", command)
 	}
 }
+
+func TestLlamaServerCarriesNgramFirstOptIn(t *testing.T) {
+	base := LlamaOptions{
+		Image: "image", Profile: "strix-halo", Mode: "server", Backend: "rocm",
+		DataDir: "/data", ManagedModel: "model.gguf", ManagedDraft: "draft.gguf",
+		SpeculativeType: "draft-dflash", DraftTokens: 3,
+		RenderNodes: []string{"/dev/dri/renderD129"}, Listen: "127.0.0.1", Port: 8080,
+	}
+	for _, tc := range []struct {
+		enabled bool
+		want    string
+	}{{true, "PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST=1"}, {false, "PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST=0"}} {
+		options := base
+		options.SpeculativeNgramFirst = tc.enabled
+		command, err := LlamaCommand(options, ":rw,Z")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if joined := strings.Join(command, " "); !strings.Contains(joined, tc.want) {
+			t.Fatalf("missing %q: %s", tc.want, joined)
+		}
+	}
+}

@@ -8,7 +8,9 @@ The latest bounded llama.cpp acceptance is the 2026-11-22 Strix Halo r79
 [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md).
 It accepts the tested regular Flash-Next tuple and short controls, not every
 model or target GPU, and retains the known near-limit retrieval failure and
-deferred coding, Vulkan and broader performance coverage. See
+deferred coding, Vulkan and broader performance coverage. The later r80
+[copy-first decode screen](research/qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
+adds only an optional preset on `gfx1151`; it does not extend the GPU matrix. See
 [llama.cpp maintenance](llama-cpp-maintenance.md) for the exact baseline,
 known exceptions and what must be rerun after a change.
 The matrix below keeps uncompleted coverage explicit.

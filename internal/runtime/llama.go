@@ -23,6 +23,7 @@ type LlamaOptions struct {
 	ManagedDraft                 string
 	ManagedMMProj                string
 	SpeculativeType              string
+	SpeculativeNgramFirst        bool
 	DraftTokens                  int64
 	ContextOverrideArchitectures []string
 	Jinja                        bool
@@ -122,6 +123,7 @@ func LlamaCommand(options LlamaOptions, volumeSuffix string) ([]string, error) {
 	}
 	command = env(command, "PARACETAMOL_LLAMA_MMPROJ", projector)
 	command = env(command, "PARACETAMOL_LLAMA_SPECULATIVE_TYPE", options.SpeculativeType)
+	command = env(command, "PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST", boolInt(options.SpeculativeNgramFirst))
 	command = env(command, "PARACETAMOL_LLAMA_DRAFT_TOKENS", options.DraftTokens)
 	var overrides []string
 	for _, architecture := range options.ContextOverrideArchitectures {

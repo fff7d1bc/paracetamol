@@ -573,7 +573,11 @@ func nativePolicy(args []string, model string) (map[string]string, error) {
 	if policy["flash-attn"] != "on" {
 		return nil, fmt.Errorf("Flash Attention must remain explicitly on")
 	}
-	if strings.HasSuffix(model, "-dflash2") {
+	if strings.HasSuffix(model, "-dflash2-ngram") {
+		if policy["spec-type"] != "ngram-simple,draft-dflash" || policy["spec-draft-n-max"] != "3" || policy["spec-draft-sampling"] != "greedy" || policy["model-draft"] == "" {
+			return nil, fmt.Errorf("native ngram-first DFlash2 differs from the reviewed copy-first depth-three policy")
+		}
+	} else if strings.HasSuffix(model, "-dflash2") {
 		if policy["spec-type"] != "draft-dflash" || policy["spec-draft-n-max"] != "3" || policy["spec-draft-sampling"] != "greedy" || policy["model-draft"] == "" {
 			return nil, fmt.Errorf("native DFlash2 differs from the reviewed greedy depth-three policy")
 		}

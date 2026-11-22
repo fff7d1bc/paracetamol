@@ -14,6 +14,7 @@ model="${PARACETAMOL_LLAMA_MODEL:-}"
 draft_model="${PARACETAMOL_LLAMA_DRAFT_MODEL:-}"
 mmproj="${PARACETAMOL_LLAMA_MMPROJ:-}"
 speculative_type="${PARACETAMOL_LLAMA_SPECULATIVE_TYPE:-}"
+speculative_ngram_first="${PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST:-0}"
 draft_tokens="${PARACETAMOL_LLAMA_DRAFT_TOKENS:-0}"
 context_override="${PARACETAMOL_LLAMA_CONTEXT_OVERRIDE:-}"
 jinja="${PARACETAMOL_LLAMA_JINJA:-0}"
@@ -90,6 +91,16 @@ if [[ -z "$speculative_type" ]]; then
 else
     [[ "$draft_tokens" != 0 ]] ||
         die "speculative decoding requires a positive draft-token count"
+fi
+case "$speculative_ngram_first" in
+    0|1) ;;
+    *) die "invalid ngram-first speculation setting '$speculative_ngram_first'" ;;
+esac
+spec_chain="$speculative_type"
+if [[ "$speculative_ngram_first" == 1 ]]; then
+    [[ "$speculative_type" == draft-dflash ]] ||
+        die "ngram-first speculation requires DFlash"
+    spec_chain="ngram-simple,$speculative_type"
 fi
 if [[ "$speculative_type" == draft-mtp ]]; then
     ((draft_tokens <= 8)) ||
@@ -192,7 +203,7 @@ if [[ "$router" == 0 && -n "$chat_template" ]]; then
 fi
 if [[ "$router" == 0 && -n "$speculative_type" ]]; then
     speculative_args+=(
-        --spec-type "$speculative_type"
+        --spec-type "$spec_chain"
         --spec-draft-n-max "$draft_tokens"
     )
     if [[ "$speculative_type" == draft-dflash ]]; then
@@ -420,7 +431,7 @@ else
     printf '  model:         %s\n' "$model"
     if [[ -n "$speculative_type" ]]; then
         printf '  speculation:   %s (%s draft tokens)\n' \
-            "$speculative_type" "$draft_tokens"
+            "$spec_chain" "$draft_tokens"
         if [[ -n "$draft_model" ]]; then
             printf '  draft model:   %s\n' "$draft_model"
         fi
@@ -484,11 +495,15 @@ if [[ "$mode" == server ]]; then
                     -v stream_ini="$stream_ini" \
                     -v gpu_count="$gpu_count" \
                     -v backend_devices="${backend_devices:-none}" '
+                    function is_dflash(type) {
+                        # The router INI is generated only from a preset that opted in.
+                        return type == "draft-dflash" || type == "ngram-simple,draft-dflash"
+                    }
                     function validate_stream_speculation() {
                         # Validate after the whole section, independent of key order.
                         if (streaming && spec_type != "" &&
                             (profile != "strix-halo" || backend != "rocm" ||
-                             spec_type != "draft-dflash" || draft_depth != "3" ||
+                             !is_dflash(spec_type) || draft_depth != "3" ||
                              draft_sampling != "greedy" || draft_model == "")) {
                             print "error: streaming token embedding speculation requires ROCm Strix Halo DFlash at depth 3 with a draft model" > "/dev/stderr"
                             bad = 1
@@ -600,7 +615,7 @@ if [[ "$mode" == server ]]; then
                     /^spec-type = / {
                         spec_type = $3
                         print
-                        if (spec_type == "draft-mtp" || spec_type == "draft-dflash") {
+                        if (spec_type == "draft-mtp" || is_dflash(spec_type)) {
                             print "device-draft = " backend_devices
                         }
                         next

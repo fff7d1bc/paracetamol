@@ -83,8 +83,8 @@ func parseRun(args []string, stderr io.Writer) (runOptions, bool, error) {
 	if opts.endpoint == "" || opts.containerID == "" || opts.imageID == "" || opts.dataRoot == "" {
 		return opts, false, fmt.Errorf("require --gateway-url, --container-id, --image-id and --data-dir; start and warm the ordinary gateway explicitly first")
 	}
-	if opts.model != regularModel && opts.model != regularModel+"-dflash2" {
-		return opts, false, fmt.Errorf("this suite qualifies only regular Flash-Next and its matching DFlash2 control")
+	if opts.model != regularModel && opts.model != regularModel+"-dflash2" && opts.model != regularModel+"-dflash2-ngram" {
+		return opts, false, fmt.Errorf("this suite qualifies only regular Flash-Next, its DFlash2 control, or the ngram-first variant")
 	}
 	if math.IsNaN(opts.prefillTolerance) || math.IsInf(opts.prefillTolerance, 0) {
 		return opts, false, fmt.Errorf("prefill tolerance must be finite")

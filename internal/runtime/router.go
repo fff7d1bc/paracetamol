@@ -146,7 +146,11 @@ func RenderRouterModels(managed catalog.Catalog, backend, profile string, identi
 			}
 		}
 		if preset.SpeculativeType != "" {
-			section = append(section, "spec-type = "+preset.SpeculativeType, fmt.Sprintf("spec-draft-n-max = %d", preset.DraftTokensForBackend(backend)))
+			speculativeType := preset.SpeculativeType
+			if preset.SpeculativeNgramFirst {
+				speculativeType = "ngram-simple," + speculativeType
+			}
+			section = append(section, "spec-type = "+speculativeType, fmt.Sprintf("spec-draft-n-max = %d", preset.DraftTokensForBackend(backend)))
 			if preset.SpeculativeType == "draft-dflash" {
 				// Pin the reviewed proposal policy without changing target sampling.
 				section = append(section, "spec-draft-sampling = greedy")

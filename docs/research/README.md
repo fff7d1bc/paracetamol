@@ -38,6 +38,7 @@ without the relevant acceptance checks.
 - [Tiled GDN prefill](qwen3.8-tiled-gdn-strix-halo-feasibility.md)
 - [Direct embedding reads](qwen3.8-flash-next-direct-reader-feasibility.md)
 - [Gufo source extraction and engine recheck](qwen3.8-flash-next-gufo-optimization-screen.md)
+- [Copy-first DFlash2 decode](qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
 - [Strix fork reverse ablation](strix-llama-reverse-ablation.md)
 - [IQ4_NL versus Q8 n-gram precision](qwen3.8-flash-next-ngram-precision-screen.md)
 - [Vision overhead and DFlash2 compatibility](qwen3.8-flash-next-vision-feasibility.md)

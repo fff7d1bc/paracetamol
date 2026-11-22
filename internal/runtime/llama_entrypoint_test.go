@@ -387,3 +387,90 @@ func TestLlamaEntrypointScopesQwen4expOptimizations(t *testing.T) {
 		})
 	}
 }
+
+func TestLlamaEntrypointNgramFirstChain(t *testing.T) {
+	root, err := project.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed, err := catalog.Load(filepath.Join(root, "catalog/catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram"
+	preset, ok := managed.LlamaPresets[id]
+	if !ok || !preset.SpeculativeNgramFirst {
+		t.Fatal("missing ngram-first preset")
+	}
+	draft := filepath.Join(t.TempDir(), "draft.gguf")
+	if err := os.WriteFile(draft, []byte("not a draft"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{
+		"PARACETAMOL_LLAMA_SPECULATIVE_TYPE=" + preset.SpeculativeType,
+		"PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST=1",
+		"PARACETAMOL_LLAMA_DRAFT_TOKENS=3",
+		"PARACETAMOL_LLAMA_DRAFT_MODEL=" + draft,
+		"PARACETAMOL_LLAMA_MODEL_LOAD_STRIX_HALO=stream-token-embedding",
+		"PARACETAMOL_LLAMA_KV_CACHE_STRIX_HALO=f16",
+		"PARACETAMOL_LLAMA_FLASH_ATTN_STRIX_HALO=on",
+	}
+	output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", env, nil)
+	if err != nil {
+		t.Fatalf("direct ngram-first: %v\n%s", err, output)
+	}
+	for _, required := range []string{
+		"ARG=<--spec-type>\nARG=<ngram-simple,draft-dflash>\n",
+		"ARG=<--spec-draft-sampling>\nARG=<greedy>\n",
+		"ARG=<--device-draft>\nARG=<ROCm0>\n",
+	} {
+		if !strings.Contains(output, required) {
+			t.Fatalf("missing direct ngram-first policy %q: %s", required, output)
+		}
+	}
+	mmproj := filepath.Join(t.TempDir(), "mmproj.gguf")
+	if err := os.WriteFile(mmproj, []byte("not a projector"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	router := func(string) string {
+		ini, err := RenderRouterModels(managed, "rocm", "strix-halo", []string{id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ini = strings.ReplaceAll(ini, "/content/models/"+managed.Artifacts[preset.DraftArtifact].Destination, draft)
+		return strings.ReplaceAll(ini, "/content/models/"+managed.Artifacts[preset.MMProjArtifact].Destination, mmproj)
+	}
+	output, err = runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", env, router)
+	if err != nil {
+		t.Fatalf("router ngram-first: %v\n%s", err, output)
+	}
+	for _, required := range []string{"spec-type = ngram-simple,draft-dflash\n", "spec-draft-sampling = greedy\n", "device-draft = ROCm0\n"} {
+		if !strings.Contains(output, required) {
+			t.Fatalf("missing router ngram-first policy %q: %s", required, output)
+		}
+	}
+	unflagged := []string{}
+	for _, value := range env {
+		if !strings.HasPrefix(value, "PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST=") {
+			unflagged = append(unflagged, value)
+		}
+	}
+	output, err = runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", unflagged, nil)
+	if err != nil {
+		t.Fatalf("direct without opt-in: %v\n%s", err, output)
+	}
+	if strings.Contains(output, "ARG=<ngram-simple,draft-dflash>") {
+		t.Fatalf("direct path enabled the chain without opt-in: %s", output)
+	}
+	mismatched := append([]string{}, unflagged...)
+	mismatched = append(mismatched, "PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST=1")
+	for i, value := range mismatched {
+		if strings.HasPrefix(value, "PARACETAMOL_LLAMA_SPECULATIVE_TYPE=") {
+			mismatched[i] = "PARACETAMOL_LLAMA_SPECULATIVE_TYPE=draft-mtp"
+		}
+	}
+	output, err = runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", mismatched, nil)
+	if err == nil || !strings.Contains(output, "ngram-first speculation requires DFlash") {
+		t.Fatalf("ngram-first must reject non-DFlash: %v\n%s", err, output)
+	}
+}
