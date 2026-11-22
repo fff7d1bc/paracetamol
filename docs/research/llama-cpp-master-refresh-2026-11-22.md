@@ -24,10 +24,9 @@ retrieval failure remains FAIL and is identical on baseline and candidate.
 | Incoming patched tree | `20d5c279af454b8bb9ba78fb7a8f4a0e93ded53c` |
 | Incoming image | `llama-cpp-ubuntu26.04-rocm10.1-ded522f-r78` |
 
-The local image has 15 applied patches. Three former patches are retired
-because the behavior is upstream. `qwen4exp-active-pools.patch` remains
-unapplied: PR 32247 is closed unmerged and the k-pool code it targets changed
-on master, so it is deferred pending a deliberate rebase.
+The local image has 15 applied patches. Four former patches are retired
+because the behavior is upstream, including the active-sequence pool scoring
+from PR 32247 commit `4161abc`, which merged through PR 32519.
 
 ## Patch dispositions
 
@@ -45,6 +44,7 @@ Retired as upstreamed:
 | Patch | Upstream | Removal gate |
 | --- | --- | --- |
 | `server-stream-keepalive.patch` | PR 30492 | PASS: two streamed completions reused the same TCP connection and local port; both gateway cancellation paths returned the slot to idle. |
+| `qwen4exp-active-pools.patch` | PR 32519 (PR 32247 commit `4161abc`) | Source gate PASS: upstream merge `6792507b` is an ancestor of the pin and reverse-applies the local hunks. The actual-API CPU oracle passed 56 cases against the candidate image libraries; the old-policy negative control failed `idle-second`; four assertion guards passed. |
 | `kpool-prefix-retention.patch` | PR 32137 | Source gate PASS: master's `kpool_layout_update` retains cells and complete pools before a stale position and rescans the tail. Local integer oracle recorded as superseded; behavioral evidence is lifecycle slot/history reuse, same-socket prefix reuse and 71,982 cached input tokens at 113,639 total. |
 | `recurrent-state-clear.patch` | PR 31913 | Source gate PASS: `build_rs` uses `ggml_fill_inplace(..., 0.0f)`. CPU oracle PASS after adapting only the removed `llm_graph_params::hparams` assignment: six graphs, two poisoned clears, empty clears, extra-state copies and unchanged attention/indexer payload. |
 
@@ -120,9 +120,11 @@ The 506-case source-defined manifest is unchanged from the previous pin:
 numerical comparison against CPU references, not the full backend matrix, and
 numerical agreement alone does not prove kernel dispatch.
 
-`test-qwen4exp-active-pool` and its four assertion guards were not executed
-because that patch is not applied. GPU poisoned-reset coverage remains BLOCKED;
-the CPU recurrent oracle does not substitute for it.
+`test-qwen4exp-active-pool` was executed as a CPU oracle against the exact
+candidate image libraries: 56 cases passed, the old-policy control was
+rejected and four assertion guards were hit. This covers pool/mask/padding
+bookkeeping, not GPU attention arithmetic. GPU poisoned-reset coverage remains
+BLOCKED; the CPU recurrent oracle does not substitute for it.
 
 ## Coverage limits
 
@@ -143,6 +145,7 @@ the CPU recurrent oracle does not substitute for it.
 Private evidence is under `build/llama-refresh-20261122/`: frozen baseline
 identities and performance, master replay and verification trees, build logs,
 short/lifecycle/prefill reports, same-socket probe, removal-gate record,
-native probe export and runs, and the master-adapted recurrent CPU gate.
-Selected artifacts may be copied to the ignored root `archive/` by the owner;
-this record does not depend on private files as inputs.
+native probe export and runs, and the master-adapted active-pool and recurrent
+CPU gates. Selected artifacts are retained in the ignored root
+`archive/llama-master-refresh-2026-11-22/` with an index and checksums; this
+record does not depend on private files as inputs.

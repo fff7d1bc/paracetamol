@@ -48,9 +48,8 @@ kernel or driver policy as incidental test preparation.
 
 The accepted 2026-11-22 state is `e300919-r79` with fifteen applied patches and
 source tree `3feef8890541d6aea680114e71b56599841b268d`. It moves upstream from
-`ded522f` to `e300919`, retires three formerly local corrections that are now
-upstream, and keeps `qwen4exp-active-pools.patch` unapplied pending a rebase.
-The [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
+`ded522f` to `e300919` and retires four formerly local corrections that are
+now upstream. The [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
 records the matched 32K performance screen, quality suites, native probes,
 removal gates and coverage limits. The r78 lineage below remains the prior
 accepted baseline and is not rewritten by that refresh.
@@ -93,7 +92,7 @@ The following distinctions matter for the next investigation:
 | HIP MMQ sums | Corrected upstream sums change the numerical trajectory on the local optimized path. The temporary compatibility patch restores the frozen replay. | No incorrect upstream arithmetic was demonstrated. Removing the workaround requires its unchanged removal gates, not a cleaner-looking source diff. |
 | Convolution fallback | Upstream's overlapping rollback windows and `SET_ROWS` stopped matching the carried optimization. The adapted matcher restores the fast path and preserves stored state. | Future graph changes need matcher, lifetime and observed kernel-activation checks, even if the patch still applies. |
 | MoE scheduling | Folded traversal of upstream descriptors improves the measured prefill workload, including its Q5_1 tensors. | Packing and an extra outer kernel did not justify adoption. The later [J48/activation-prefetch screen](research/strix-llama-reverse-ablation.md) passes bounded numerical and replay checks but does not establish a repeatable speed gain. The full-fork performance comparison is held on its replay failure. |
-| Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. | GPU poisoned-reset remains BLOCKED. Active-sequence pool scoring is not applied on r79, so its idle-slot benefit and its oracle are deferred pending a rebase. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
+| Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | GPU poisoned-reset remains BLOCKED. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
 | Vision warnings | The bounded image/history cases pass. Known recurrent position warnings match the accepted baseline. | The original r77 and r78 wrappers fail their image-ID classifiers. Separate reviewed classifications accept only those exact images and warning patterns. This is not a general warning exemption. |
 | Coding screen | Python passes identically in r77 and r78. The single Go attempt fails in both, by a completion ceiling in r78 and incorrect generated code in r77. | This is an inconclusive one-shot comparison, not a Go coding pass, a systematic engine-fault diagnosis or proof of universal quality equivalence. Preserve both failures. |
 

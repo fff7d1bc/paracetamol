@@ -79,11 +79,6 @@ application. The kit distributes neither an image nor model weights.
   removal gate are recorded in `docs/upgrading.md`. Only two comment lines are
   qualified locally to avoid an unbounded output-correctness guarantee; its
   executable code and the global cache-consecutivity guards are unchanged.
-  The active-sequence pool-scoring change is only commit
-  `4161abc7209db6012fe2ab4badcaa49fa3e481ab` from PR 32247, under MIT.
-  That patch is not applied on the current pin because the PR is closed
-  unmerged and its k-pool context changed; its scope remains recorded in
-  `docs/upgrading.md` for a deliberate rebase.
   The top-k MoE allocation-lifetime endpoint correction derives from the
   MIT-licensed Strix fork commit `f6ade7dc76c400067c2918b4132fede4198615cf`.
   Local bounds checks also protect terminal and partial normalization groups.

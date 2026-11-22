@@ -54,9 +54,9 @@ changing it; unrelated historical references are not active guards.
 | Full upstream pin, fetched `HEAD`, patch order, late-stage placement, patch SHA-256, intermediate/final trees and OCI patch list | [Containerfile](../Containerfile) |
 | Application image reference and short-pin/`rN` suffix | [registry.go](../internal/application/registry.go); the native suffix assertion in [native_patch_test.go](../internal/application/native_patch_test.go) |
 | Build-context inputs | [.containerignore](../.containerignore) and explicit `COPY` instructions |
-| Frozen patch bytes, permitted subsets and packaging/ABI ordering | [native_patch_test.go](../internal/application/native_patch_test.go), [active_pool_patch_test.go](../internal/application/active_pool_patch_test.go) |
+| Frozen patch bytes, permitted subsets and packaging/ABI ordering | [native_patch_test.go](../internal/application/native_patch_test.go) and the current Containerfile guards |
 | MMQ/routing/rollback extraction, pin and region guards | `applications/llama-cpp/build-{mmq-activation-sum,routing,conv-rollback}-test.sh` and their fixtures |
-| Deferred active-pool source guards and MMQ scheduling | `applications/llama-cpp/build-active-pool-test.sh`, `applications/llama-cpp/qwen4exp-mmq-scheduling.patch`, and the tracked native/QSA operator fixtures |
+| MMQ scheduling and native/QSA operator fixtures | `applications/llama-cpp/qwen4exp-mmq-scheduling.patch`, the tracked native fixtures and the numerical manifest |
 | Matching-source native recipe, final-tree and fixture contracts | [native.go](../tools/llama-acceptance/native.go) and [native fragment](../tools/llama-acceptance/native.Containerfile.fragment) |
 | Frozen MMQ/QSA controls, mutation scope, owning-file and unaffected-library guards | [negative.go](../tools/llama-acceptance/negative.go) and [control fragment](../tools/llama-acceptance/negative.Containerfile.fragment) |
 | Owning-source/tree guards for dispatch and physical-span diagnostics | [trace.go](../tools/llama-acceptance/trace.go), [trace fragment](../tools/llama-acceptance/trace.Containerfile.fragment) and [trace protocol](../tools/llama-acceptance/trace.md) |
@@ -175,10 +175,10 @@ reviewed patch commit explicitly, not the upstream `HEAD`. Such a commit is
 scratch bookkeeping as described above. Inspect the existing format first;
 neither command is a universal rewrite recipe for this directory.
 
-In particular, the deferred active-pool patch requires its literal upstream
-`From` commit header and exactly one owning-file diff. It excludes later
-attention and NVIDIA row-list changes. The DFlash patch has locally qualified
-comment text and a frozen digest. These constraints are patch-specific, not a rule that
+In particular, the retired active-pool patch was the exact one-file
+bookkeeping commit and did not include later attention or NVIDIA row-list
+changes. The DFlash patch has locally qualified comment text and a frozen
+digest. These constraints are patch-specific, not a rule that
 every patch must have one diff or a format-patch header.
 
 Preserve attribution, dependency notes and intentional exclusions. A rebased
@@ -204,19 +204,13 @@ is a discrepancy to investigate, not a formatting exemption.
 ### Retired late-stage group
 
 The former host-pool group no longer exists on the current pin. K-pool prefix
-retention and recurrent-state clearing moved upstream, and active-sequence pool
-scoring is not applied. Their old intermediate tree guards, shared-library
-before/after manifests and old/new private-ABI controls were removed together;
-do not preserve those steps as ceremonial checks. The removal evidence and
-remaining reset limitation are recorded in
+retention, active-sequence pool scoring and recurrent-state clearing moved
+upstream. Their old intermediate tree guards, shared-library before/after
+manifests and old/new private-ABI controls were removed together; do not
+preserve those steps as ceremonial checks. The removal evidence and remaining
+reset limitation are recorded in
 [testing](testing-and-release.md#retired-pool-corrections-and-remaining-reset-coverage)
 and the [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md).
-If the active-pool patch is reintroduced after a rebase, design its boundary
-deliberately: activate the private index before every Git subprocess, verify
-each intermediate tree, hash the explicitly named libraries before and after
-installation, compile fresh fixtures against final headers and libraries, and
-run the candidate oracle and assertion guards instead of treating a compile as
-execution.
 
 ## 3. Route each patch to its focused checks
 
@@ -228,11 +222,11 @@ described in the [native probe procedure](../tools/llama-acceptance/README.md#pr
 Commands naming a native executable run inside that prepared environment,
 not against an arbitrary host library set.
 
-MMQ helpers execute CPU tests. Routing, convolution and deferred active-pool
-helpers compile probes that callers must run explicitly. For a routing CPU-only
-compile, set `ROUTING_CPU_ONLY=1`; without it the helper also invokes the HIP
-compiler. The Containerfile shows the current explicit binary runs; retired
-old/new control expectations are preserved only in the dated refresh record.
+MMQ helpers execute CPU tests. Routing and convolution helpers compile probes
+that callers must run explicitly. For a routing CPU-only compile, set
+`ROUTING_CPU_ONLY=1`; without it the helper also invokes the HIP compiler. The
+Containerfile shows the current explicit binary runs; retired old/new control
+expectations are preserved only in the dated refresh record.
 
 | Patch, in application order | Focused validation route |
 | --- | --- |
@@ -251,7 +245,6 @@ old/new control expectations are preserved only in the dated refresh record.
 | `qwen4exp-mmq-scheduling.patch` | `build-mmq-activation-sum-test.sh` plus the convolution fixture, `QWEN_MOE_TILES`/`QWEN_MOE_REDUCE`/`QWEN_Q8_GROUP`/`QWEN_Q8_MMV` operator cases, observed tensor paths where the schedule changed, and the matched 32K prefill comparison. Remove only if the matched tolerance and quality gates still pass without it. |
 | `server-speculative-metrics.patch` | Containerfile's `test-server-speculative-metrics.cpp` checks matching-source serialization. Recheck optional gateway `timings.draft_verif_steps` reporting; do not infer rounds from draft-token counts. |
 | `dflash-mtmd-position-gap.patch` | [Late native image checks](testing-and-release.md#tier-3-image-builds), policy/serializer reruns, image decode, identical/changed-image histories, actual prefix reuse and natural text recovery; distinguish MTMD tokens from M-RoPE positions. |
-| `qwen4exp-active-pools.patch` | Not applied on the current pin. After a deliberate rebase, use `build-active-pool-test.sh` plus explicit old/new execution: 56 cases and four exact assertion guards. Preserve masks/padding/shared ownership, long idle-slot reactivation and overlapping generation. |
 
 The manifest's full custom group is
 `test-backend-ops test -b ROCm0 -o 'QSA_.*,QWEN_.*'`: currently 506 enumerated
@@ -470,7 +463,6 @@ For every patch retain both digests even when unchanged; explain absent new valu
 | qwen4exp-mmq-scheduling.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | server-speculative-metrics.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | dflash-mtmd-position-gap.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
-| qwen4exp-active-pools.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 
 ## Guard review — duplicate for EVERY changed guard; or state none
 

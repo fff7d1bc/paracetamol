@@ -940,35 +940,37 @@ remain separate gates.
 
 #### Retired pool corrections and remaining reset coverage
 
-On the `e300919` pin, k-pool prefix retention and explicit recurrent-state
-clearing are upstream. The former local integer-layout oracle, the recurrent
-CPU fixture packaging and their late host-source build group were retired with
-the patches after the removal gates in the
-[master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
-passed. The k-pool gate is source and behavioral: master's
-`kpool_layout_update` retains cells and complete pools before a stale position,
-and same-socket prefix reuse, lifecycle slot/history reuse and a 71,982-token
-cached prefix were observed on the candidate. The local integer oracle cannot
-be mechanically extracted from the reorganized upstream code, so it is
-recorded as superseded rather than silently repointed.
+On the `e300919` pin, k-pool prefix retention, active-sequence pool scoring and
+explicit recurrent-state clearing are upstream. Their local patches, exclusive
+fixtures and late host-source build group were retired after the removal gates
+in the [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
+passed.
 
-The one-off recurrent CPU gate compiled the six-graph actual-helper fixture
-(retired with its patch) against the new source and installed CPU libraries
-after removing only the deleted `llm_graph_params::hparams` assignment. It passed finite and
-poisoned reset rows, empty clears, extra-state copies, unowned recurrent words
-and unchanged attention/indexer payload. This check is not part of the current
-build. GPU-backed poisoned-reset coverage remains BLOCKED until a qualified GPU
-fixture and rejected old-helper control exist; the full-model state screen below
-checks different behavior and cannot substitute for it.
+- K-pool: master's `kpool_layout_update` retains cells and complete pools
+  before a stale position. Same-socket prefix reuse, lifecycle slot/history
+  reuse and a 71,982-token cached prefix were observed on the candidate. The
+  old integer oracle cannot be mechanically extracted from the reorganized
+  upstream code, so it is recorded as superseded rather than silently
+  repointed.
+- Active pools: upstream PR 32519 merged commit `6792507b` is an ancestor of
+  the pin, and the local one-file patch reverse-applies cleanly to a clean
+  `e300919` checkout. The 56-case actual-API oracle passed against the exact
+  candidate image libraries; the old-policy control failed `idle-second` and
+  all four production assertion guards were hit. This covers pool, mask and
+  padding bookkeeping, not GPU attention arithmetic or concurrent generation.
+- Recurrent reset: the six-graph actual-helper fixture was compiled against
+  the new source and CPU libraries after removing only the deleted
+  `llm_graph_params::hparams` assignment. It passed finite and poisoned reset
+  rows, empty clears, extra-state copies, unowned recurrent words and unchanged
+  attention/indexer payload.
 
-Active-sequence pool scoring is not applied on this pin. Its 56-case
-actual-API oracle and four production assertion guards are retained as a
-deferred contract but are neither built nor claimed until the patch is
-deliberately rebased. Keep a long resident idle slot reusable after work in
-another slot as a separate behavior gate when that rebase happens. Populated
-context, prefix reuse, edits, speculation, concurrency, cancellation and
-changed-media histories remain necessary where applicable. Never time a
-layout-verifier image as if it were the normal candidate.
+These checks are not part of the current build. GPU-backed poisoned-reset
+coverage remains BLOCKED until a qualified GPU fixture and rejected old-helper
+control exist; the full-model state screen below checks different behavior and
+cannot substitute for it. Populated context, prefix reuse, edits, speculation,
+concurrency, cancellation and changed-media histories remain necessary where
+applicable. Never time a layout-verifier image as if it were the normal
+candidate.
 
 #### Fast Flash-Next state screen
 

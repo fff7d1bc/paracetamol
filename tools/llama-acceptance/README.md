@@ -105,8 +105,9 @@ baseline/candidate image.
 The diagnostic target inherits the normal production runtime and compiles
 three probes against that builder's exact patched headers and installed
 libraries: `test-qwen4exp-state`, `test-topk-moe-lifetime` and
-`test-qwen4exp-conv-rollback`. The deferred active-pool fixture is not built
-while that patch is unapplied. No GPU is exposed during compilation. The
+`test-qwen4exp-conv-rollback`. The former active-pool and recurrent-state
+fixtures were retired with their upstreamed patches. No GPU is exposed during
+compilation. The
 production builder's existing CPU build gates remain in effect. Optional
 `--upstream-tests` also compiles upstream `test-backend-ops` and
 `test-llama-context`, without reconfiguring/rebuilding the production
@@ -238,8 +239,8 @@ image as a normal timing arm.
 
 ### Missing GPU poisoned-reset coverage
 
-The local recurrent-state fixture was retired with its patch when upstream
-supplied the explicit zero fill. A one-off CPU run against the new source is
+The local recurrent-state and active-pool fixtures were retired with their
+patches when upstream supplied the same behavior. A one-off CPU run against the new source is
 recorded in the dated master refresh record, and it does not supply the
 separately required GPU-backed poisoned-reset gate. The full-model state probe
 covers different save/restore behavior and is not that missing test. Keep this

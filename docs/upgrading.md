@@ -311,12 +311,12 @@ coverage limits. Do not infer broader acceptance from a source build.
 
 ### llama.cpp downstream patch ledger
 
-The current image carries fifteen patches. Three former corrections are now
-upstream and their local patches were retired after their removal gates passed;
-`qwen4exp-active-pools.patch` remains unapplied pending a rebase. The
-[contracts](#current-patch-contracts) below define scope and removal gates; the
-Containerfile owns exact application order. [Historical packaging and source reviews](research/upgrade-history.md)
-do not override these contracts or current hardware acceptance.
+The current image carries fifteen patches. Four former corrections are now
+upstream and their local patches were retired after their removal gates passed.
+The [contracts](#current-patch-contracts) below define scope and removal gates;
+the Containerfile owns exact application order.
+[Historical packaging and source reviews](research/upgrade-history.md) do not
+override these contracts or current hardware acceptance.
 
 #### Current patch contracts
 
@@ -342,15 +342,14 @@ protected behavior is fixed.
 | `qwen4exp-mmq-scheduling.patch` | Local performance subset derived from `halo-box/strix-llama.cpp`: row-major traversal for the exact `gfx1151` 512-expert/10-used small-MoE geometry plus the Q8_0 prefetch path, combined with upstream #30022 stream-k/row-innermost behavior. No matrix precision, shadow-weight or residual downcast changes. | Removing it must keep the matched Qwen4Exp prefill comparison within the declared tolerance and pass the convolution rollback, numerical operator, state and populated-context checks. Do not replace it with a broader fork scheduling import. |
 | `server-speculative-metrics.patch` | Local reporting-only change exposing the existing `n_draft_verif_steps` as `timings.draft_verif_steps`. The gateway records it as optional request metadata. This counts accounted rounds, not every verification attempt or replay. | Upstream exposes the equivalent explicit counter and the matching-source CPU serialization fixture passes. Do not estimate it from draft-token counts. |
 | `dflash-mtmd-position-gap.patch` | Carries [PR 30220](https://github.com/ggml-org/llama.cpp/pull/30220) at `73647e8ade6fb4293d221c4b92aafb7e82976418`. Seeds missing DFlash draft-cache logical positions with zero target-feature rows after M-RoPE media bypasses draft injection. Target image encoding, target verification, model bytes, samplers and precision remain unchanged. | The selected upstream pin fills the equivalent draft-cache gaps and passes image decoding, unchanged/changed-media history, actual prefix reuse, natural text recovery, populated near-256K and relevant slot/rewind checks without draft-process errors. Requalify remaining cross-request/slot limitations; do not remove it merely because the earlier pinned-image skip or `pos_next()` change is present. |
-| `qwen4exp-active-pools.patch` | Only commit `4161abc7209db6012fe2ab4badcaa49fa3e481ab` of [PR 32247](https://github.com/ggml-org/llama.cpp/pull/32247). Scores ubatch sequences' pools while retaining global new-pool writes and protecting every sequence's representatives from padded writes. Excludes the later attention operations and NVIDIA row-list kernels. **Not applied on `e300919`**: the PR is closed unmerged and the targeted k-pool code changed. | A deliberate rebase must pass the actual-API pool/mask/padding oracle, idle and shared-owner cases, long idle-slot reactivation, concurrent generation and applicable device checks before the patch returns. Fewer scored pools must not mean discarding idle state or narrowing graph reservation incorrectly. |
 
-The former k-pool prefix-retention and recurrent-state-clear corrections are
-upstream at `e300919`; their local patches and packaging were retired after the
-removal gates in the [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
-passed. Active-sequence pool scoring is not applied on this pin and remains a
-deferred contract until it is deliberately rebased. The old late host-source
-build group no longer exists; do not re-add its tree-guard sequence without a
-new reviewed patch and its own ordering review.
+The former k-pool prefix-retention, active-sequence pool-scoring and
+recurrent-state-clear corrections are upstream at `e300919`; their local
+patches and packaging were retired after the removal gates in the
+[master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
+passed. The old late host-source build group no longer exists; do not re-add
+its tree-guard sequence without a new reviewed patch and its own ordering
+review.
 
 Requalify optimized Qwen4Exp activation after a matcher/source refresh using
 the tracked [dispatch and physical-span protocol](../tools/llama-acceptance/trace.md).
