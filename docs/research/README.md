@@ -27,6 +27,9 @@ without the relevant acceptance checks.
 - [llama.cpp master refresh, 2026-11-22](llama-cpp-master-refresh-2026-11-22.md)
   records the `e300919-r79` source update, retired upstreamed patches,
   matched performance screen, native probes and remaining coverage limits.
+- [llama.cpp PR screening, 2026-11-22](llama-pr-screening-2026-11-22.md)
+  records the post-r79 long-context/prefill baselines, the #32455 and #32224
+  experiments, audits and non-carry decisions.
 - [Archived coding-agent evaluation](coding-agent-evaluation.md) describes
   frozen tasks and fixtures from the retired Pi runner.
 

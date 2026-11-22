@@ -102,6 +102,24 @@ compatibility workaround is not automatically a numerical accuracy fix.
 The [numerical investigation](research/hardware-acceptance-history.md#internal-numerical-mechanism)
 records the controls behind that distinction.
 
+### PR screening, 2026-11-22
+
+The post-r79 screening tested #32455 (FA split for gfx11) and #32224 (few-row
+MMQ for RDNA3.5) on the managed Qwen4Exp 32K/100K workload. Both passed the
+short suite and their numerical groups, but neither produced a consistent 5%
+gain; #32455 was neutral at 100K, and #32224 is bypassed by the local
+Qwen4Exp Q8 matvec path on HIP. Neither was carried. The same run measured
+MMQ at 51.27% of 32K prefill kernel time, so #26621/#31751 are the next MMQ
+candidates to review, and found only 18.1 GiB MemAvailable at 100K DFlash2,
+raising #31274's priority. #29166 is superseded because its API is absent in
+`e300919`; #32299/#32297 are insulated by the local canonical QSA kernels.
+See the [screening record](research/llama-pr-screening-2026-11-22.md).
+
+A separate workflow finding: a gateway mount with `:Z` relabels content and
+changes ctime, so a later gateway start can report receipts stale after a
+previous run. Refresh with a normal installer pass for now; fix the receipt
+boundary deliberately rather than weakening verification.
+
 ### Acceptance-kit qualification, 2026-11-15 and 2026-11-16
 
 The later [kit qualification](research/llama-acceptance-kit-qualification.md)
