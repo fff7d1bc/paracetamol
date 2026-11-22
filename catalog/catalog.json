@@ -2647,6 +2647,7 @@
       "mmproj_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mmproj-bf16",
       "draft_artifact": "incoai-qwen3.8-flash-next-dflash2-q8-0-gguf",
       "speculative_type": "draft-dflash",
+      "speculative_ngram_first": true,
       "draft_tokens": 3,
       "backends": [
         "rocm"
@@ -2680,13 +2681,12 @@
       }
     },
 
-    "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram": {
+    "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-no-copy": {
       "bundle": "llama-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2",
       "artifact": "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-gguf-1",
       "mmproj_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mmproj-bf16",
       "draft_artifact": "incoai-qwen3.8-flash-next-dflash2-q8-0-gguf",
       "speculative_type": "draft-dflash",
-      "speculative_ngram_first": true,
       "draft_tokens": 3,
       "backends": [
         "rocm"

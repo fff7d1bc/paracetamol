@@ -33,13 +33,13 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	if flashNextQ4.DefaultContext != 262144 || strings.Join(flashNextQ4.Backends, ",") != "rocm,vulkan" || flashNextQ4.ModelLoad["strix-halo"] != LlamaModelLoadStreamTokenEmbedding || flashNextQ4.SpeculativeType != "" || flashNextQ4.KVCache["strix-halo"] != "f16" {
 		t.Fatalf("unexpected Qwen3.8 Flash-Next Q4_K_XL preset: %#v", flashNextQ4)
 	}
-	flashNextNgram := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram"]
-	if !flashNextNgram.SpeculativeNgramFirst || flashNextNgram.SpeculativeType != "draft-dflash" || flashNextNgram.DraftTokens != 3 {
-		t.Fatalf("unexpected ngram-first Qwen3.8 Flash-Next preset: %#v", flashNextNgram)
+	flashNextDefault := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"]
+	if !flashNextDefault.SpeculativeNgramFirst || flashNextDefault.SpeculativeType != "draft-dflash" || flashNextDefault.DraftTokens != 3 {
+		t.Fatalf("unexpected default copy-first Qwen3.8 Flash-Next preset: %#v", flashNextDefault)
 	}
-	flashNextDFlash := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"]
-	if flashNextDFlash.SpeculativeNgramFirst {
-		t.Fatal("the accepted DFlash preset gained ngram-first speculation")
+	flashNextNoCopy := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-no-copy"]
+	if flashNextNoCopy.SpeculativeNgramFirst || flashNextNoCopy.SpeculativeType != "draft-dflash" || flashNextNoCopy.DraftTokens != 3 {
+		t.Fatalf("unexpected copy opt-out Qwen3.8 Flash-Next preset: %#v", flashNextNoCopy)
 	}
 	for id, preset := range loaded.LlamaPresets {
 		if preset.SamplingPolicy != "qwen3.8-flash-next" && (len(preset.BackendProfiles) != 0 || len(preset.ModelLoad) != 0) {
@@ -175,7 +175,7 @@ func TestFlashNextDFlash2VariantsReuseTargetsAndSharedDraft(t *testing.T) {
 			if !ok {
 				t.Fatal("missing optional DFlash2 preset")
 			}
-			if base.SpeculativeType != "" || base.DraftTokens != 0 || base.DraftArtifact != "" || len(base.DraftTokensByBackend) != 0 || strings.Join(base.Backends, ",") != "rocm,vulkan" {
+			if base.SpeculativeType != "" || base.DraftTokens != 0 || base.DraftArtifact != "" || len(base.DraftTokensByBackend) != 0 || strings.Join(base.Backends, ",") != "rocm,vulkan" || base.SpeculativeNgramFirst {
 				t.Fatalf("non-speculative control changed: %#v", base)
 			}
 			baseBundle := loaded.Bundles[base.Bundle]
@@ -186,6 +186,9 @@ func TestFlashNextDFlash2VariantsReuseTargetsAndSharedDraft(t *testing.T) {
 			}
 			if variant.SpeculativeType != "draft-dflash" || variant.DraftTokens != 3 || len(variant.DraftTokensByBackend) != 0 || variant.DraftArtifact != draftID || strings.Join(variant.Backends, ",") != "rocm" {
 				t.Fatalf("unexpected DFlash2 policy: %#v", variant)
+			}
+			if got, want := variant.SpeculativeNgramFirst, strings.HasPrefix(id, "unsloth-"); got != want {
+				t.Fatalf("DFlash2 copy-first default mismatch for %s: got %v want %v", id, got, want)
 			}
 			for _, backend := range []string{"rocm", "vulkan"} {
 				for _, profile := range []string{"auto", "cpu", "rdna4", "strix-point", "strix-halo"} {
@@ -198,6 +201,7 @@ func TestFlashNextDFlash2VariantsReuseTargetsAndSharedDraft(t *testing.T) {
 			// target, chat, sampler, reasoning, context, or allocator contract.
 			variant.ID, variant.Bundle = base.ID, base.Bundle
 			variant.SpeculativeType, variant.DraftTokens, variant.DraftArtifact = "", 0, ""
+			variant.SpeculativeNgramFirst = false
 			variant.Backends = base.Backends
 			if !reflect.DeepEqual(base, variant) {
 				t.Fatalf("optional DFlash2 changed the target runtime policy: base=%#v variant=%#v", base, variant)

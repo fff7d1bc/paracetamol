@@ -202,16 +202,16 @@ func TestCodingMissesKeepFirstRepairAndFreshSeeds(t *testing.T) {
 
 func validNativeArgs(model string) []string {
 	args := []string{"llama-server", "--ctx-size", "262144", "--parallel", "4", "--batch-size", "2048", "--ubatch-size", "2048", "--cache-type-k", "f16", "--cache-type-v", "f16", "--kv-unified", "--device", "ROCm0", "--model", "/models/target.gguf", "--mmproj", "/models/projector.gguf", "--chat-template-file", "/usr/local/share/paracetamol/llama-chat-templates/qwen3.8.jinja", "--reasoning-preserve", "--load-mode", "none", "--lazy-mode", "on-direct", "--cache-ram", "0", "--fit", "off", "--flash-attn", "on"}
-	if strings.HasSuffix(model, "-dflash2-ngram") {
-		args = append(args, "--spec-type", "ngram-simple,draft-dflash", "--spec-draft-n-max", "3", "--spec-draft-sampling", "greedy", "--model-draft", "/models/draft.gguf")
-	} else if strings.HasSuffix(model, "-dflash2") {
+	if strings.HasSuffix(model, "-dflash2-no-copy") {
 		args = append(args, "--spec-type", "draft-dflash", "--spec-draft-n-max", "3", "--spec-draft-sampling", "greedy", "--model-draft", "/models/draft.gguf")
+	} else if strings.HasSuffix(model, "-dflash2") {
+		args = append(args, "--spec-type", "ngram-simple,draft-dflash", "--spec-draft-n-max", "3", "--spec-draft-sampling", "greedy", "--model-draft", "/models/draft.gguf")
 	}
 	return args
 }
 
 func TestNativePolicyRejectsDriftAndAmbiguity(t *testing.T) {
-	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-ngram"} {
+	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-no-copy"} {
 		args := validNativeArgs(model)
 		if _, err := nativePolicy(args, model); err != nil {
 			t.Fatal(err)

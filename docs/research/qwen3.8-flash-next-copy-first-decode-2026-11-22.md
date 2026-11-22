@@ -2,8 +2,8 @@
 
 Dated 2026-11-22. Scope: regular Qwen3.8 Flash-Next Q4_K_XL on `gfx1151`,
 F16 KV, four slots, 262144 pool, batch/microbatch 2048, DFlash depth three.
-This record adds an **optional** preset; the accepted DFlash2 preset and its
-policies are unchanged.
+This record makes copy-first decoding the regular DFlash2 default and keeps
+an explicit copy-opt-out preset.
 
 ## Mechanism
 
@@ -11,8 +11,8 @@ llama.cpp accepts an ordered speculative chain. `ngram-simple` proposes a
 copy of the continuation after an exact 12-token history match, and the chain
 falls back to `draft-dflash` when no match exists. The target still verifies
 every proposed token, so greedy output is unchanged by construction. The
-new preset sets `speculative_ngram_first` and reuses the same target shards
-and Inco Q8_0 draft.
+regular preset sets `speculative_ngram_first`; the opt-out preset omits it.
+Both reuse the same target shards and Inco Q8_0 draft.
 
 The llama.cpp feature is upstream, not a port from another engine. Copy
 defaults are `size_n=12`, `size_m=48`, `min_hits=1`.
@@ -52,12 +52,39 @@ Image `llama-cpp-ubuntu26.04-rocm10.1-e300919-r80`, ID
 - Mixed 100K in the raw harness: generated 50.0 both arms; prompt within the
   observed drift. No 100K copy fixture was measured.
 
+### Coding gate and output budget
+
+The coding suite uses an 8192-token ceiling per Go task. At that ceiling the
+copy-first and DFlash-only arms both REVIEW: the copy-first repair case spent
+the whole budget in reasoning and returned no content, while the DFlash-only
+repair case stopped after 90 tokens with no content. Both are non-graded
+outcomes, not a PASS/FAIL difference.
+
+A separate probe sent the same frozen repair prompt with a 32768-token
+allowance through the gateway:
+
+| Arm | finish | completion | reasoning chars | content chars | gen tok/s | drafts/token |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| copy-first | stop | 11563 | 41037 | 1588 | 30.45 | 1.48 |
+| DFlash-only | stop | 10734 | 37856 | 989 | 30.11 | 1.28 |
+
+Both submitted code, and both passed the real 71-case `go-merge-unique-v1`
+grader. The earlier 12,164-versus-135 draft counts compared different output
+lengths; drafts per generated token are in the same range. The 8192 ceiling
+sits below Qwen's xhigh thinking length on this task, in both arms.
+
 ## Decision
 
-Ship as the opt-in preset
-`unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram`. Keep the
-existing `-dflash2` preset byte-identical and keep the plain control. The
-preset reuses the installed bundle and draft; no new download.
+Promote copy-first to the regular `-dflash2` default and add
+`unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-no-copy` as the
+explicit opt-out. Both reuse the installed bundle and draft; no new download.
+Greedy output is unchanged, the short and lifecycle suites pass, mixed
+traffic is neutral, and the 32K coding probe passes the real grader.
+
+The tracked coding suite's Go ceiling remains a separate maintenance issue:
+8192 tokens is below the model's thinking length at xhigh, so those cases
+REVIEW for either drafter. Raising it changes a frozen fixture and needs its
+own provenance and baseline comparison; do not fold that into this change.
 
 This is not a general speed claim. The pool of fixtures is small, the copy
 gain depends on how much the continuation repeats, and the short suite is

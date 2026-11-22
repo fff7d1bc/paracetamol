@@ -54,13 +54,14 @@ records the matched 32K performance screen, quality suites, native probes,
 removal gates and coverage limits. The r78 lineage below remains the prior
 accepted baseline and is not rewritten by that refresh.
 
-The same date advanced the image to `e300919-r80` for the optional copy-first
-decode preset. The llama.cpp source, the fifteen patch files and the compiled
-libraries are unchanged; r80 changes the managed entrypoint, the catalog and
-the acceptance tooling. The [copy-first record](research/qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
+The same date advanced the image to `e300919-r80` for copy-first decode. The
+llama.cpp source, the fifteen patch files and the compiled libraries are
+unchanged; r80 changes the managed entrypoint, the catalog and the acceptance
+tooling. The [copy-first record](research/qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
 covers the bounded screen, byte-identical greedy output, the mixed-traffic
-neutrality checks and the 12-case short suite. The accepted default remains
-the plain `-dflash2` preset.
+neutrality checks, the 12-case short suite, lifecycle and the 32K coding
+probe against the real grader. The regular `-dflash2` preset is now
+copy-first; `-dflash2-no-copy` preserves DFlash-only decoding.
 
 The accepted 2026-11-14 state consisted of three separate changes:
 

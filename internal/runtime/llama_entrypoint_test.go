@@ -397,10 +397,10 @@ func TestLlamaEntrypointNgramFirstChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const id = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-ngram"
+	const id = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"
 	preset, ok := managed.LlamaPresets[id]
 	if !ok || !preset.SpeculativeNgramFirst {
-		t.Fatal("missing ngram-first preset")
+		t.Fatal("missing copy-first default preset")
 	}
 	draft := filepath.Join(t.TempDir(), "draft.gguf")
 	if err := os.WriteFile(draft, []byte("not a draft"), 0600); err != nil {
@@ -472,5 +472,27 @@ func TestLlamaEntrypointNgramFirstChain(t *testing.T) {
 	output, err = runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", mismatched, nil)
 	if err == nil || !strings.Contains(output, "ngram-first speculation requires DFlash") {
 		t.Fatalf("ngram-first must reject non-DFlash: %v\n%s", err, output)
+	}
+	noCopy, ok := managed.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-no-copy"]
+	if !ok || noCopy.SpeculativeNgramFirst {
+		t.Fatal("missing copy opt-out preset")
+	}
+	noCopyEnv := []string{}
+	for _, value := range env {
+		switch {
+		case strings.HasPrefix(value, "PARACETAMOL_LLAMA_SPECULATIVE_NGRAM_FIRST="):
+			continue
+		case strings.HasPrefix(value, "PARACETAMOL_LLAMA_SPECULATIVE_TYPE="):
+			noCopyEnv = append(noCopyEnv, "PARACETAMOL_LLAMA_SPECULATIVE_TYPE="+noCopy.SpeculativeType)
+		default:
+			noCopyEnv = append(noCopyEnv, value)
+		}
+	}
+	output, err = runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", noCopyEnv, nil)
+	if err != nil {
+		t.Fatalf("direct copy opt-out: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "ARG=<--spec-type>\nARG=<draft-dflash>\n") || strings.Contains(output, "ngram-simple") {
+		t.Fatalf("copy opt-out enabled the chain: %s", output)
 	}
 }
