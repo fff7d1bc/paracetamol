@@ -113,6 +113,9 @@ MMQ at 51.27% of 32K prefill kernel time, so #26621/#31751 are the next MMQ
 candidates to review, and found only 18.1 GiB MemAvailable at 100K DFlash2,
 raising #31274's priority. #29166 is superseded because its API is absent in
 `e300919`; #32299/#32297 are insulated by the local canonical QSA kernels.
+A no-compat recheck on r79 reproduced the exact `off-replay-seed-42` failure
+in plain and DFlash2, so the temporary HIP MMQ activation-sum compatibility
+patch remains required. Its removal gate is unchanged.
 See the [screening record](research/llama-pr-screening-2026-11-22.md).
 
 A separate workflow finding is fixed: managed models were mounted with the

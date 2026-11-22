@@ -70,6 +70,23 @@ tree `50df6aec99902fd60d9ed04903f65dce450b051b`.
 
 Decision: **REVIEW, not carried**. No proven benefit on the managed path.
 
+### MMQ activation-sum compatibility recheck
+
+A no-compat test image (`2e8569d966d19d793c670ef2ac56ef339748e210b3e95e84adb1047555e850b2`,
+tree `fdd859cc9cbbf0bba047c266a74b6975aacdb4a4`) removed the temporary
+`hip-mmq-activation-sum-compat.patch` while keeping the rest of the r79 stack.
+Both plain and DFlash2 short suites failed the same exact replay,
+`off-replay-seed-42`, with `ALDER_937261\n</think>\n\nALDER_937261` — the
+correct value followed by the closing tag and the value again. This is the
+same regression that motivated the compat patch, reproduced on `e300919`.
+
+The compat patch is a numerical-trajectory requirement, not a performance
+lever. It stays until the unchanged replay and the broader removal gate pass.
+The r79 trace also shows the local Q8 prefetch path active as the largest MMQ
+kernel (20.2% of kernel time, `prefetch=true`), while Q4_K/Q5_1 `J=32` kernels
+account for another 22.6%; the latter are the concrete targets for #31751 and
+#26621.
+
 ## Audits
 
 - #29166: the targeted `set_input_qsa`/`bid_cell`/`blk_bias` API is not present
