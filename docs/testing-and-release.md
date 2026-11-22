@@ -938,58 +938,36 @@ profiling and source logging cannot supply normal-image timing acceptance.
 The mechanically extracted routing fixture and maintained `QWEN_MOE_TILES` operator cases
 remain separate gates.
 
-#### Host pool and reset regressions
+#### Retired pool corrections and remaining reset coverage
 
-The late llama.cpp host-patch group runs three CPU-only build gates without
-loading model weights or discovering GPU backends:
+On the `e300919` pin, k-pool prefix retention and explicit recurrent-state
+clearing are upstream. The former local integer-layout oracle, the recurrent
+CPU fixture packaging and their late host-source build group were retired with
+the patches after the removal gates in the
+[master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
+passed. The k-pool gate is source and behavioral: master's
+`kpool_layout_update` retains cells and complete pools before a stale position,
+and same-socket prefix reuse, lifecycle slot/history reuse and a 71,982-token
+cached prefix were observed on the candidate. The local integer oracle cannot
+be mechanically extracted from the reorganized upstream code, so it is
+recorded as superseded rather than silently repointed.
 
-- `build-kpool-prefix-test.sh` mechanically extracts the exact production
-  layout struct, scanner and complete update. Its separate integer oracle
-  checks 28,032 updates, four deliberately broken variants, the production
-  full-rebuild verifier and ASan/UBSan. Source boundaries and full region
-  hashes fail closed. The small mock cache does not prove actual invalidation
-  propagation, serialization, GPU writes or model quality.
-- `build-active-pool-test.sh` compiles the actual-API fixture against matching
-  installed libraries. Fifty-six cases cover idle/active/shared sequences,
-  masks, tails, image positions and padded writes. Four child processes must
-  hit their exact production assertion guards. The unchanged baseline must
-  pass its old-policy oracle and fail the candidate contract. This is
-  metadata/input coverage, not GPU attention arithmetic.
-- `build-recurrent-state-clear-test.sh` compiles a six-graph actual-helper
-  regression. It checks finite and poisoned reset rows, empty clears, real
-  extra-state copies, unowned recurrent words and nonzero attention/indexer
-  payload. The old helper must reproduce persistent nonfinite values and be
-  rejected as the candidate. The corrected helper must clear them. This does
-  not diagnose the first source of NaN or prove full-model inference.
+The one-off recurrent CPU gate compiled the six-graph actual-helper fixture
+(retired with its patch) against the new source and installed CPU libraries
+after removing only the deleted `llm_graph_params::hparams` assignment. It passed finite and
+poisoned reset rows, empty clears, extra-state copies, unowned recurrent words
+and unchanged attention/indexer payload. This check is not part of the current
+build. GPU-backed poisoned-reset coverage remains BLOCKED until a qualified GPU
+fixture and rejected old-helper control exist; the full-model state screen below
+checks different behavior and cannot substitute for it.
 
-The baseline binaries run before mutation of the private hybrid class layout.
-Recompile candidate fixtures after the joint source rebuild and installation.
-Use the exact matching installed libraries, not normalized build-tree hashes.
-Native fixtures stay in the builder and are not part of the runtime payload.
-For a reviewed matching checkout and installed closure, the compile commands
-are:
-
-```bash
-bash applications/llama-cpp/build-kpool-prefix-test.sh SOURCE build/prefix-check
-bash applications/llama-cpp/build-active-pool-test.sh SOURCE INSTALLED_LIBDIR build/active-check
-bash applications/llama-cpp/build-recurrent-state-clear-test.sh candidate SOURCE INSTALLED_LIBDIR build/reset-check
-```
-
-The prefix command executes its integer tests. The other helpers compile only;
-their callers must run the binaries explicitly with the matching library path.
-The container build performs both the old and new CPU checks. Exact pin,
-owning-file and source-tree guards require deliberate review on refresh, not
-automatic hash regeneration. Host packaging tests only assert this wiring.
-
-Keep independent device and model gates. In particular, a long resident idle
-slot must remain reusable after work in another slot. Actual GPU-backed reset
-tests must preserve finite attention/indexer state and reject CPU fallback.
-The tracked recurrent-reset fixture currently executes CPU graphs only.
-It does not implement that GPU gate, which remains BLOCKED until a GPU
-fixture and rejected old-helper control are qualified. The full-model state
-screen below checks different behavior and cannot substitute for poisoning.
-Populated context, prefix reuse, edits, speculation, concurrency, cancellation
-and changed-media histories remain necessary where applicable. Never time a
+Active-sequence pool scoring is not applied on this pin. Its 56-case
+actual-API oracle and four production assertion guards are retained as a
+deferred contract but are neither built nor claimed until the patch is
+deliberately rebased. Keep a long resident idle slot reusable after work in
+another slot as a separate behavior gate when that rebase happens. Populated
+context, prefix reuse, edits, speculation, concurrency, cancellation and
+changed-media histories remain necessary where applicable. Never time a
 layout-verifier image as if it were the normal candidate.
 
 #### Fast Flash-Next state screen

@@ -24,6 +24,9 @@ without the relevant acceptance checks.
   including failed and deferred coverage.
 - [llama.cpp patch/PR snapshot, 2026-11-17](llama-cpp-patch-status-2026-11-17.md)
   records a dated upstream status review without changing the accepted pin.
+- [llama.cpp master refresh, 2026-11-22](llama-cpp-master-refresh-2026-11-22.md)
+  records the `e300919-r79` source update, retired upstreamed patches,
+  matched performance screen, native probes and remaining coverage limits.
 - [Archived coding-agent evaluation](coding-agent-evaluation.md) describes
   frozen tasks and fixtures from the retired Pi runner.
 
