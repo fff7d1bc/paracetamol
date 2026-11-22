@@ -39,7 +39,7 @@ git status --short
 rg -n 'LLAMA_CPP_COMMIT|git apply|git write-tree|sha256sum' Containerfile
 rg -n 'llama-cpp-ubuntu' internal/application/registry.go
 rg -n 'rev-parse HEAD|write-tree|digest|sha256|HasSuffix|controlCommit|controlBaseTree' \
-  applications/llama-cpp/build-*.sh applications/llama-cpp/extract-*.sh \
+  applications/llama-cpp/build-*.sh \
   internal/application/*patch_test.go tools/llama-acceptance/native.go \
   tools/llama-acceptance/negative.go tools/llama-acceptance/trace.go \
   tools/llama-acceptance/*.Containerfile.fragment \
