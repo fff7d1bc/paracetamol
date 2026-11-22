@@ -19,8 +19,8 @@ import (
 //go:embed negative.Containerfile.fragment
 var negativeFragment []byte
 
-const controlCommit = "ded522f8304554317e7ff8f88698dbbbca5425aa"
-const controlBaseTree = "20d5c279af454b8bb9ba78fb7a8f4a0e93ded53c"
+const controlCommit = "e300919cc704ddde3a8a8346a8714f57eeeee71b"
+const controlBaseTree = "3feef8890541d6aea680114e71b56599841b268d"
 
 type controlPreparation struct {
 	Schema           string            `json:"schema"`
@@ -140,13 +140,13 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 	switch control {
 	case "mmq-sum":
 		file = "ggml/src/ggml-cuda/quantize.cu"
-		digest = "a1f93b5f882c62dd617c22ee06a4af6db5a27017f27010de1ebab9411bdb9f28"
+		digest = "d0c26b03c0812a6c70006dfdaea42bff559584b5dac68c9ba541d396b2985a56"
 		target = "ggml-hip"
 		library = "libggml-hip.so"
 		numstat = "0\\t18\\t" + file
 		hunks = "3"
 		mutation = mmqControlMutation
-		if len(inputs) != 3 || inputs[controlMMQPaths[0]] != "827caed7300ee0555fa4bf6c1f1725aa01866ada4308344a6e9269a00a3b4baa" {
+		if len(inputs) != 3 || inputs[controlMMQPaths[0]] != "2f07ceb5957bd26b5f0c14dfb9660d11e418baa72b6ddf760bc26926e1e703be" {
 			return nil, manifest, fmt.Errorf("MMQ control requires exact compatibility patch and source-policy inputs")
 		}
 		for i, path := range controlMMQPaths {
@@ -165,7 +165,7 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 			return nil, manifest, fmt.Errorf("unexpected QSA control inputs")
 		}
 		file = "src/models/qwen4exp.cpp"
-		digest = "18b3e67959d253d63e518274fc5bfbd851a326207988652c909e8e761fcc3919"
+		digest = "f26871fe5e5896f62d61f531da7df3f3ce49169048d07c8d1571b04c652217f0"
 		target = "llama"
 		library = "libllama.so"
 		numstat = "1\\t1\\t" + file

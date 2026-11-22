@@ -33,19 +33,13 @@ RUN test ! -e /dev/kfd && test ! -e /dev/dri && \
         -o /opt/native-probes/test-topk-moe-lifetime && \
     bash /opt/paracetamol/build-conv-rollback-test.sh \
         /opt/llama.cpp /opt/llama-install/lib /tmp/acceptance-conv && \
-    bash /opt/paracetamol/build-active-pool-test.sh \
-        /opt/llama.cpp /opt/llama-install/lib /tmp/acceptance-active && \
-    bash /opt/paracetamol/build-recurrent-state-clear-test.sh candidate \
-        /opt/llama.cpp /opt/llama-install/lib /tmp/acceptance-reset && \
-    cp /tmp/acceptance-conv/test-qwen4exp-conv-rollback \
-        /tmp/acceptance-active/test-qwen4exp-active-pool \
-        /tmp/acceptance-reset/test-recurrent-state-clear /opt/native-probes/ && \
+    cp /tmp/acceptance-conv/test-qwen4exp-conv-rollback /opt/native-probes/ && \
     printf '%s\n' @INPUT_HASHES@ > /opt/native-probes/fixture-inputs.sha256 && \
     (cd /opt/llama-install/lib && sha256sum --check /opt/native-probes/installed-libraries.sha256)
 @UPSTREAM_TESTS@
 RUN cd /opt/native-probes && \
     sha256sum test-qwen4exp-state test-topk-moe-lifetime \
-        test-qwen4exp-conv-rollback test-qwen4exp-active-pool test-recurrent-state-clear \
+        test-qwen4exp-conv-rollback \
         @UPSTREAM_BINARIES@ > binaries.sha256 && \
     chmod 0644 *.txt *.sha256 && chmod 0755 test-*
 
@@ -55,7 +49,7 @@ COPY --from=llama-acceptance-native-builder /opt/native-probes/ /opt/probe/
 RUN cd /usr/local/lib && sha256sum --check /opt/probe/installed-libraries.sha256 && \
     cd /opt/probe && sha256sum --check binaries.sha256 && \
     for probe in test-qwen4exp-state test-topk-moe-lifetime \
-        test-qwen4exp-conv-rollback test-qwen4exp-active-pool test-recurrent-state-clear \
+        test-qwen4exp-conv-rollback \
         @UPSTREAM_BINARIES@; do \
         ldd "/opt/probe/$probe" >> /opt/probe/runtime-ldd.txt || exit 1; \
     done && ! grep -F 'not found' /opt/probe/runtime-ldd.txt && \

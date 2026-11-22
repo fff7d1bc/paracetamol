@@ -8,10 +8,10 @@ device, capability, security relaxation, profiler installation or host change.
 The separate missing GPU poisoned-reset fixture remains BLOCKED; this trace
 does not implement or qualify it.
 
-The reviewed source is upstream `ded522f8304554317e7ff8f88698dbbbca5425aa`,
-patched tree `20d5c279af454b8bb9ba78fb7a8f4a0e93ded53c`. The owning host file
+The reviewed source is upstream `e300919cc704ddde3a8a8346a8714f57eeeee71b`,
+patched tree `3feef8890541d6aea680114e71b56599841b268d`. The owning host file
 `src/models/qwen4exp.cpp` must hash to
-`18b3e67959d253d63e518274fc5bfbd851a326207988652c909e8e761fcc3919` before
+`f26871fe5e5896f62d61f531da7df3f3ce49169048d07c8d1571b04c652217f0` before
 either change. Refreshing these guards requires reviewing the matcher,
 physical layout and dispatch names, not automatically replacing hashes.
 `prepare-trace.json` records the production recipe, fragment, wrapper and

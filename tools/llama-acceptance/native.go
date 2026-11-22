@@ -24,10 +24,6 @@ var nativeInputPaths = []string{
 	"applications/llama-cpp/test-topk-moe-lifetime.cpp",
 	"applications/llama-cpp/test-qwen4exp-conv-rollback.cpp",
 	"applications/llama-cpp/build-conv-rollback-test.sh",
-	"applications/llama-cpp/test-qwen4exp-active-pool.cpp",
-	"applications/llama-cpp/build-active-pool-test.sh",
-	"applications/llama-cpp/test-recurrent-state-clear.cpp",
-	"applications/llama-cpp/build-recurrent-state-clear-test.sh",
 }
 
 type nativePreparation struct {

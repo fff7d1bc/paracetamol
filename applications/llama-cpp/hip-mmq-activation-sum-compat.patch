@@ -22,11 +22,11 @@ compatibility mitigation does not establish broad model-quality equivalence.
 See docs/hardware-acceptance.md for the held refresh and mechanism evidence.
 
 diff --git a/ggml/src/ggml-cuda/quantize.cu b/ggml/src/ggml-cuda/quantize.cu
-index 2acf1f6..a87bf2f 100644
+index 6483da82124b1e71b9d35eef1d10d2c620317a62..12eb57b313277ea444c1b11a4170bf55be85bd09 100644
 --- a/ggml/src/ggml-cuda/quantize.cu
 +++ b/ggml/src/ggml-cuda/quantize.cu
 @@ -500,6 +500,22 @@ static __global__ void quantize_mmq_q8_1(
-         amax = fmaxf(amax, __shfl_xor_sync(0xFFFFFFFF, amax, offset, WARP_SIZE));
+         amax = fmaxf(amax, ggml_cuda_shfl_xor(amax, offset, WARP_SIZE));
      }
  
 +#if defined(GGML_USE_HIP)
@@ -40,7 +40,7 @@ index 2acf1f6..a87bf2f 100644
 +        // Calculate sums across vals_per_sum/4 threads.
 +#pragma unroll
 +        for (int offset = vals_per_sum/8; offset > 0; offset >>= 1) {
-+            sum += __shfl_xor_sync(0xFFFFFFFF, sum, offset, WARP_SIZE);
++            sum += ggml_cuda_shfl_xor(sum, offset, WARP_SIZE);
 +        }
 +    }
 +#endif

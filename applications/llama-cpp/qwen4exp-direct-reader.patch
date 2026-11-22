@@ -1,8 +1,8 @@
 diff --git a/common/arg.cpp b/common/arg.cpp
-index 6bf9355..b3db859 100644
+index a638237672bd08c23dd2a1d198b20d21d8275d93..ff34f541996ab0d2cc8be8d924fc2b8ac344f585 100644
 --- a/common/arg.cpp
 +++ b/common/arg.cpp
-@@ -2673,10 +2673,12 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+@@ -2685,10 +2685,12 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
          {"-lzm", "--lazy-mode"}, "MODE",
          "on-demand reading of certain tensors, for example per-layer embeddings (default: auto)\n"
          "- on: read the rows of such tensors from disk on demand instead of keeping them resident (requires mmap)\n"
@@ -16,7 +16,7 @@ index 6bf9355..b3db859 100644
              else if (value == "off")  { params.lazy_mode = LLAMA_LAZY_MODE_OFF;  }
              else { throw std::invalid_argument("invalid value"); }
 diff --git a/include/llama.h b/include/llama.h
-index 181d840..83c07d1 100644
+index 7122143e5c61369ce25dd827b26a7dc41a185992..35b77a754c62582c113c7a08a7f8206343e96701 100644
 --- a/include/llama.h
 +++ b/include/llama.h
 @@ -221,6 +221,7 @@ extern "C" {
@@ -29,7 +29,7 @@ index 181d840..83c07d1 100644
      enum llama_context_type {
 diff --git a/src/llama-lazy-reader.h b/src/llama-lazy-reader.h
 new file mode 100644
-index 0000000..c904889
+index 0000000000000000000000000000000000000000..c904889ae805ae6f4cde5fdaa7817e35c9eb00a7
 --- /dev/null
 +++ b/src/llama-lazy-reader.h
 @@ -0,0 +1,147 @@
@@ -181,10 +181,10 @@ index 0000000..c904889
 +#endif
 +};
 diff --git a/src/llama-mmap.cpp b/src/llama-mmap.cpp
-index 9688a7e..5cfd7da 100644
+index 02e4ede7c4d69c5792fc945b96c33e499b49c7ea..dad8a7f547ede01692d8211db6046db6cbb80841 100644
 --- a/src/llama-mmap.cpp
 +++ b/src/llama-mmap.cpp
-@@ -402,7 +402,6 @@ struct llama_file::impl {
+@@ -398,7 +398,6 @@ struct llama_file::impl {
              std::fclose(fp);
          }
      }
@@ -192,7 +192,7 @@ index 9688a7e..5cfd7da 100644
  #else
      impl(const char * fname, const char * mode, [[maybe_unused]] const bool use_direct_io = false) : fname(fname) {
  #ifdef __linux__
-@@ -629,9 +628,10 @@ struct llama_file::impl {
+@@ -625,9 +624,10 @@ struct llama_file::impl {
          }
      }
      int fd = -1;
@@ -204,7 +204,7 @@ index 9688a7e..5cfd7da 100644
      size_t read_alignment() const {
          return alignment;
      }
-@@ -656,6 +656,10 @@ size_t llama_file::size() const { return pimpl->size; }
+@@ -652,6 +652,10 @@ size_t llama_file::size() const { return pimpl->size; }
  size_t llama_file::read_alignment() const { return pimpl->read_alignment(); }
  bool llama_file::has_direct_io() const { return pimpl->has_direct_io(); }
  
@@ -216,7 +216,7 @@ index 9688a7e..5cfd7da 100644
  #ifdef _WIN32
      return _fileno(pimpl->fp);
 diff --git a/src/llama-mmap.h b/src/llama-mmap.h
-index 6c6393d..a2cf6c1 100644
+index 39715bfc38b5bec7cb188f7faf2d5f4e0b5d1a0a..1e0f0e7a582e163ac384e8489c0d1ea773769459 100644
 --- a/src/llama-mmap.h
 +++ b/src/llama-mmap.h
 @@ -2,6 +2,7 @@
@@ -237,7 +237,7 @@ index 6c6393d..a2cf6c1 100644
  
      void seek(size_t offset, int whence) const;
 diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
-index 2cbee61..de3aded 100644
+index 808fb44d881f96a2a6a410045de28e9ffbd4aa50..17ab9381b278096b74714763941c63463eaf86aa 100644
 --- a/src/llama-model-loader.cpp
 +++ b/src/llama-model-loader.cpp
 @@ -1187,7 +1187,7 @@ bool llama_model_loader::lazy_read::add(const std::string & name, const ggml_ten
@@ -250,7 +250,7 @@ index 2cbee61..de3aded 100644
      }
  
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 7c75ab5..1d0b83c 100644
+index 06eb7c9292810b3827eda228c3b2fa6c36f79f94..3b0a471b0776ebda365f356bfd0e100b44b4a8d1 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -28,7 +28,15 @@
@@ -269,7 +269,7 @@ index 7c75ab5..1d0b83c 100644
  #include <cstring>
  #include <cmath>
  #include <functional>
-@@ -2502,6 +2510,46 @@ void llama_model_base::load_tensors_hadamard() {
+@@ -2587,6 +2595,46 @@ void llama_model_base::load_tensors_hadamard() {
              __func__, hdmd.rot.size() + hdmd.inv.size(), hdmd.inv.size(), rotations.size(), sign_tensors.size());
  }
  
@@ -317,7 +317,7 @@ index 7c75ab5..1d0b83c 100644
      const buft_list_t * buft_list_layer = nullptr;
      if (tn.bid != -1) {
 diff --git a/src/llama-model.h b/src/llama-model.h
-index 1b7ea1c..cb4361c 100644
+index eae5c68486abe28992938b00eb4d8992c2c895de..3462bc0247a4a1bb448b4ef1130181e68febac38 100644
 --- a/src/llama-model.h
 +++ b/src/llama-model.h
 @@ -5,6 +5,7 @@
@@ -328,7 +328,7 @@ index 1b7ea1c..cb4361c 100644
  #include "llama-vocab.h"
  
  #include <map>
-@@ -1083,6 +1084,14 @@ struct llama_model_base : public llama_model {
+@@ -1151,6 +1152,14 @@ struct llama_model_base : public llama_model {
      void load_arch_hparams(llama_model_loader & ml) override = 0;
      void load_arch_tensors(llama_model_loader & ml) override = 0;
      std::unique_ptr<llm_graph_context> build_arch_graph(const llm_graph_params & params) const override = 0;
@@ -344,10 +344,10 @@ index 1b7ea1c..cb4361c 100644
  
  const char * llm_type_name(llm_type type);
 diff --git a/src/models/models.h b/src/models/models.h
-index cfef363..dcf2bd3 100644
+index b12642fb9a705db4def0a0a250d85a871010aac6..150c050d45c5ca3ff89f333971e1c95403bc4541 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
-@@ -2689,6 +2689,9 @@ struct llama_model_qwen4exp : public llama_model_base {
+@@ -2941,6 +2941,9 @@ struct llama_model_qwen4exp : public llama_model_base {
  
      class llm_graph_input_kpool;
  
@@ -356,20 +356,22 @@ index cfef363..dcf2bd3 100644
 +
      void load_arch_hparams(llama_model_loader & ml) override;
      void load_arch_tensors(llama_model_loader & ml) override;
- 
+     uint32_t graph_nodes_per_tensor() const override { return 32; }
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index 181e4dc..d643f7a 100644
+index 106530490fd7bee302d6333a0cc3ffb69a7ea140..64fcf34dcb62cf39821939617f2addc48f1818fb 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -215,6 +215,7 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
- 
-         per_layer_tok_embd = create_tensor(tn(LLM_TENSOR_PER_LAYER_TOKEN_EMBD, "weight"),
-                                            { hparams.ple_head_dim, ple_rows }, TENSOR_READ_LAZY);
-+        ple_reader = load_lazy_reader(ml, ple_name.c_str(), per_layer_tok_embd);
+@@ -220,6 +220,9 @@ void llama_model_qwen4exp::load_arch_tensors(llama_model_loader & ml) {
+         if (per_layer_tok_embd_s && per_layer_tok_embd_s->type != GGML_TYPE_F32) {
+             throw std::runtime_error(format("%s must be F32", per_layer_tok_embd_s->name));
+         }
++        if (!per_layer_tok_embd_s) {
++            ple_reader = load_lazy_reader(ml, ple_name.c_str(), per_layer_tok_embd);
++        }
      }
  
      auto load_block = [&](int il, int flags) {
-@@ -1268,7 +1269,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
+@@ -1269,7 +1272,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
  
  class llm_graph_input_qwen4exp_ple : public llm_graph_input_i {
  public:
@@ -378,7 +380,7 @@ index 181e4dc..d643f7a 100644
                          const llama_kv_cache_context * mctx) : model(model), mctx(mctx) {}
      virtual ~llm_graph_input_qwen4exp_ple() = default;
  
-@@ -1276,18 +1277,21 @@ public:
+@@ -1277,18 +1280,21 @@ public:
  
      bool can_reuse(const llm_graph_params & params) override {
          mctx = static_cast<const llama_memory_hybrid_idx_context *>(params.mctx)->get_attn();
@@ -402,7 +404,7 @@ index 181e4dc..d643f7a 100644
  };
  
  void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
-@@ -1360,7 +1364,13 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
+@@ -1361,7 +1367,13 @@ void llm_graph_input_qwen4exp_ple::set_input(const llama_ubatch * ubatch) {
          }
      }
  
@@ -417,7 +419,7 @@ index 181e4dc..d643f7a 100644
  }
  
  // Read a conv history out of its own recurrent row and write the new tail back.
-@@ -1399,15 +1409,21 @@ ggml_tensor * llama_model_qwen4exp::graph::build_inp_ple(
+@@ -1400,18 +1412,24 @@ ggml_tensor * llama_model_qwen4exp::graph::build_inp_ple(
      const int64_t n_heads = hparams.ple_n_heads;
  
      // the attention cells see every ubatch regardless of the layer types
@@ -426,6 +428,12 @@ index 181e4dc..d643f7a 100644
 -    ple_inp->rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_heads * n_tokens);
 -    ggml_set_input(ple_inp->rows);
 -    ggml_tensor * rows = ple_inp->rows;
+-    res->add_input(std::move(ple_inp));
+-
+-    // gather then flatten the heads: get_rows lays the head dimension out slowest, as the reference does
+-    ggml_tensor * emb = ggml_get_rows(ctx0, model.per_layer_tok_embd, rows);
+-    if (model.per_layer_tok_embd_s) {
+-        emb = ggml_scale(ctx0, emb, model.per_layer_tok_embd_scale);
 +    const auto & qwen_model = static_cast<const llama_model_qwen4exp &>(model);
 +    auto ple_inp = std::make_unique<llm_graph_input_qwen4exp_ple>(qwen_model, mctx_hyb->get_attn());
 +    ggml_tensor * emb;
@@ -439,16 +447,16 @@ index 181e4dc..d643f7a 100644
 +        ple_inp->rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_heads * n_tokens);
 +        ggml_set_input(ple_inp->rows);
 +        emb = ggml_get_rows(ctx0, model.per_layer_tok_embd, ple_inp->rows);
-+    }
-     res->add_input(std::move(ple_inp));
--
--    // gather then flatten the heads: get_rows lays the head dimension out slowest, as the reference does
--    ggml_tensor * emb = ggml_get_rows(ctx0, model.per_layer_tok_embd, rows);
++        if (model.per_layer_tok_embd_s) {
++            emb = ggml_scale(ctx0, emb, model.per_layer_tok_embd_scale);
++        }
+     }
++    res->add_input(std::move(ple_inp));
      emb = ggml_reshape_2d(ctx0, emb, hparams.ple_head_dim * n_heads, n_tokens);
      cb(emb, "ple_embd", -1);
  
 diff --git a/tools/llama-bench/llama-bench.cpp b/tools/llama-bench/llama-bench.cpp
-index 5cbdda1..fcf8427 100644
+index 1ddd73ce8b9d3fcafb602ccf6ba85c004c20d0ca..9581e2db809be5d8dbc4d9138fc7cc69115f9009 100644
 --- a/tools/llama-bench/llama-bench.cpp
 +++ b/tools/llama-bench/llama-bench.cpp
 @@ -279,6 +279,8 @@ static const char * lazy_mode_str(llama_lazy_mode mode) {

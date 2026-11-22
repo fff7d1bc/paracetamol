@@ -39,6 +39,13 @@ template<class T> static T __shfl_xor_sync(unsigned, T, int offset, int) {
     return stage[lane ^ offset];
 }
 
+// Upstream master routes the warp shuffle through this wrapper. Model it with
+// the same lane-stage oracle; this is a CPU source-policy fixture, not a GPU
+// intrinsic implementation.
+template<class T> static T ggml_cuda_shfl_xor(T value, int offset, int width) {
+    return __shfl_xor_sync(0xFFFFFFFF, value, offset, width);
+}
+
 template<int ds_layout> static std::array<float, 6> production(float4 xi, float amax) {
     constexpr int vals_per_sum = ds_layout == MMQ_Q8_1_DS_LAYOUT_D2S6 ? 16 : 32;
 #include "mmq-activation-sum.inc"

@@ -59,7 +59,7 @@ func TestComposeNativeCurrentProductionAndImmutableInputs(t *testing.T) {
 		if !bytes.HasPrefix(recipe, production) || manifest.ProductionSHA256 != hashBytes(production) || manifest.GeneratedSHA256 != hashBytes(recipe) || manifest.FragmentSHA256 != hashBytes(nativeFragment) {
 			t.Fatal("recipe not composed from current checkout inputs")
 		}
-		if manifest.SourceCommit == "" || manifest.SourceTree == "" || manifest.UpstreamTests != upstream || len(manifest.Inputs) != 8 {
+		if manifest.SourceCommit == "" || manifest.SourceTree == "" || manifest.UpstreamTests != upstream || len(manifest.Inputs) != 4 {
 			t.Fatal(manifest)
 		}
 		for _, path := range nativeInputPaths {
@@ -223,7 +223,7 @@ func TestPrepareNativeRejectsBeforeWriting(t *testing.T) {
 }
 
 func TestNativeFragmentDoesNotRebuildOrExecuteInference(t *testing.T) {
-	for _, required := range []string{"FROM llama-builder AS llama-acceptance-native-builder", "FROM llama-cpp AS llama-acceptance-native", "/opt/llama-install/lib", "sha256sum --check", "build-conv-rollback-test.sh", "build-active-pool-test.sh", "build-recurrent-state-clear-test.sh candidate", "-lllama-common -lllama -lggml -lggml-base -pthread -ldl", "ENTRYPOINT [\"/bin/false\"]"} {
+	for _, required := range []string{"FROM llama-builder AS llama-acceptance-native-builder", "FROM llama-cpp AS llama-acceptance-native", "/opt/llama-install/lib", "sha256sum --check", "build-conv-rollback-test.sh", "-lllama-common -lllama -lggml -lggml-base -pthread -ldl", "ENTRYPOINT [\"/bin/false\"]"} {
 		if !bytes.Contains(nativeFragment, []byte(required)) {
 			t.Fatalf("missing native contract %s", required)
 		}

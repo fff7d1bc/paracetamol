@@ -103,10 +103,10 @@ build arguments. Repeat preparation in the matching source checkout for each
 baseline/candidate image.
 
 The diagnostic target inherits the normal production runtime and compiles
-five probes against that builder's exact patched headers and installed
-libraries: `test-qwen4exp-state`, `test-topk-moe-lifetime`,
-`test-qwen4exp-conv-rollback`, `test-qwen4exp-active-pool` and
-`test-recurrent-state-clear`. No GPU is exposed during compilation. The
+three probes against that builder's exact patched headers and installed
+libraries: `test-qwen4exp-state`, `test-topk-moe-lifetime` and
+`test-qwen4exp-conv-rollback`. The deferred active-pool fixture is not built
+while that patch is unapplied. No GPU is exposed during compilation. The
 production builder's existing CPU build gates remain in effect. Optional
 `--upstream-tests` also compiles upstream `test-backend-ops` and
 `test-llama-context`, without reconfiguring/rebuilding the production
@@ -211,9 +211,10 @@ case list before running a changed source tuple. Do not use grouped regexes
 containing `(` with `-o`; the pinned parser treats those as literal full-case
 selectors and can silently select no cases.
 
-For upstream `ded522f8304554317e7ff8f88698dbbbca5425aa`, patched tree
-`20d5c279af454b8bb9ba78fb7a8f4a0e93ded53c`, the source-defined manifest is
-506 custom cases:
+For upstream `e300919cc704ddde3a8a8346a8714f57eeeee71b`, patched tree
+`3feef8890541d6aea680114e71b56599841b268d`, the source-defined manifest is
+506 custom cases (503 executed, three frozen unsupported layouts). The counts
+were verified unchanged from the previous pin:
 
 | `op_desc` names | Cases |
 | --- | ---: |
@@ -237,13 +238,13 @@ image as a normal timing arm.
 
 ### Missing GPU poisoned-reset coverage
 
-The exported `test-recurrent-state-clear` currently has only a CPU mode.
-It can check the real helper's poison/reset semantics, but does not supply
-the separately required GPU-backed poisoned-reset gate. The full-model state
-probe covers different save/restore behavior and is not that missing test.
-Keep this coverage BLOCKED until an explicit GPU fixture is implemented and
-qualified against both the corrected helper and a rejected old-helper
-control. Do not reinterpret a CPU PASS as GPU coverage or silently drop that
+The local recurrent-state fixture was retired with its patch when upstream
+supplied the explicit zero fill. A one-off CPU run against the new source is
+recorded in the dated master refresh record, and it does not supply the
+separately required GPU-backed poisoned-reset gate. The full-model state probe
+covers different save/restore behavior and is not that missing test. Keep this
+coverage BLOCKED until an explicit GPU fixture is implemented and qualified
+against both the corrected helper and a rejected old-helper control. Do not reinterpret a CPU PASS as GPU coverage or silently drop that
 requirement from a refresh campaign.
 
 ## Prepare an inference comparison

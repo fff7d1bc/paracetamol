@@ -21,7 +21,7 @@ func controlProductionFixture() string {
 }
 
 func controlFixtureInputs() map[string]string {
-	return map[string]string{controlMMQPaths[0]: "827caed7300ee0555fa4bf6c1f1725aa01866ada4308344a6e9269a00a3b4baa", controlMMQPaths[1]: strings.Repeat("a", 64), controlMMQPaths[2]: strings.Repeat("b", 64)}
+	return map[string]string{controlMMQPaths[0]: "2f07ceb5957bd26b5f0c14dfb9660d11e418baa72b6ddf760bc26926e1e703be", controlMMQPaths[1]: strings.Repeat("a", 64), controlMMQPaths[2]: strings.Repeat("b", 64)}
 }
 
 func TestControlRecipeCurrentInputsAndTwoFixedMutations(t *testing.T) {
