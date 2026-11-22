@@ -3,9 +3,19 @@ package application
 import (
 	"crypto/sha256"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
+
+func nativeSource(t *testing.T, relative string) string {
+	t.Helper()
+	value, err := os.ReadFile("../../" + relative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(value)
+}
 
 func TestActivePoolPatchFrozenScope(t *testing.T) {
 	patch := nativeSource(t, "applications/llama-cpp/qwen4exp-active-pools.patch")
@@ -25,83 +35,23 @@ func TestActivePoolPatchFrozenScope(t *testing.T) {
 	}
 }
 
-// These are packaging and ABI-order checks, not evidence that the native
-// oracle or a GPU workload executed. The actual image build runs those gates.
-func TestActivePoolLateInstalledABIContract(t *testing.T) {
+// The active-pool patch is deferred on this pin. Keep its reviewed bytes and
+// fixture available for a deliberate rebase, but do not pretend the image
+// build wires or qualifies them.
+func TestActivePoolDeferredOnCurrentPin(t *testing.T) {
 	containerfile := nativeSource(t, "Containerfile")
 	allowlist := nativeSource(t, ".containerignore")
 	for _, name := range []string{"qwen4exp-active-pools.patch", "test-qwen4exp-active-pool.cpp", "build-active-pool-test.sh"} {
 		path := "applications/llama-cpp/" + name
-		if strings.Count(allowlist, "\n!"+path+"\n") != 1 || strings.Count(containerfile, path) != 1 {
-			t.Errorf("active-pool input needs one explicit COPY and allowlist entry: %s", path)
+		if strings.Contains(containerfile, path) {
+			t.Errorf("deferred active-pool input must not be copied by the current Containerfile: %s", path)
 		}
-	}
-	start := strings.Index(containerfile, "COPY applications/llama-cpp/kpool-prefix-retention.patch ")
-	end := strings.Index(containerfile, "\nFROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp")
-	if start < 0 || end <= start {
-		t.Fatal("missing late host-only build boundary")
-	}
-	late := containerfile[start:end]
-	for _, required := range []string{
-		"0e0819b2cfc8e65159b9a256342a3bb3df8057001aeeb845aeaaa2277ab39b56  /opt/paracetamol/llama-qwen4exp-active-pools.patch",
-		"git add --update -- .", "git add -- common include src ggml tools tests",
-		"--target llama-common llama-server llama-cli llama-bench",
-		"ulimit -c 0", "GGML_NO_BACKTRACE=1 LD_LIBRARY_PATH=/opt/llama-install/lib",
-		"for guard_case in 1 2 3 4; do",
-		`grep -Fx "PASS production assertion guard=$guard_case"`,
-		`test "$(grep -c '^PASS production assertion guard=' /tmp/active-pool-candidate/guards.log)" = 4`,
-	} {
-		if !strings.Contains(late, required) {
-			t.Errorf("missing active-pool build qualification %q", required)
+		if strings.Contains(allowlist, "!"+path) {
+			t.Errorf("deferred active-pool input must not widen the build context: %s", path)
 		}
-	}
-	// Prefix retention changes the private context/header ABI. The unchanged
-	// baseline binary and its named negative control must finish first; the
-	// candidate must use headers and installed libraries from the joint rebuild.
-	cursor := 0
-	for _, stage := range []string{
-		"GIT_INDEX_FILE=/tmp/paracetamol-host-pool.index",
-		"git read-tree HEAD",
-		`test "$(git write-tree)" = aeeb3f45e00deae964a7949da69f1389fa98176a`,
-		"ulimit -c 0",
-		"/opt/llama.cpp /opt/llama-install/lib /tmp/active-pool-baseline",
-		"/tmp/active-pool-baseline/test-qwen4exp-active-pool --baseline",
-		"grep -Fx 'PASS actual production active-kpool API oracle cases=56 mode=baseline'",
-		"/tmp/active-pool-baseline/test-qwen4exp-active-pool \\",
-		"Unchanged pool scoring incorrectly passed the candidate contract",
-		"grep -Fx 'FAIL active pool graph shape idle-second'",
-		"git apply /opt/paracetamol/llama-kpool-prefix-retention.patch",
-		`test "$(git write-tree)" = 0e4534d7f989c402dafad53e09d816f32a9264af`,
-		"git apply --check /opt/paracetamol/llama-qwen4exp-active-pools.patch",
-		"git apply /opt/paracetamol/llama-qwen4exp-active-pools.patch",
-		`test "$(git write-tree)" = c2acb69ac63536cb67d14d3e14e1ca99bbb69adc`,
-		"git apply /opt/paracetamol/llama-recurrent-state-clear.patch",
-		`test "$(git write-tree)" = 20d5c279af454b8bb9ba78fb7a8f4a0e93ded53c`,
-		"cmake --build build --config Release",
-		"sha256sum --check /tmp/host-pool-backends.sha256",
-		"cmake --install build --config Release",
-		"sha256sum --check /tmp/host-pool-installed-backends.sha256",
-		"/opt/llama.cpp /opt/llama-install/lib /tmp/active-pool-candidate",
-		"/tmp/active-pool-candidate/test-qwen4exp-active-pool \\",
-		"grep -Fx 'PASS actual production active-kpool API oracle cases=56 mode=candidate'",
-		"GGML_NO_BACKTRACE=1 LD_LIBRARY_PATH=/opt/llama-install/lib",
-		"/tmp/active-pool-candidate/test-qwen4exp-active-pool --guards",
-		"for guard_case in 1 2 3 4; do",
-		"LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-llama-native-policy",
-		"LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics",
-		"python -m pip check",
-	} {
-		next := strings.Index(late[cursor:], stage)
-		if next < 0 {
-			t.Fatalf("late ABI/qualification order missing stage %q", stage)
+		if source := nativeSource(t, path); source == "" {
+			t.Errorf("deferred active-pool input should remain tracked for rebase: %s", path)
 		}
-		cursor += next + len(stage)
-	}
-	if !strings.Contains(containerfile, ",kpool-prefix-retention,qwen4exp-active-pools,recurrent-state-clear\"") {
-		t.Fatal("patch provenance must preserve prefix, active-pool and shared-clear order")
-	}
-	if strings.Contains(containerfile[end:], "test-qwen4exp-active-pool") {
-		t.Fatal("CPU regression executables must not enter the final runtime")
 	}
 }
 
