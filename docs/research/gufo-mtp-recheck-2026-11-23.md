@@ -85,3 +85,40 @@ laguna fork remains excluded.
   belong to the archived fork evaluation, not to this engine arm.
 - The MTP failure is a behavior/tool failure, not evidence of corrupted
   arithmetic.
+
+## 2026-11-23 update: v0.35.0 passes
+
+The block above applies to v0.34.0 and older. A source build of the latest
+release, v0.35.0 (`0260e1162f8713caee4d3f4ff77e017de7165f9c`), with the XRT
+NPU module disabled by a local CMake option patch, passes all three frozen
+regressions under MTP. The build is GPU-only: no XRT, no NPU, no prebuilt
+package. Image ID
+`8e58aa348280bc095e7ec8585d06e953069747db61e9a2f31d74930a8fd9b0c4`.
+
+The patch adds `GUFO_BUILD_NPU_XRT` (default ON), guards the top-level XRT
+lookup and the `gufo_npu_xrt` module, and configures with it OFF. The NPU is
+not used. Gufo's issue tracker does not record this exact fixture, so this is
+an empirical fix in the release, not a cited acknowledgment.
+
+Two tracked 32K coding tasks under managed sampling also passed the real
+71-case `go-merge-unique-v1` grader:
+
+| Task | Wall, s | Completion | Content chars | Grade |
+| --- | ---: | ---: | ---: | --- |
+| go-first | 415.0 | 21,801 | 2,106 | PASS |
+| go-repair | 64.4 | 3,261 | 2,469 | PASS |
+
+Matched rates on the same build:
+
+| Cell | Wall | Prefill tok/s | Decode tok/s |
+| --- | ---: | ---: | ---: |
+| mixed 32K | 18.6 s | 1,840 | 78.5 |
+| mixed 100K | 59.2 s | 1,754 | 96.2 |
+| repeat 32K | 50.8 s | 1,785 | 111.0 |
+| code rewrite | 29.6 s | 1,800 | 87.9 |
+
+Decision update: the maintained release now provides a source-buildable,
+MTP-capable, GPU-only route. A broader acceptance (retrieval values,
+concurrency, longer coding, memory) and a tracked source recipe with the
+GPU-only patch are the prerequisites for proposing an opt-in application.
+No application or catalog change is made here.
