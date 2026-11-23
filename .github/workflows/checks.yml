@@ -45,6 +45,7 @@ jobs:
         run: |
           bash -n paracetamol bin/paracetamol \
             applications/comfyui/entrypoint.sh \
+            applications/gufo/entrypoint.sh \
             applications/llama-cpp/entrypoint.sh
 
       - name: Validate catalog JSON

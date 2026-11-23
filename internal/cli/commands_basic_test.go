@@ -130,6 +130,34 @@ func TestBuildLlamaUsesOnlyItsDependencyClosure(t *testing.T) {
 	}
 }
 
+func TestBuildGufoUsesOnlyItsDependencyClosure(t *testing.T) {
+	runner := &commandRunner{run: func(command process.Command) process.Result {
+		if len(command.Args) > 0 && command.Args[0] == "info" {
+			return process.Result{Stdout: []byte("true\n")}
+		}
+		return process.Result{}
+	}}
+	app, stdout, _ := testApp(t, runner)
+	if err := app.commandBuild([]string{"gufo", "--no-cache"}); err != nil {
+		t.Fatal(err)
+	}
+	joined := ""
+	for _, command := range runner.commands {
+		joined += strings.Join(command.Args, " ") + "\n"
+	}
+	if !strings.Contains(joined, "--target rocm-runtime") || !strings.Contains(joined, "--target gufo") {
+		t.Fatalf("missing closure:\n%s", joined)
+	}
+	for _, unwanted := range []string{"--target rocm-base", "--target content-tools", "--target comfyui", "--target llama-cpp"} {
+		if strings.Contains(joined, unwanted) {
+			t.Fatalf("unexpected target %q:\n%s", unwanted, joined)
+		}
+	}
+	if !strings.Contains(stdout.String(), "Build summary") {
+		t.Fatalf("missing summary: %s", stdout.String())
+	}
+}
+
 func TestBuildAllContinuesAfterIndependentFailure(t *testing.T) {
 	runner := &commandRunner{run: func(command process.Command) process.Result {
 		if len(command.Args) > 0 && command.Args[0] == "info" {

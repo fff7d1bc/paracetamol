@@ -48,7 +48,7 @@ func TestManagedApplicationSet(t *testing.T) {
 			t.Fatalf("application[%d]=%s, want %s", i, got[i].ID, id)
 		}
 	}
-	for _, retired := range []string{"gufo", "dwarfstar"} {
+	for _, retired := range []string{"dwarfstar"} {
 		if _, ok := ByID(retired); ok {
 			t.Fatalf("retired application %s is still registered", retired)
 		}
@@ -58,6 +58,26 @@ func TestManagedApplicationSet(t *testing.T) {
 		if _, err := BuildClosure([]BuildID{BuildID(retired)}); err == nil {
 			t.Fatalf("retired application %s has a build closure", retired)
 		}
+	}
+	if _, ok := ByID(string(BuildGufo)); ok {
+		t.Fatal("Gufo has an application spec before its serving surface exists")
+	}
+}
+
+func TestGufoBuildUnitFollowsTheNativeRuntime(t *testing.T) {
+	unit, ok := BuildUnitByID(string(BuildGufo))
+	if !ok {
+		t.Fatal("Gufo build unit is not registered")
+	}
+	if unit.Target != "gufo" || unit.Application != "" || !slices.Equal(unit.Prerequisites, []BuildID{BuildRuntime}) {
+		t.Fatalf("incoherent Gufo build unit: %#v", unit)
+	}
+	closure, err := BuildClosure([]BuildID{BuildGufo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(closure) != 2 || closure[0].ID != BuildRuntime || closure[1].ID != BuildGufo {
+		t.Fatalf("unexpected Gufo closure: %#v", closure)
 	}
 }
 

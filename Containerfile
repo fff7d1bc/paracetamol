@@ -9,6 +9,7 @@ ARG TORCH_VERSION=2.14.0
 ARG TORCHVISION_VERSION=0.29.0a0
 ARG TORCHAUDIO_VERSION=2.11.0.3
 ARG LLAMA_CPP_COMMIT=e300919cc704ddde3a8a8346a8714f57eeeee71b
+ARG GUFO_SOURCE_COMMIT=0260e1162f8713caee4d3f4ff77e017de7165f9c
 
 FROM ${UBUNTU_IMAGE} AS content-tools
 
@@ -494,3 +495,110 @@ WORKDIR /data
 EXPOSE 8080
 STOPSIGNAL SIGINT
 ENTRYPOINT ["/usr/local/bin/paracetamol-llama-entrypoint"]
+
+# Gufo is a native HIP engine that does not use PyTorch. The maintenance
+# requirement is XRT for its NPU module; the GPU-only option keeps that module
+# and the host XRT lookup out of a build that only exposes /dev/kfd. The image
+# is built for gfx1151 only because that is the single target accepted so far;
+# the entrypoint rejects every other architecture instead of claiming support.
+FROM native-rocm-sdk AS gufo-sdk
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        cargo \
+        cmake \
+        ninja-build \
+        pkg-config \
+        rustc \
+        libicu-dev \
+        libcurl4-openssl-dev \
+        libssl-dev \
+        libpng-dev \
+        libjpeg-dev \
+        libwebp-dev \
+        libsndfile1-dev \
+        libsoxr-dev \
+        libavformat-dev \
+        libavcodec-dev \
+        libavutil-dev \
+        libswscale-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+FROM gufo-sdk AS gufo-builder
+
+ARG GUFO_SOURCE_COMMIT
+ARG GUFO_BUILD_JOBS=12
+
+WORKDIR /opt/gufo
+COPY applications/gufo/gufo-gpu-only.patch \
+    /opt/paracetamol/gufo-gpu-only.patch
+RUN git init . && \
+    git remote add origin https://github.com/gufo-org/gufo.git && \
+    git fetch --depth=1 origin "${GUFO_SOURCE_COMMIT}" && \
+    git checkout --detach FETCH_HEAD && \
+    test "$(git rev-parse HEAD)" = "${GUFO_SOURCE_COMMIT}" && \
+    git apply /opt/paracetamol/gufo-gpu-only.patch && \
+    rocm_root="$(rocm-sdk path --root)" && \
+    site_packages="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')" && \
+    cmake -S . -B build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DENGINE_ENABLE_HIP=ON \
+        -DCMAKE_HIP_ARCHITECTURES=gfx1151 \
+        "-DCMAKE_HIP_COMPILER=${rocm_root}/lib/llvm/bin/clang++" \
+        "-DCMAKE_PREFIX_PATH=${rocm_root};$(rocm-sdk path --cmake)" \
+        "-DCMAKE_BUILD_RPATH=${rocm_root}/lib" \
+        "-DCMAKE_INSTALL_RPATH=${site_packages}/_rocm_sdk_core/lib;${site_packages}/_rocm_sdk_libraries/lib" \
+        -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DBUILD_TESTING=OFF \
+        -DGUFO_BUILD_TOOLS=OFF \
+        -DGUFO_BUILD_NPU_XRT=OFF \
+        "-DGUFO_RELEASE_VERSION=$(tr -d '\n' < version.txt)" \
+        "-DGUFO_REVISION=${GUFO_SOURCE_COMMIT}" && \
+    cmake --build build --parallel "${GUFO_BUILD_JOBS}" --target gufo && \
+    DESTDIR=/opt/gufo-install cmake --install build --config Release
+
+FROM ${ROCM_RUNTIME_IMAGE} AS gufo
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG ROCM_VERSION
+ARG GUFO_SOURCE_COMMIT
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ffmpeg \
+        libcurl4t64 \
+        libgomp1 \
+        libicu78 \
+        libjpeg-turbo8 \
+        libpng16-16t64 \
+        libsndfile1 \
+        libsoxr0 \
+        libssl3t64 \
+        libwebp7 && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=gufo-builder /opt/gufo-install/usr/local/ /usr/local/
+COPY --chmod=0644 --from=gufo-builder /opt/gufo/LICENSE \
+    /usr/local/share/licenses/gufo/LICENSE
+COPY applications/gufo/entrypoint.sh \
+    /usr/local/bin/paracetamol-gufo-entrypoint
+RUN chmod 0755 /usr/local/bin/paracetamol-gufo-entrypoint && \
+    mkdir -p /data && \
+    ldconfig
+
+ENV HOME=/data/home \
+    XDG_CACHE_HOME=/tmp
+
+LABEL org.opencontainers.image.title="Paracetamol Gufo" \
+      org.opencontainers.image.description="Locally built Gufo Flash-Next server for gfx1151" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.revision="${GUFO_SOURCE_COMMIT}" \
+      io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
+      io.github.fff7d1bc.paracetamol.gufo.patch="gufo-gpu-only" \
+      io.github.fff7d1bc.paracetamol.gpu.targets="gfx1151"
+
+WORKDIR /data
+EXPOSE 8080
+STOPSIGNAL SIGINT
+ENTRYPOINT ["/usr/local/bin/paracetamol-gufo-entrypoint"]

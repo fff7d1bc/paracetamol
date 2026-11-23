@@ -22,6 +22,7 @@ const (
 	BuildContentTools BuildID = "content-tools"
 	BuildComfyUI      BuildID = "comfyui"
 	BuildLlamaCPP     BuildID = "llama-cpp"
+	BuildGufo         BuildID = "gufo"
 )
 
 type Action struct {
@@ -88,6 +89,9 @@ var units = []BuildUnit{
 	{ID: BuildContentTools, DisplayName: "content tools", Target: "content-tools", Image: identity.Image("content-ubuntu26.04-huggingface2.4-r4")},
 	{ID: BuildComfyUI, DisplayName: "ComfyUI", Target: "comfyui", Image: specs[0].Image, Prerequisites: []BuildID{BuildPyTorchBase}, Application: string(ComfyUI)},
 	{ID: BuildLlamaCPP, DisplayName: "llama.cpp", Target: "llama-cpp", Image: specs[1].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(LlamaCPP)},
+	// The build unit lands before the application: the source image is useful
+	// on its own, while serving needs its own content and command surface.
+	{ID: BuildGufo, DisplayName: "Gufo", Target: "gufo", Image: identity.Image("gufo-ubuntu26.04-rocm10.1-0260e11-r1"), Prerequisites: []BuildID{BuildRuntime}},
 }
 
 func All() []Spec {

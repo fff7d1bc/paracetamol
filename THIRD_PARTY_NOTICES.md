@@ -131,6 +131,14 @@ application. The kit distributes neither an image nor model weights.
   HC gate folding derives from llama.cpp PR 30602 at
   `681ae40b5688343dd1a2c6c44b903ba8d5e5ac68`, also under MIT. It is adapted
   to preserve the existing combined normalization and injection path.
+- Gufo is built from the MIT-licensed `gufo-org/gufo` repository at v0.35.0,
+  commit `0260e1162f8713caee4d3f4ff77e017de7165f9c`. Its license is installed
+  at `/usr/local/share/licenses/gufo/LICENSE`. The engine and HIP kernels are
+  compiled from source. The image is GPU-only and applies a local Paracetamol
+  CMake option patch, under BSD-3-Clause, that guards the XRT lookup and the
+  `gufo_npu_xrt` module and configures them off; no XRT, NPU driver, prebuilt
+  binary or package is included. The image is built for `gfx1151` only and its
+  entrypoint rejects every other architecture.
 - PyTorch is BSD-3-Clause. ROCm components have component-specific licenses
   supplied with AMD's packages. Python packages retain the license metadata
   installed with their distributions.

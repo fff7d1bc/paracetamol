@@ -82,6 +82,7 @@ same change when behavior, commands, counts or defaults change.
 | Concern | Owner |
 | --- | --- |
 | Base images, ROCm/PyTorch, application commits and patch order | `Containerfile`, `applications/<application>/` |
+| Gufo source pin, GPU-only patch and entrypoint | `applications/gufo/`, `Containerfile` |
 | Complete content-tools dependency pins | `containers/content_tools/requirements.txt` |
 | Shared Python packaging-tool pins and constraints | `containers/python_base/requirements.txt` |
 | Product identity and build namespace | `internal/identity/`, `Makefile` |

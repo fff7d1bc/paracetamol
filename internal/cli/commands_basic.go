@@ -33,7 +33,7 @@ import (
 
 func (app *App) commandBuild(args []string) error {
 	set := app.flags("build", "Usage: "+identity.Command("build", "[TARGET]", "[--no-layer-cache | --no-cache]", "[--image TAG]"))
-	set.Argument("TARGET", "all, runtime, pytorch-base, content-tools, comfyui, llama-cpp")
+	set.Argument("TARGET", "all, runtime, pytorch-base, content-tools, comfyui, llama-cpp, gufo")
 	noLayerCache := set.Bool("no-layer-cache", false, "rebuild selected image layers")
 	noCache := set.Bool("no-cache", false, "cold-build selected images and prerequisites")
 	image := set.String("image", "", "override the selected image tag")
@@ -148,7 +148,12 @@ func (app *App) commandBuild(args []string) error {
 }
 
 func (app *App) guidedBuildTarget() (string, error) {
-	choices := []string{"all", string(application.BuildRuntime), string(application.BuildPyTorchBase), string(application.BuildContentTools)}
+	choices := []string{"all"}
+	for _, unit := range application.BuildUnits() {
+		if unit.Application == "" {
+			choices = append(choices, string(unit.ID))
+		}
+	}
 	for _, spec := range application.All() {
 		choices = append(choices, spec.ID)
 	}
