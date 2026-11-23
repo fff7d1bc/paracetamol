@@ -826,18 +826,17 @@ The gateway exposes the regular preset as
 backend with the first request and does not start llama.cpp. One gateway
 process serves one engine: restart with `-a llama-cpp` to switch back. A
 request for the other engine returns a 409 naming the running engine and the
-restart command. Huihui is not exposed through the gateway until its repeated
-coding gate passes.
+restart command. Huihui is not a Gufo preset; use llama.cpp for it.
 
 The recipe reuses the managed Unsloth Flash-Next Q4_K_XL shards and BF16
 projector already used by llama.cpp. It adds the shared-Q8_0 MTP head,
-2,786,568,256 bytes, which both available presets use:
+2,786,568,256 bytes, used by the regular preset.
 
-- `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl` is the regular target.
-- `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl` is the
-  abliterated repack. Its 247K retrieval and literal/tool behavior matched the
-  regular target in the dated acceptance, but one long coding sample stopped
-  with a truncated file. Grade repeated samples before relying on it for code.
+The Huihui abliterated repack is **not** a Gufo preset. A matched screen found
+that its Gufo MTP route stopped early on `go-first` seed 42 with an unclosed Go
+function, while Gufo AR and both llama.cpp Huihui routes passed the same
+audit. The Huihui Gufo route was removed. Use the llama.cpp Huihui presets for
+that repack.
 
 Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
 MTP, and reasoning `medium` with `xhigh` and `off` available. The server also

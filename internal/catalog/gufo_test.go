@@ -40,9 +40,11 @@ func TestGufoReusesReviewedFlashNextArtifacts(t *testing.T) {
 	if len(gufoBundle.Artifacts) != len(llamaBundle.Artifacts)+1 || !reflect.DeepEqual(gufoBundle.Groups, []string{"all", "gufo"}) {
 		t.Fatalf("unexpected Gufo bundle: %+v", gufoBundle)
 	}
-	huihui := managed.GufoPresets["huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl"]
-	if huihui.MTPArtifact != preset.MTPArtifact || huihui.Bundle == preset.Bundle {
-		t.Fatalf("Huihui Gufo preset must reuse the shared MTP head and its own bundle: %+v", huihui)
+	if _, ok := managed.GufoPresets["huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl"]; ok {
+		t.Fatal("Huihui Gufo preset remains after its MTP-specific quality failure")
+	}
+	if _, ok := managed.Bundles["gufo-huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl"]; ok {
+		t.Fatal("Huihui Gufo bundle remains after its MTP-specific quality failure")
 	}
 }
 

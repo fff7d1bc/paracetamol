@@ -66,8 +66,9 @@ Gufo: the route remains explicit-only, and the formal experimental switch is
 still deferred.
 
 Huihui was not exercised through the gateway. Its earlier direct coding
-failure remains REVIEW, and it stays outside the gateway until its own
-three-seed gate passes.
+failure remains REVIEW. A later matched screen found the failure was specific
+to Gufo MTP; the Huihui Gufo preset was removed entirely. See the
+[engine attribution](huihui-engine-attribution-2026-11-23.md) record.
 
 ## Concurrency and cancellation
 

@@ -1332,22 +1332,6 @@
         "gufo"
       ]
     },
-    "gufo-huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl": {
-      "description": "Huihui abliterated v2 Flash-Next for Gufo on Strix Halo, reusing the llama.cpp shards and the shared-Q8_0 MTP head",
-      "application": "gufo",
-      "artifacts": [
-        "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-gguf-1",
-        "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-gguf-2",
-        "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-gguf-3",
-        "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-gguf-4",
-        "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-mmproj-bf16",
-        "unsloth-qwen3.8-flash-next-125b-a6b-mtp-shared-q8-0"
-      ],
-      "groups": [
-        "all",
-        "gufo"
-      ]
-    },
     "qwen-image-2512-fp8-base": {
       "description": "Qwen Image 2512 FP8 text-to-image, 20-step base",
       "application": "comfyui",
@@ -2809,24 +2793,6 @@
       "bundle": "gufo-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl",
       "artifact": "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-gguf-1",
       "mmproj_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mmproj-bf16",
-      "mtp_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mtp-shared-q8-0",
-      "default_context": 262144,
-      "max_output_tokens": 16384,
-      "cache_ram_bytes": 8589934592,
-      "agent_tools": true,
-      "reasoning_control": "effort",
-      "reasoning_levels": [
-        "medium",
-        "xhigh"
-      ],
-      "reasoning_default": "medium",
-      "reasoning_off": true,
-      "sampling_policy": "qwen3.8-flash-next"
-    },
-    "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl": {
-      "bundle": "gufo-huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl",
-      "artifact": "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-gguf-1",
-      "mmproj_artifact": "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-mmproj-bf16",
       "mtp_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mtp-shared-q8-0",
       "default_context": 262144,
       "max_output_tokens": 16384,

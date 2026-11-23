@@ -311,9 +311,10 @@ must contribute at least one schedulable model or startup fails.
 
 An explicit `-a gufo` selection freezes only the regular Gufo Flash-Next
 preset as `gufo/unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`. Gufo serves
-one model per process and is not a router. The abliterated Huihui preset is
-not exposed until its repeated coding gate passes. Because one process serves
-one engine, a request whose known model belongs to the other engine returns
+one model per process and is not a router. Huihui is not a Gufo preset; its
+Gufo MTP route failed a matched coding screen and was removed. Because one
+process serves one engine, a request whose known model belongs to the other
+engine returns
 `409 engine_not_selected` with a restart command; it never starts or switches
 to the other backend. Unknown and same-engine unexposed IDs remain `404
 model_not_found`. Gufo model IDs are qualified; llama.cpp IDs stay unchanged.
