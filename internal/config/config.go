@@ -171,8 +171,8 @@ func Load(environment map[string]string, selection Selection) (Configuration, er
 
 func validateConfiguration(configuration Configuration, path string) error {
 	for _, application := range configuration.Gateway.Applications {
-		if application != "llama-cpp" {
-			return controlerr.New("[gateway].applications supports only llama-cpp, got %q: %s", application, path)
+		if application != "llama-cpp" && application != "gufo" {
+			return controlerr.New("[gateway].applications supports llama-cpp or gufo, got %q: %s", application, path)
 		}
 	}
 	for _, address := range configuration.Gateway.Listen {

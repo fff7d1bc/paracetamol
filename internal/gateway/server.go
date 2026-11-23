@@ -22,6 +22,7 @@ import (
 	"paracetamol/internal/config"
 	"paracetamol/internal/hostdoctor"
 	"paracetamol/internal/identity"
+	"paracetamol/internal/textmodel"
 )
 
 const (
@@ -203,6 +204,13 @@ func (server *Server) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 	}
 }
 
+func engineLabel(application string) string {
+	if application == string(textmodel.BackendLlamaCPP) {
+		return "llama.cpp"
+	}
+	return application
+}
+
 func (server *Server) health(writer http.ResponseWriter) {
 	if !server.accepting.Load() {
 		writeJSON(writer, http.StatusServiceUnavailable, map[string]string{"status": "shutting_down"})
@@ -304,6 +312,13 @@ func (server *Server) chat(writer http.ResponseWriter, request *http.Request) {
 	record.Controls = observation.Controls
 	model, ok := server.registry.Lookup(observation.Model)
 	if !ok {
+		running := server.registry.Application()
+		if engine, known := server.registry.Foreign[observation.Model]; known && engine != running && running != "" {
+			message := fmt.Sprintf("The gateway is serving %s; restart with %s to serve this model.",
+				engineLabel(running), identity.Command("run", "gateway", "-a", engine))
+			reject(http.StatusConflict, OutcomeRejected, "invalid_request_error", "engine_not_selected", message)
+			return
+		}
 		reject(http.StatusNotFound, OutcomeRejected, "invalid_request_error", "model_not_found", "The requested model is not available")
 		return
 	}

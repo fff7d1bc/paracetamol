@@ -802,10 +802,9 @@ placement.
 ## Gufo
 
 Gufo is an opt-in native text engine for ROCm Strix Halo (`gfx1151`) with
-MTP speculative decoding. It is not the default and it is not yet a gateway
-backend: run it directly when you want its prefill and thought-heavy decode,
-and keep llama.cpp for the gateway and DFlash2 routes. Run only one text
-server at a time on the same content.
+MTP speculative decoding. It is not the default and it is not discovered by
+the gateway. Run it directly, or select it explicitly with
+`run gateway -a gufo`. Run only one text server at a time on the same content.
 
 ```bash
 ./paracetamol build gufo
@@ -815,6 +814,20 @@ server at a time on the same content.
 ./paracetamol run gufo server \
   --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl
 ```
+
+For the ordinary gateway path:
+
+```bash
+./paracetamol run gateway -a gufo
+```
+
+The gateway exposes the regular preset as
+`gufo/unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`. It starts the Gufo
+backend with the first request and does not start llama.cpp. One gateway
+process serves one engine: restart with `-a llama-cpp` to switch back. A
+request for the other engine returns a 409 naming the running engine and the
+restart command. Huihui is not exposed through the gateway until its repeated
+coding gate passes.
 
 The recipe reuses the managed Unsloth Flash-Next Q4_K_XL shards and BF16
 projector already used by llama.cpp. It adds the shared-Q8_0 MTP head,
@@ -830,8 +843,8 @@ Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
 MTP, and reasoning `medium` with `xhigh` and `off` available. The server also
 applies the preset's reviewed thinking-mode sampling values to requests that
 omit them; gufo's own defaults failed a frozen literal/tool case. Clients can
-override every sampler per request. The separate non-thinking policy is applied
-by the gateway, which does not front Gufo yet. Use `--context`,
+override every sampler per request. The gateway applies the separate
+non-thinking policy when a request disables reasoning. Use `--context`,
 `--output-tokens`, `--cache-ram-bytes`, `--sessions`, `--reasoning`,
 `--listen`, and `--port` to change them. The OpenAI-compatible endpoint uses
 the preset identifier as its model name and publishes one port, loopback by
@@ -839,8 +852,11 @@ default. Non-loopback publication has no authentication and prints a warning.
 
 The image is built from pinned Gufo v0.35.0 source for `gfx1151` only. It
 contains no XRT, NPU module, prebuilt binary, or package. The entrypoint
-rejects every other architecture and profile. The gateway still serves only
-llama.cpp, so `run gateway` does not discover Gufo presets.
+rejects every other architecture and profile. The gateway never discovers
+Gufo: it is reachable only with an explicit `-a gufo` selection. The direct
+server and the gateway hold the same local text-engine reservation; a gateway
+preflight refuses a managed container of the other engine, including a
+detached direct server.
 
 Inspect and stop the direct server by its application name:
 

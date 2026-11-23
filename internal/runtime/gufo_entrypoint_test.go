@@ -82,7 +82,7 @@ func TestGufoEntrypointMTPAndVisionArguments(t *testing.T) {
 	mtp := writeGufoFixtureFile(t, models, "mtp.gguf")
 	output, err := runGufoEntrypoint(t, dir, "gfx1151", []string{
 		"PARACETAMOL_GUFO_MODEL=" + filepath.Join(models, "fixture.gguf"),
-		"PARACETAMOL_GUFO_MODEL_ID=fixture-model",
+		"PARACETAMOL_GUFO_MODEL_ID=gufo/fixture-model",
 		"PARACETAMOL_GUFO_MMPROJ=" + mmproj,
 		"PARACETAMOL_GUFO_MTP_MODEL=" + mtp,
 		"PARACETAMOL_GUFO_SESSIONS=4",

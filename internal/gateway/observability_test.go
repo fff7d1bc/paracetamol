@@ -543,3 +543,23 @@ func TestSharedLogWriterDoesNotSpliceConcurrentPrefixes(t *testing.T) {
 		}
 	}
 }
+
+func TestGufoTimingsFeedTheBackendReport(t *testing.T) {
+	observer := newResponseObserver("application/json")
+	observer.Observe([]byte(`{"model":"gufo/fixture","choices":[{"finish_reason":"stop","message":{"content":"ok"}}],
+"usage":{"prompt_tokens":10,"completion_tokens":3},
+"timings":{"prompt_n":10,"prompt_ms":1000,"predicted_n":3,"predicted_ms":300,"draft_n":5,"draft_n_accepted":4}}`))
+	got := observer.Finish()
+	if got.Timings.PromptTokens == nil || *got.Timings.PromptTokens != 10 ||
+		got.Timings.GeneratedTokens == nil || *got.Timings.GeneratedTokens != 3 ||
+		got.Timings.DraftTokens == nil || *got.Timings.DraftTokens != 5 ||
+		got.Timings.DraftAcceptedTokens == nil || *got.Timings.DraftAcceptedTokens != 4 {
+		t.Fatalf("timings=%#v", got.Timings)
+	}
+	if got.Timings.DraftVerificationSteps != nil {
+		t.Fatalf("invented draft verification steps: %#v", got.Timings.DraftVerificationSteps)
+	}
+	if got.Tokens.Input == nil || *got.Tokens.Input != 10 || got.Tokens.Output == nil || *got.Tokens.Output != 3 {
+		t.Fatalf("usage=%#v", got.Tokens)
+	}
+}

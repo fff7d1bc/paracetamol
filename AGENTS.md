@@ -6,8 +6,9 @@ Paracetamol bootstraps locally built, rootless ROCm application containers and
 verified persistent content for AMD `gfx1150` (Strix Point), `gfx1151` (Strix
 Halo), `gfx1200` (Radeon RX 9060 family), and `gfx1201` (Radeon AI PRO R9700
 and Radeon RX 9070 family). It currently manages ComfyUI, llama.cpp and Gufo.
-llama.cpp remains the default text-inference engine and the gateway backend;
-Gufo is an opt-in direct Strix Halo server while gateway integration is pending.
+llama.cpp remains the default text-inference engine. Gufo is an explicit,
+experimental Strix Halo engine served directly or by an explicitly selected
+gateway process; it is never discovered or automatically chosen.
 
 The project does not publish or depend on prebuilt Paracetamol application
 images. A successful build or CPU startup is not evidence that GPU inference
@@ -104,6 +105,11 @@ them:
   unauthenticated unless their reviewed mode explicitly provides it. The
   gateway supports optional Bearer authentication, which does not encrypt HTTP
   or protect private backend ports from untrusted local processes.
+- A second text engine remains explicit and experimental until a matched
+  quality matrix, including repeated coding seeds, passes. Speed alone never
+  promotes an engine; a repeated or deterministic quality failure removes the
+  route rather than keeping a faster-but-worse option. Gufo is never
+  discovered, selected automatically, or routed through `auto/`.
 - The foreground inference gateway exposes only its selected applications and
   a frozen receipt-verified startup inventory. Omitted application selection
   discovers every built application with at least one schedulable verified

@@ -51,7 +51,7 @@ func TestGatewayHelpShowsApplicationAliasAndSafeModelDefault(t *testing.T) {
 	if !strings.Contains(output, "--slots COUNT") || !strings.Contains(output, "default: 4") {
 		t.Fatalf("missing request slots: %s", output)
 	}
-	for _, expected := range []string{"-a, --application APPLICATION", "default discovers runnable applications", "--models-max COUNT", "default: 1", "loopback remains available", "Using --port alone selects loopback", "default: 7455", "run gateway --port 18080", "--statistics", "--statistics=false", "--statistics-retention-days DAYS", "default: 90"} {
+	for _, expected := range []string{"-a, --application APPLICATION", "default discovers llama.cpp", "--models-max COUNT", "default: 1", "loopback remains available", "Using --port alone selects loopback", "default: 7455", "run gateway --port 18080", "--statistics", "--statistics=false", "--statistics-retention-days DAYS", "default: 90"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("gateway help lacks %q:\n%s", expected, output)
 		}
@@ -775,6 +775,27 @@ func TestStatusGatewayValidatesRecentRequestCountAndScope(t *testing.T) {
 	} {
 		app, _, _ := testApp(t, &commandRunner{})
 		if err := app.commandStatus(arguments); err == nil || !strings.Contains(err.Error(), "--requests") {
+			t.Fatalf("arguments=%v err=%v", arguments, err)
+		}
+	}
+}
+
+func TestGatewaySelectionRejectsMultipleEngines(t *testing.T) {
+	app, _, _ := testApp(t, &commandRunner{})
+	err := app.runGateway([]string{"-a", "llama-cpp", "-a", "gufo"})
+	if err == nil || !strings.Contains(err.Error(), "one text engine") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestGatewayGufoRejectsLlamaOnlyFlags(t *testing.T) {
+	for _, arguments := range [][]string{
+		{"-a", "gufo", "--backend", "vulkan"},
+		{"-a", "gufo", "--models-max", "2"},
+	} {
+		app, _, _ := testApp(t, &commandRunner{})
+		err := app.runGateway(arguments)
+		if err == nil || !strings.Contains(err.Error(), "applies to") {
 			t.Fatalf("arguments=%v err=%v", arguments, err)
 		}
 	}

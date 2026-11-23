@@ -6,9 +6,9 @@ outside the images. The name is a small joke about making local AI less painful.
 
 It currently manages ComfyUI for image generation, editing and video, and
 llama.cpp for text inference and image-capable Flash-Next models. Gufo is an
-opt-in second text engine for ROCm Strix Halo, served directly with MTP. A lazy
-gateway serves the verified llama.cpp inventory through one OpenAI-compatible
-API.
+opt-in experimental second text engine for ROCm Strix Halo, served directly or
+by an explicitly selected gateway process with MTP. A lazy gateway serves one
+verified text-engine inventory through one OpenAI-compatible API.
 Application images are built locally, not downloaded from Paracetamol.
 
 The managed AMD builds target RDNA 4 (`gfx1200` and `gfx1201`), Strix Halo

@@ -34,7 +34,7 @@ case "$reasoning" in off|medium|xhigh) ;; *) die 'Gufo reasoning must be off, me
 [[ "$sessions" =~ ^[1-9]$ ]] && ((sessions <= 8)) || die 'Gufo sessions must be between 1 and 8'
 [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && ((port <= 65535)) || die 'invalid Gufo port'
 [[ "$listen" == 0.0.0.0 ]] || die 'managed Gufo requires an internal IPv4 wildcard bind'
-[[ "$model_id" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die 'invalid Gufo model identifier'
+[[ "$model_id" =~ ^[a-z0-9][a-z0-9._/-]*$ ]] || die 'invalid Gufo model identifier'
 [[ "$model" == /content/models/*.gguf && "$model" != *'..'* && -f "$model" && -r "$model" ]] ||
     die 'Gufo requires a readable managed GGUF below /content/models'
 if [[ -n "$mmproj" ]]; then

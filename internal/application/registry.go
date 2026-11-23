@@ -85,7 +85,7 @@ var specs = []Spec{
 	{
 		ID: string(Gufo), DisplayName: "Gufo",
 		Summary:       "Flash-Next inference with a native MTP server on ROCm Strix Halo",
-		Image:         identity.Image("gufo-ubuntu26.04-rocm10.1-0260e11-r1"),
+		Image:         identity.Image("gufo-ubuntu26.04-rocm10.1-0260e11-r2"),
 		ContainerName: identity.Container("gufo"), Build: BuildGufo, Port: 8080,
 		RuntimeFamily: platform.RuntimeROCm, Modes: []string{"server"}, Shell: true, Logs: true,
 		AfterBuild:   []Action{{Arguments: []string{"content", "install", "gufo", "qwen3.8-flash-next"}, Description: "ROCm Strix Halo only; reuses the Flash-Next shards and installs the shared-Q8_0 MTP head"}},

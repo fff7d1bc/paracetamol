@@ -357,6 +357,16 @@ Direct ComfyUI, llama.cpp, and Gufo servers can run detached:
   --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl --detach
 ```
 
+The same Gufo preset is available through an explicitly selected gateway
+process; it is never discovered automatically:
+
+```bash
+./paracetamol run gateway -a gufo
+```
+
+One gateway process serves one engine, so switching back requires a restart
+with `-a llama-cpp`. Direct Gufo and the gateway cannot run at the same time.
+
 These are separate services, not backends owned by a running gateway. The
 gateway itself runs in the foreground and has no `--detach` mode.
 Inspect and stop detached applications by their application names:

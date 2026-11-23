@@ -309,6 +309,15 @@ in the runtime gate. An incomplete, unverified, architecture-incompatible, or
 unselected model is absent from `GET /v1/models`. Every selected application
 must contribute at least one schedulable model or startup fails.
 
+An explicit `-a gufo` selection freezes only the regular Gufo Flash-Next
+preset as `gufo/unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`. Gufo serves
+one model per process and is not a router. The abliterated Huihui preset is
+not exposed until its repeated coding gate passes. Because one process serves
+one engine, a request whose known model belongs to the other engine returns
+`409 engine_not_selected` with a restart command; it never starts or switches
+to the other backend. Unknown and same-engine unexposed IDs remain `404
+model_not_found`. Gufo model IDs are qualified; llama.cpp IDs stay unchanged.
+
 Vision capability comes from a required catalog projector, not the target's
 name. The regular and Huihui Flash-Next plain/DFlash2 presets require their
 matching pinned BF16 companion and a current verification receipt. A missing
@@ -883,9 +892,10 @@ Session analytics and durable request-level history are deliberately absent.
 
 ## Deliberate current limits
 
-- llama.cpp is the only text backend the gateway manages. Gufo is an opt-in
-  direct Strix Halo server and is not discovered or routed here yet. The
-  gateway owns one resource pool and one private router allocation.
+- llama.cpp remains the default text backend. Gufo is explicit and
+  experimental: it is never discovered, selected automatically, or routed
+  through `auto/`. The gateway owns one resource pool and one resident
+  allocation; one process serves one engine, so switching requires a restart.
 - It adds no manual unload operation or gateway idle timer. Foreground shutdown
   stops the private backend, while llama.cpp's count-limited router retains its
   own idle-child LRU policy.

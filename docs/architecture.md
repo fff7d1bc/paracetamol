@@ -370,7 +370,9 @@ compatible verified models; an explicit list is strict. Content or policy
 changes require restart to change the snapshot. Inventory is not residency.
 
 No backend is eagerly loaded. One allocation is resident, using a constrained
-llama.cpp router on an ephemeral loopback port. Public requests use gateway
+llama.cpp router or a single explicit Gufo model on an ephemeral loopback port.
+Engine selection is per process; Gufo is never discovered or automatically
+selected. Public requests use gateway
 listeners; managed local clients retain IPv4 loopback. Complete listener
 validation and binding are all-or-nothing. Before backend checks, listener
 binding or persistent preparation, startup binds a Linux abstract Unix control
@@ -384,8 +386,9 @@ control messages. This is not a cross-HOME or hostile same-user boundary.
 Availability checks never remove containers; existing backend, direct,
 benchmark and foreign collisions fail.
 
-Direct llama.cpp launches, mutating managed benchmarks, hardware acceptance
-and cleanup affecting gateway resources acquire the same reservation across
+Direct llama.cpp and Gufo launches, mutating managed benchmarks, hardware
+acceptance and cleanup affecting gateway resources acquire the same
+reservation across
 their checks and mutations. Benchmark and acceptance controllers retain it
 across inter-trial gaps, host checkpoint/report publication and final cleanup,
 when no workload container may exist. These maintenance runs are exclusive
@@ -397,7 +400,8 @@ An idle gateway blocks exclusive operations even without a container.
 Direct router publication also waits for image and container preflight, so a
 rejected launch cannot change a running
 service's generated configuration. Detached launches release the reservation
-after startup, with subsequent ownership checks relying on the container.
+after startup, with subsequent ownership checks relying on the container; the
+gateway preflight also refuses a managed container of the other text engine.
 Read-only dry runs do not reserve resources.
 
 The serving process generates one opaque instance nonce and passes it to its

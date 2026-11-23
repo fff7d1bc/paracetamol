@@ -222,6 +222,13 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 	return registry, diagnostics, readyByApplication, nil
 }
 
+func (registry Registry) Application() string {
+	if len(registry.Models) == 0 {
+		return ""
+	}
+	return registry.Models[0].Application
+}
+
 func (registry Registry) Lookup(identifier string) (Model, bool) {
 	model, ok := registry.byID[identifier]
 	model.ReasoningLevels = append([]string(nil), model.ReasoningLevels...)
