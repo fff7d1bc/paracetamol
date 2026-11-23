@@ -113,6 +113,39 @@ func (app *App) managedCatalog() (catalog.Catalog, error) {
 	return loaded, nil
 }
 
+// experimentalEnabled is the single opt-in for catalog presets marked
+// experimental. The variable is a host environment flag, not a request field.
+func (app *App) experimentalEnabled() bool {
+	return config.EnvironmentValue(app.Environment, "EXPERIMENTAL", "") == "1"
+}
+
+// experimentalPresetError names the opt-in when id is a hidden preset. A nil
+// return means the id is not a known experimental preset.
+func (app *App) experimentalPresetError(id string) error {
+	full, err := app.managedCatalog()
+	if err != nil {
+		return nil
+	}
+	preset, ok := full.LlamaPresets[id]
+	if !ok || !preset.Experimental {
+		return nil
+	}
+	return controlerr.Usage("preset %q is experimental; set PARACETAMOL_EXPERIMENTAL=1 to enable it", id)
+}
+
+// visibleCatalog hides experimental presets from discovery and selection
+// unless the operator opted in.
+func (app *App) visibleCatalog() (catalog.Catalog, error) {
+	managed, err := app.managedCatalog()
+	if err != nil {
+		return catalog.Catalog{}, err
+	}
+	if app.experimentalEnabled() {
+		return managed, nil
+	}
+	return managed.WithoutExperimentalLlamaPresets(), nil
+}
+
 func (app *App) Dispatch(args []string) error {
 	if err := application.Validate(); err != nil {
 		return fmt.Errorf("invalid application registry: %w", err)

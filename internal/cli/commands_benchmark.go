@@ -163,7 +163,7 @@ func (app *App) benchmarkLlama(args []string) error {
 	if err != nil {
 		return err
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}
@@ -184,6 +184,9 @@ func (app *App) benchmarkLlama(args []string) error {
 	} else {
 		preset, ok := managed.LlamaPresets[*presetFlag]
 		if !ok {
+			if err := app.experimentalPresetError(*presetFlag); err != nil {
+				return err
+			}
 			return controlerr.Usage("unknown llama.cpp preset %q", *presetFlag)
 		}
 		if preset.SpeculativeType != "" {

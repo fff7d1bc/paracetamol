@@ -105,7 +105,7 @@ func (app *App) runGateway(args []string) (result error) {
 	if err != nil {
 		return err
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}

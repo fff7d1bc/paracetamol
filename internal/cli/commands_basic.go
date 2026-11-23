@@ -632,7 +632,7 @@ func (app *App) runLlama(mode string, args []string) error {
 	if err != nil {
 		return err
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}
@@ -669,6 +669,9 @@ func (app *App) runLlama(mode string, args []string) error {
 	if *presetID != "" {
 		preset, ok := managed.LlamaPresets[*presetID]
 		if !ok {
+			if err := app.experimentalPresetError(*presetID); err != nil {
+				return err
+			}
 			return controlerr.Usage("unknown llama.cpp preset %q", *presetID)
 		}
 		modelProfile := platform.ModelProfile(profileValue, selectedNodes)

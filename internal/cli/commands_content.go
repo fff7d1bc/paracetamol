@@ -87,7 +87,7 @@ func (app *App) contentList(args []string) error {
 	if (*details || *dataFlag != "" || len(scans) > 0) && view != "models" {
 		return controlerr.Usage("--details, --data-dir, and --scan require the models view")
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}
@@ -211,7 +211,7 @@ func (app *App) contentStatus(args []string) error {
 	if len(positionals) > 0 {
 		return controlerr.Usage("content status accepts at most a target and selection")
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}

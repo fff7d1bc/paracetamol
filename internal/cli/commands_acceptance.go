@@ -203,7 +203,7 @@ func (app *App) commandAcceptance(args []string) error {
 	if err != nil {
 		return err
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}

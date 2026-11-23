@@ -139,6 +139,7 @@ type LlamaPreset struct {
 	DefaultContext               int64
 	SpeculativeType              string
 	SpeculativeNgramFirst        bool
+	Experimental                 bool
 	DraftTokens                  int64
 	DraftTokensByBackend         map[string]int64
 	DraftArtifact                string
@@ -156,6 +157,20 @@ type LlamaPreset struct {
 	FlashAttention               map[string]string
 	KVCache                      map[string]string
 	ModelLoad                    map[string]string
+}
+
+// WithoutExperimentalLlamaPresets returns a shallow catalog copy with every
+// preset that requires an explicit opt-in removed. Bundles and artifacts stay
+// so an experimental preset's shared content can still be installed.
+func (catalog Catalog) WithoutExperimentalLlamaPresets() Catalog {
+	visible := make(map[string]LlamaPreset, len(catalog.LlamaPresets))
+	for id, preset := range catalog.LlamaPresets {
+		if !preset.Experimental {
+			visible[id] = preset
+		}
+	}
+	catalog.LlamaPresets = visible
+	return catalog
 }
 
 func (preset LlamaPreset) DraftTokensForBackend(backend string) int64 {
@@ -346,6 +361,7 @@ type rawLlamaPreset struct {
 	DefaultContext               int64               `json:"default_context"`
 	SpeculativeType              string              `json:"speculative_type"`
 	SpeculativeNgramFirst        bool                `json:"speculative_ngram_first"`
+	Experimental                 bool                `json:"experimental"`
 	DraftTokens                  int64               `json:"draft_tokens"`
 	DraftTokensByBackend         map[string]int64    `json:"draft_tokens_by_backend"`
 	DraftArtifact                string              `json:"draft_artifact"`
@@ -881,6 +897,7 @@ func loadLlamaPreset(id string, value json.RawMessage) (LlamaPreset, error) {
 		Backends: append([]string(nil), raw.Backends...), BackendProfiles: cloneMap(raw.BackendProfiles),
 		DefaultContext: raw.DefaultContext, SpeculativeType: raw.SpeculativeType,
 		SpeculativeNgramFirst: raw.SpeculativeNgramFirst,
+		Experimental:          raw.Experimental,
 		DraftTokens:           raw.DraftTokens, DraftTokensByBackend: cloneMap(raw.DraftTokensByBackend),
 		DraftArtifact: raw.DraftArtifact, MMProjArtifact: raw.MMProjArtifact,
 		ContextOverrideArchitectures: append([]string(nil), raw.ContextOverrideArchitectures...),

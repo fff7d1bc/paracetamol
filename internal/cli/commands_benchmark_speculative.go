@@ -180,12 +180,15 @@ func (app *App) benchmarkSpeculative(args []string) error {
 			return err
 		}
 	}
-	managed, err := app.managedCatalog()
+	managed, err := app.visibleCatalog()
 	if err != nil {
 		return err
 	}
 	preset, ok := managed.LlamaPresets[*presetID]
 	if !ok {
+		if err := app.experimentalPresetError(*presetID); err != nil {
+			return err
+		}
 		return controlerr.Usage("unknown llama.cpp preset %q", *presetID)
 	}
 	if preset.SpeculativeType == "" {

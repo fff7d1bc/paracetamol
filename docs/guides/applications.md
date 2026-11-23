@@ -236,8 +236,8 @@ For retired models, see the [upgrade notes](upgrade-notes.md).
 | `huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl` | Huihui modified weights from Unsloth's Dynamic Q8_K_XL | Optional non-MTP dense variant with the same runtime policy |
 | `unsloth-qwen3.8-27b-ud-q4-k-xl` | Dense 27B Dynamic v3 Q4_K_XL at 128K | Optional smaller non-speculative control |
 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl` | Sparse 125B-A6B Dynamic Q4_K_XL, no speculation | Plain fallback and parallel-throughput alternative |
-| `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2` | Same target, Inco's Q8_0 draft, greedy depth three and the prompt-copy matcher tried first | Maki default at xhigh on ROCm Strix Halo |
-| `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-no-copy` | Same target and draft without the prompt-copy matcher | Opt out of copy-first proposals for DFlash-only decoding |
+| `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2` | Same target with Inco's Q8_0 draft and greedy depth-three proposals | Maki default at xhigh on ROCm Strix Halo |
+| `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-copy` | Same target and draft with the prompt-copy matcher tried first | Experimental; requires `PARACETAMOL_EXPERIMENTAL=1` |
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl` | Huihui abliterated v2, Unsloth-derived Dynamic Q4_K_XL | Optional modified weights with the same Flash-Next runtime policy |
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-dflash2` | Same Huihui target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, not a new target quantization |
 
@@ -379,16 +379,17 @@ They are limited to ROCm on Strix Halo. There is no managed probabilistic
 proposal mode. Regular Flash-Next DFlash2 is the Maki default at xhigh.
 The plain variant remains available without speculation.
 
-The regular `-dflash2` preset asks llama.cpp's prompt-copy matcher for a
-draft first and falls back to the Inco draft when the recent history has no
+The regular `-dflash2` preset keeps DFlash-only decoding. The experimental
+`-dflash2-copy` preset asks llama.cpp's prompt-copy matcher for a draft
+first and falls back to the Inco draft when the recent history has no
 repeated sequence. Greedy output matched the DFlash-only tuple byte for byte
 in the bounded screen; sampled text can differ because the proposals differ,
 while target sampling is unchanged. Gains depend on the workload: a repeated
-block and a re-written code file were much faster, while mixed retrieval
-requests were neutral. The copy matcher uses its default lookup width and
-draft length. The `-dflash2-no-copy` preset preserves the previous
-DFlash-only behavior for callers that prefer it. Both variants reuse the
-same installed bundle and draft file.
+block and a re-written code file were faster, while the xhigh coding wall
+clock was a wash and mixed retrieval was neutral. The preset is hidden from
+the model list and refused by preset selection unless
+`PARACETAMOL_EXPERIMENTAL=1` is set when the gateway or CLI starts. Both
+presets reuse the same installed bundle and draft file.
 
 Install either exact bundle, or both:
 

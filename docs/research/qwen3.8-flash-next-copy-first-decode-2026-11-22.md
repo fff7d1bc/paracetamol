@@ -117,8 +117,12 @@ Copy-heavy wall cells kept their decode gain (repeat 135 versus 36 tok/s;
 code rewrite 74 versus 43). Mixed 32K and 100K stayed neutral (100K:
 150.4 versus 146.2 s, prefill 688.9 versus 708.8 tok/s, decode 47.0 both).
 
-Decision: keep the copy-first default. The predeclared 5% regression rule is
-not met. The second round remains a limitation of this record, not a result.
+The predeclared 5% regression rule was not met, but the result was a wash on
+the default xhigh workload with a materially different sampled trajectory.
+After review, copy-first was demoted from the default: the regular
+`-dflash2` preset is DFlash-only again, and copy-first remains as the
+experimental `-dflash2-copy` preset behind `PARACETAMOL_EXPERIMENTAL=1`.
+The second round remains a limitation of this record, not a result.
 
 The coding protocol advanced to `paracetamol.toy-coding.v2` (Go 32768,
 Python 8192, new grader label and image). Both presets pass the v2 coding

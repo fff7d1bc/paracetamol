@@ -34,12 +34,22 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 		t.Fatalf("unexpected Qwen3.8 Flash-Next Q4_K_XL preset: %#v", flashNextQ4)
 	}
 	flashNextDefault := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"]
-	if !flashNextDefault.SpeculativeNgramFirst || flashNextDefault.SpeculativeType != "draft-dflash" || flashNextDefault.DraftTokens != 3 {
-		t.Fatalf("unexpected default copy-first Qwen3.8 Flash-Next preset: %#v", flashNextDefault)
+	if flashNextDefault.SpeculativeNgramFirst || flashNextDefault.Experimental || flashNextDefault.SpeculativeType != "draft-dflash" || flashNextDefault.DraftTokens != 3 {
+		t.Fatalf("unexpected default DFlash Qwen3.8 Flash-Next preset: %#v", flashNextDefault)
 	}
-	flashNextNoCopy := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-no-copy"]
-	if flashNextNoCopy.SpeculativeNgramFirst || flashNextNoCopy.SpeculativeType != "draft-dflash" || flashNextNoCopy.DraftTokens != 3 {
-		t.Fatalf("unexpected copy opt-out Qwen3.8 Flash-Next preset: %#v", flashNextNoCopy)
+	flashNextCopy := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-copy"]
+	if !flashNextCopy.Experimental || !flashNextCopy.SpeculativeNgramFirst || flashNextCopy.SpeculativeType != "draft-dflash" || flashNextCopy.DraftTokens != 3 {
+		t.Fatalf("unexpected experimental copy-first Qwen3.8 Flash-Next preset: %#v", flashNextCopy)
+	}
+	visible := loaded.WithoutExperimentalLlamaPresets()
+	if _, ok := visible.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-copy"]; ok {
+		t.Fatal("experimental preset remained in the filtered catalog")
+	}
+	if _, ok := visible.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"]; !ok {
+		t.Fatal("filtered catalog dropped the default preset")
+	}
+	if len(visible.Bundles) != len(loaded.Bundles) || len(visible.Artifacts) != len(loaded.Artifacts) {
+		t.Fatal("filtered catalog dropped installable content")
 	}
 	for id, preset := range loaded.LlamaPresets {
 		if preset.SamplingPolicy != "qwen3.8-flash-next" && (len(preset.BackendProfiles) != 0 || len(preset.ModelLoad) != 0) {
@@ -187,8 +197,8 @@ func TestFlashNextDFlash2VariantsReuseTargetsAndSharedDraft(t *testing.T) {
 			if variant.SpeculativeType != "draft-dflash" || variant.DraftTokens != 3 || len(variant.DraftTokensByBackend) != 0 || variant.DraftArtifact != draftID || strings.Join(variant.Backends, ",") != "rocm" {
 				t.Fatalf("unexpected DFlash2 policy: %#v", variant)
 			}
-			if got, want := variant.SpeculativeNgramFirst, strings.HasPrefix(id, "unsloth-"); got != want {
-				t.Fatalf("DFlash2 copy-first default mismatch for %s: got %v want %v", id, got, want)
+			if variant.SpeculativeNgramFirst || variant.Experimental {
+				t.Fatalf("plain DFlash2 variant gained experimental copy-first policy for %s: %#v", id, variant)
 			}
 			for _, backend := range []string{"rocm", "vulkan"} {
 				for _, profile := range []string{"auto", "cpu", "rdna4", "strix-point", "strix-halo"} {
