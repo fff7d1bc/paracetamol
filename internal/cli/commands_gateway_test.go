@@ -800,3 +800,15 @@ func TestGatewayGufoRejectsLlamaOnlyFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestGufoSlotWarning(t *testing.T) {
+	if warning := gufoSlotWarning(1, 262144); warning != "" {
+		t.Fatalf("default session warned: %q", warning)
+	}
+	warning := gufoSlotWarning(2, 262144)
+	for _, expected := range []string{"2 sessions", "262144-token", "9.5 GiB", "--slots 1"} {
+		if !strings.Contains(warning, expected) {
+			t.Fatalf("warning %q lacks %q", warning, expected)
+		}
+	}
+}

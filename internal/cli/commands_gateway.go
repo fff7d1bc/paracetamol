@@ -159,6 +159,9 @@ func (app *App) runGateway(args []string) (result error) {
 	for _, diagnostic := range diagnostics {
 		fmt.Fprintf(app.Stderr, "%s %s/%s: %s\n", errorTerminal.Warning("Unavailable:"), diagnostic.Application, diagnostic.Model, diagnostic.Reason)
 	}
+	if gufoSelected && effectiveSlots > 1 && len(registry.Models) == 1 {
+		fmt.Fprintf(app.Stderr, "%s %s\n", errorTerminal.Warning("WARNING:"), gufoSlotWarning(effectiveSlots, registry.Models[0].Context))
+	}
 	allocations := make([]gateway.Allocation, 0, len(applications))
 	seen := map[string]bool{}
 	for _, application := range applications {
@@ -445,6 +448,13 @@ func (app *App) builtGatewayApplications() ([]string, error) {
 		}
 	}
 	return applications, nil
+}
+
+func gufoSlotWarning(slots int, context int64) string {
+	if slots <= 1 {
+		return ""
+	}
+	return fmt.Sprintf("gufo is configured with %d sessions at %d-token context; each full-context session needs about 9.5 GiB of device state and the backend may fail to load. Use the default --slots 1 or a smaller reviewed context.", slots, context)
 }
 
 func (app *App) writeGatewayPublicationWarnings(bindings []gatewayListenBinding, port int, authenticated bool) {

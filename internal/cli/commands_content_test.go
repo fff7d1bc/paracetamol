@@ -616,3 +616,31 @@ func TestInstallWorkflowPreservesAndReplacesUserChangesExplicitly(t *testing.T) 
 		t.Fatal("forced workflow replacement is not ready")
 	}
 }
+
+func TestContentModelInventoryIncludesGufoPreset(t *testing.T) {
+	dataRoot := t.TempDir()
+	model := catalog.Artifact{ID: "gufo-model", Destination: "gufo/model.gguf", Target: "llama-models", Size: 1024, SHA256: "1"}
+	mtp := catalog.Artifact{ID: "gufo-mtp", Destination: "gufo/mtp.gguf", Target: "llama-models", Size: 1024, SHA256: "2"}
+	managed := catalog.Catalog{
+		Artifacts: map[string]catalog.Artifact{"gufo-model": model, "gufo-mtp": mtp},
+		Bundles: map[string]catalog.Bundle{
+			"gufo-qwen": {ID: "gufo-qwen", Application: "gufo", Artifacts: []string{"gufo-model", "gufo-mtp"}},
+		},
+		GufoPresets: map[string]catalog.GufoPreset{
+			"qwen-gufo": {
+				ID: "qwen-gufo", Bundle: "gufo-qwen", Artifact: "gufo-model", MTPArtifact: "gufo-mtp",
+				DefaultContext: 262144, MaxOutputTokens: 16384, SamplingPolicy: "qwen",
+			},
+		},
+	}
+	var stdout, stderr bytes.Buffer
+	app := App{Context: context.Background(), Environment: map[string]string{}, Stdin: bytes.NewReader(nil), Stdout: &stdout, Stderr: &stderr, catalog: &managed}
+	if err := app.contentList([]string{"models", "--data-dir", dataRoot}); err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"Gufo models", "qwen-gufo", "(MTP)", "262144 tokens"} {
+		if !bytes.Contains(stdout.Bytes(), []byte(expected)) {
+			t.Fatalf("Gufo inventory lacks %q:\n%s", expected, stdout.String())
+		}
+	}
+}
