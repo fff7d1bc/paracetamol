@@ -82,9 +82,42 @@ result.
 - Private raw evidence is under `build/huihui-ab-20261123/`; it is not a
   tracked test input.
 
+## 2026-11-23 llama.cpp three-seed gate
+
+The llama.cpp Huihui routes were expanded after the screen: three seeds
+(42/1234/2027) and both coding tasks, first attempts, through the ordinary
+llama.cpp gateway, managed sampling, 262144 context, 32768 output and the real
+71-case grader.
+
+| Route | go-first | go-repair |
+| --- | --- | --- |
+| DFlash2 | PASS / PASS / PASS | PASS / **FAIL** / PASS |
+| Plain AR | PASS / **FAIL** / PASS | PASS / PASS / PASS |
+
+Ten of the twelve first attempts passed. The two failures, both at seed 1234:
+
+- **DFlash2 `go-repair` seed 1234:** `finish=stop`, 51 generated tokens, no
+  visible content, 279 reasoning characters. The grader received no code.
+- **Plain `go-first` seed 1234:** compile failure after 24,827 generated
+  tokens; the extracted source (1,818 bytes) ended after `return result`
+  without closing the function.
+
+The failures are on different tasks and different llama.cpp routes, so this is
+not a single-route specimen. Coupled with the earlier seed-42 Gufo MTP failure,
+Huihui is not stable enough for promotion: it has seed-sensitive quality
+failures under Gufo MTP and under llama.cpp. The exact cause is not established;
+the target/repack, sampling tail and the shared MTP head remain candidates.
+
+Decision: Huihui stays non-promoted. The Huihui Gufo route remains removed;
+the llama.cpp Huihui presets remain available but are not a default, gateway
+discovery choice, or `auto/` route. A future promotion needs a root-cause
+change and a fresh three-seed matrix, not a retry of these attempts.
+Evidence is under `build/huihui-llama-gate-20261123/`.
+
 ## Follow-ups
 
-- If Huihui is to be promoted through llama.cpp, run the full three seeds for
-  both coding tasks on the plain and DFlash2 routes.
+- The llama.cpp three-seed gate above was run and failed. Do not promote
+  Huihui on this evidence; a future attempt needs a root-cause change and a
+  fresh predeclared matrix.
 - If the Huihui MTP interaction is ever investigated, keep the shared artifact
   and test a Huihui-specific head separately; do not weaken Unsloth MTP.
