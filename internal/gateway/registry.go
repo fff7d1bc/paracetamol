@@ -42,7 +42,11 @@ type Diagnostic struct {
 type Registry struct {
 	Models      []Model
 	Fingerprint string
-	byID        map[string]Model
+	// Foreign maps every known model of an engine that this gateway did not
+	// select to that engine. The server uses it only to explain a wrong-engine
+	// request; it is never a serving inventory.
+	Foreign map[string]string
+	byID    map[string]Model
 }
 
 func BuildRegistry(managed catalog.Catalog, dataRoot string, applications []string, profile string, renderNodes []string, llamaBackend string) (Registry, []Diagnostic, error) {
@@ -89,7 +93,7 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 	modelProfile := platform.ModelProfile(profile, renderNodes)
 	selected := make(map[string]bool, len(applications))
 	for _, application := range applications {
-		if application != string(textmodel.BackendLlamaCPP) {
+		if application != string(textmodel.BackendLlamaCPP) && application != string(textmodel.BackendGufo) {
 			return Registry{}, nil, nil, fmt.Errorf("gateway does not support application %q", application)
 		}
 		if selected[application] {
@@ -97,8 +101,8 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 		}
 		selected[application] = true
 	}
-	if len(selected) == 0 {
-		return Registry{}, nil, nil, fmt.Errorf("gateway requires at least one application")
+	if len(selected) != 1 {
+		return Registry{}, nil, nil, fmt.Errorf("gateway serves exactly one text engine per process")
 	}
 	models, err := textmodel.All(managed)
 	if err != nil {
@@ -122,6 +126,10 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 				diagnostics = append(diagnostics, Diagnostic{Application: application, Model: candidate.ID, Reason: "does not support llama.cpp backend " + llamaBackend + " on profile " + modelProfile})
 				continue
 			}
+		}
+		if candidate.Backend == textmodel.BackendGufo && modelProfile != "strix-halo" {
+			diagnostics = append(diagnostics, Diagnostic{Application: application, Model: candidate.ID, Reason: "requires the strix-halo profile"})
+			continue
 		}
 		bundle, ok := managed.Bundles[candidate.Bundle]
 		if !ok {
@@ -168,8 +176,8 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 	sort.Slice(registry.Models, func(i, j int) bool { return registry.Models[i].ID < registry.Models[j].ID })
 	hash := sha256.New()
 	for _, model := range registry.Models {
-		fmt.Fprintf(hash, "%s\x00%s\x00%s\x00%d\x00%d\x00%t\x00%t\x00%s\x00%s\x00%s\x00%t\x00",
-			model.ID, model.Application, model.Bundle, model.Context, model.MaxOutputTokens,
+		fmt.Fprintf(hash, "%s\x00%s\x00%s\x00%s\x00%d\x00%d\x00%t\x00%t\x00%s\x00%s\x00%s\x00%t\x00",
+			model.ID, model.Backend, model.Application, model.Bundle, model.Context, model.MaxOutputTokens,
 			model.AgentTools, model.Vision, model.ReasoningControl, strings.Join(model.ReasoningLevels, "\x1f"),
 			model.ReasoningDefault, model.ReasoningOff)
 		// Policy values, not just their name, are part of the frozen serving
@@ -186,6 +194,12 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 		}
 	}
 	registry.Fingerprint = fmt.Sprintf("%x", hash.Sum(nil))
+	registry.Foreign = make(map[string]string)
+	for _, candidate := range models {
+		if _, served := registry.byID[candidate.ID]; !served {
+			registry.Foreign[candidate.ID] = string(candidate.Backend)
+		}
+	}
 	return registry, diagnostics, readyByApplication, nil
 }
 
