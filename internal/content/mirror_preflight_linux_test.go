@@ -1,10 +1,8 @@
 package content
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 
 	"paracetamol/internal/catalog"
@@ -18,19 +16,24 @@ func TestInstallDryRunDoesNotIndexOrHashLocalMirror(t *testing.T) {
 	}
 	contents := []byte("fixture")
 	artifact := testArtifact(contents)
-	if err := os.WriteFile(filepath.Join(mirror, "model.gguf"), contents, 0o600); err != nil {
+	path := filepath.Join(mirror, "model.gguf")
+	if err := os.WriteFile(path, contents, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	watch, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
-	if err != nil {
+	// Do not observe opens with inotify: under full-suite load an unrelated
+	// process can open the temporary directory and make the test flaky. Deny
+	// read/open instead, so a dry run that indexes the directory or hashes the
+	// file fails deterministically.
+	if err := os.Chmod(mirror, 0o111); err != nil {
 		t.Fatal(err)
 	}
-	defer syscall.Close(watch)
-	// Directory reads expose indexing; child-file opens expose hashing. Root
-	// metadata inspection is intentionally allowed by the preflight contract.
-	if _, err := syscall.InotifyAddWatch(watch, mirror, syscall.IN_OPEN|syscall.IN_ACCESS); err != nil {
+	if err := os.Chmod(path, 0o000); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		_ = os.Chmod(mirror, 0o700)
+		_ = os.Chmod(path, 0o600)
+	})
 	runner := &mirrorPreflightRunner{}
 	callbackCalls := 0
 	if err := Install(InstallOptions{
@@ -38,10 +41,6 @@ func TestInstallDryRunDoesNotIndexOrHashLocalMirror(t *testing.T) {
 		BeforeMutation: func() error { callbackCalls++; return nil },
 	}); err != nil {
 		t.Fatal(err)
-	}
-	var events [4096]byte
-	if n, err := syscall.Read(watch, events[:]); n > 0 || !errors.Is(err, syscall.EAGAIN) {
-		t.Fatalf("dry run opened/read mirror content: event bytes=%d, error=%v", n, err)
 	}
 	if runner.calls != 0 || callbackCalls != 0 {
 		t.Fatalf("dry run crossed mutation boundary: process=%d callback=%d", runner.calls, callbackCalls)
