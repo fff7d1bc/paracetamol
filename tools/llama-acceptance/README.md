@@ -356,6 +356,11 @@ Neither the checker nor comparison owns that transition.
 | `prefill` | Measured cold 32K prefill and a versioned multi-slot conditioning sequence followed by cold 16K work. |
 | `all` | All five families, starting with short and lifecycle checks and stopping further work after a deterministic failure. |
 
+Coding tasks use protocol `paracetamol.toy-coding.v2`: Go 32768 output
+tokens, Python 8192. The v1 identity used 8192 for both, which is below
+Qwen's xhigh thinking length on the Go prompts. The grader image label must
+match the protocol version.
+
 Run `lifecycle` independently when a long retrieval case fails. It does not
 turn that failure into success, but allows idle-slot, cancellation and media
 checks to establish their own evidence. Lifecycle uses a fixed 2048-record

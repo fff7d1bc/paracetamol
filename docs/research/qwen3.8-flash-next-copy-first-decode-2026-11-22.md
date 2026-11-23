@@ -91,6 +91,39 @@ gain depends on how much the continuation repeats, and the short suite is
 not a broad coding-quality evaluation. Four-client throughput, near-limit
 copy-heavy histories and non-Strix-Halo backends were not screened.
 
+## Wall-clock follow-up (2026-11-23)
+
+The promoted default was compared with the copy opt-out at a 32768-token
+ceiling, xhigh, using the five tracked coding requests. Both arms ran one
+round; the intended second round was skipped because the harness reused
+filenames, so the medians have one observation per task.
+
+| Task | Copy wall, s | DFlash-only wall, s | Copy grade | DFlash-only grade |
+| --- | ---: | ---: | --- | --- |
+| go-first | 351.3 | 376.5 | PASS | PASS |
+| go-repair | 389.4 | 12.2 | PASS | REVIEW, no content |
+| go-fresh-1234 | 799.6 | 941.7 | PASS | PASS |
+| go-fresh-2026 | 687.3 | 613.3 | PASS | PASS |
+| python-first | 202.4 | 161.8 | PASS | PASS |
+
+Copy was faster on two tasks and slower on two. Its median was 389.4 s
+against 376.5 s including the failed repair (+3.4%), or 494.9 s across the
+four DFlash-only successes. On the four tasks both completed, copy was 2.5%
+faster overall. Copy passed all five; DFlash-only abandoned the repair after
+24 tokens.
+
+Thinking-off repair: copy 16.8 s versus DFlash-only 27.1 s, both PASS.
+Copy-heavy wall cells kept their decode gain (repeat 135 versus 36 tok/s;
+code rewrite 74 versus 43). Mixed 32K and 100K stayed neutral (100K:
+150.4 versus 146.2 s, prefill 688.9 versus 708.8 tok/s, decode 47.0 both).
+
+Decision: keep the copy-first default. The predeclared 5% regression rule is
+not met. The second round remains a limitation of this record, not a result.
+
+The coding protocol advanced to `paracetamol.toy-coding.v2` (Go 32768,
+Python 8192, new grader label and image). Both presets pass the v2 coding
+suite on their first attempt.
+
 ## Evidence
 
 `build/qfn-ngram-20261122/` retains the fixtures, arm logs, gateway reports,

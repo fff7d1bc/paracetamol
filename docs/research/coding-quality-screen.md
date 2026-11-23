@@ -59,6 +59,11 @@ bound. Requests use `xhigh`, seed 42, cache disabled, gateway-owned sampling,
 and output ceilings of 8,192 Python / 16,384 Go tokens. Require natural EOS
 and exactly one bounded JSON `code` string before executing generated code.
 
+2026-11-23 update: the kit identity is `paracetamol.toy-coding.v2`. Its
+ceilings are 32768 Go and 8192 Python. The 16,384 Go value recorded above was
+not the implemented v1 ceiling; v1 used 8192 for both languages, which is
+below Qwen's xhigh thinking length on the Go prompts.
+
 Execute it only in the retained rootless CPU-only, no-network, read-only,
 capability-free, no-new-privileges sandbox: 2 GiB, two CPUs, 128 PIDs,
 120-second lifetime and a 30-second Go test timeout. These are untrusted-code

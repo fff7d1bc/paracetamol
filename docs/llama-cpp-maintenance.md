@@ -63,6 +63,13 @@ neutrality checks, the 12-case short suite, lifecycle and the 32K coding
 probe against the real grader. The regular `-dflash2` preset is now
 copy-first; `-dflash2-no-copy` preserves DFlash-only decoding.
 
+A 2026-11-23 wall-clock recheck kept the copy-first default. Copy and
+DFlash-only were within 5% on the coding tasks, copy completed a repair
+that DFlash-only abandoned, and copy was 38% faster with thinking off.
+The coding protocol advanced to `paracetamol.toy-coding.v2` with a
+32768-token Go ceiling; both presets pass the v2 suite on their first
+attempt.
+
 The accepted 2026-11-14 state consisted of three separate changes:
 
 - `6253784` refreshes upstream to `ded522f` with a temporary HIP MMQ

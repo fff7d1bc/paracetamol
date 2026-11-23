@@ -18,6 +18,6 @@ ENV PATH=/opt/go/bin:/usr/bin:/bin \
     GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOTELEMETRY=off \
     CGO_ENABLED=0 GOENV=off HOME=/tmp/home GOCACHE=/tmp/gocache \
     GOPATH=/tmp/gopath GOTMPDIR=/tmp PYTHONDONTWRITEBYTECODE=1
-LABEL io.github.fff7d1bc.paracetamol.llama-acceptance.grader="paracetamol.toy-coding.v1"
+LABEL io.github.fff7d1bc.paracetamol.llama-acceptance.grader="paracetamol.toy-coding.v2"
 WORKDIR /tmp
 USER 65532:65532

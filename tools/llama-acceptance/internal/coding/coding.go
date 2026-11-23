@@ -29,7 +29,7 @@ import (
 	"paracetamol/tools/llama-acceptance/internal/contract"
 )
 
-const Version = "paracetamol.toy-coding.v1"
+const Version = "paracetamol.toy-coding.v2"
 const graderLabel = "io.github.fff7d1bc.paracetamol.llama-acceptance.grader"
 const ownerLabel = "io.github.fff7d1bc.paracetamol.llama-acceptance.owner"
 const outputLimit = 1 << 20
@@ -66,7 +66,7 @@ func asset(name string) []byte {
 
 func Tasks() []Task {
 	return []Task{
-		{ID: "go-merge-unique-v1", Language: "go", Prompt: string(asset("fixtures/go-prompt.txt")), MaxTokens: 8192},
+		{ID: "go-merge-unique-v1", Language: "go", Prompt: string(asset("fixtures/go-prompt.txt")), MaxTokens: 32768},
 		{ID: "python-coalesce-v1", Language: "python", Prompt: string(asset("fixtures/python-prompt.txt")), MaxTokens: 8192},
 	}
 }

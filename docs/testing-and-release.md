@@ -1033,7 +1033,9 @@ passing retrieval answer alone is not a numerical-equivalence test.
 Protocol/operator checks and coding quality answer different questions.
 Use the tracked [llama.cpp maintainer kit](../tools/llama-acceptance/README.md)
 for original public Go/Python toy tasks, independent value/ownership oracles,
-explicit CPU sandbox preparation and trusted/known-bad self-tests. Its
+explicit CPU sandbox preparation and trusted/known-bad self-tests. The kit
+uses coding protocol `paracetamol.toy-coding.v2` with a 32768-token Go
+ceiling and 8192 for Python; the grader image label must match. Its
 predeclared first attempt, one repair when available and fresh seeds 1234/2026
 after a miss retain separate results. Coding misses and coding output ceilings
 remain REVIEW, not a deterministic engine defect or an erased first attempt. Sandbox

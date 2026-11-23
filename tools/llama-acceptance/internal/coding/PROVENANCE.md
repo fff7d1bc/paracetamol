@@ -1,11 +1,11 @@
-# Original public toy coding fixtures, version 1
+# Original public toy coding fixtures, version 2
 
 These two fixtures were written from scratch for this developer acceptance
 tool. They contain no private project, checkout, client conversation or archived
 coding-evaluation task. Their subjects are textbook pure algorithms, not changes
 to product code. Similar algorithm names in an older experiment do not make this
 a reproduction: prompts, harnesses, trusted implementations and oracles here
-have a new identity, `paracetamol.toy-coding.v1`.
+have a new identity, `paracetamol.toy-coding.v2`.
 
 Only the task prompt is sent to the model. Harnesses, generated test inputs,
 trusted implementations and expected results are public reviewer material, but
@@ -47,6 +47,13 @@ without relabeling the checkout or system toolchains. SELinux or confinement
 failures remain infrastructure failures. Input, raw bounded output, image
 inspection, exit status and host-oracle result stay in create-once directories
 under ignored build/. Exact CID/image/name/owner checks precede cleanup.
+
+Version 2 raises only the Go generation ceiling from 8192 to 32768 tokens.
+The 8192 ceiling sits below the model's xhigh thinking length on these
+prompts, so v1 Go results were truncated before any answer could be graded.
+The Python ceiling stays at 8192. Prompts, harnesses, trusted solutions,
+oracles and the grading image base remain unchanged; the grader label
+carries the new identity.
 
 One-shot misses, repairs and independent fresh seeds are separate attempt
 identities owned by the campaign. A miss is not a deterministic engine defect,
