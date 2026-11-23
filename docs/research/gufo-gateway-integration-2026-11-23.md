@@ -128,3 +128,10 @@ the lifecycle preflight also refuses a managed container of the other engine.
 - The wider system gate still notices that the pre-existing
   `TestInstallDryRunDoesNotIndexOrHashLocalMirror` inotify test can fail under
   full-suite load and pass in isolation; it is unrelated to Gufo.
+
+## Later update: plain model IDs
+
+The Gufo gateway model IDs were later changed from `gufo/<preset>` to the plain
+preset ID. The measurements above used the qualified spelling and remain
+dated evidence. The current gateway and application guides describe plain IDs
+and engine selection by `-a` or a client-side provider slug.

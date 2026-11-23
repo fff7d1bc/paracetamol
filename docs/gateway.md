@@ -310,14 +310,18 @@ unselected model is absent from `GET /v1/models`. Every selected application
 must contribute at least one schedulable model or startup fails.
 
 An explicit `-a gufo` selection freezes only the regular Gufo Flash-Next
-preset as `gufo/unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`. Gufo serves
-one model per process and is not a router. Huihui is not a Gufo preset; its
-Gufo MTP route failed a matched coding screen and was removed. Because one
-process serves one engine, a request whose known model belongs to the other
-engine returns
+preset as `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`. Gufo serves one
+model per process and is not a router. The engine is selected by `-a` or by a
+client-side provider slug, not by a prefix in the model ID. Huihui is not a
+Gufo preset; its Gufo MTP route failed a matched coding screen and was removed.
+Because one process serves one engine, a request whose known model belongs to
+the other engine returns
 `409 engine_not_selected` with a restart command; it never starts or switches
 to the other backend. Unknown and same-engine unexposed IDs remain `404
-model_not_found`. Gufo model IDs are qualified; llama.cpp IDs stay unchanged.
+model_not_found`. Gufo and llama.cpp model IDs are plain; the selected engine
+is not encoded in the ID. Gufo defaults to one session at the full 262144
+context. Each such session needs about 9.5 GiB of device state; `--slots`
+above 1 prints a warning and may fail at load.
 
 Vision capability comes from a required catalog projector, not the target's
 name. The regular and Huihui Flash-Next plain/DFlash2 presets require their

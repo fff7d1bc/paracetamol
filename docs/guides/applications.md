@@ -363,7 +363,10 @@ weights. Its matching 908 MB projector is separate from the regular target's.
 Select `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl`
 in Maki or an HTTP request. It stays non-default and keeps the medium
 HTTP fallback. Choose its reasoning level in the client. It does not imply
-equal coding quality to the original.
+equal coding quality to the original. A three-seed llama.cpp gate recorded two
+first-attempt failures on 2026-11-23: DFlash2 `go-repair` seed 1234 returned no
+code, and plain `go-first` seed 1234 did not compile. Keep Huihui experimental;
+it is not promoted.
 The [pinned model card](https://huggingface.co/huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF/blob/43b4c1a8871afcc27e37bf996a431528b3d957e5/README.md)
 describes modified weights with reduced refusal behavior. Its linked license
 file is absent, so the download retains the explicit `NOASSERTION` gate.
@@ -804,7 +807,9 @@ placement.
 Gufo is an opt-in native text engine for ROCm Strix Halo (`gfx1151`) with
 MTP speculative decoding. It is not the default and it is not discovered by
 the gateway. Run it directly, or select it explicitly with
-`run gateway -a gufo`. Run only one text server at a time on the same content.
+`run gateway -a gufo`. Run only one text engine at a time: a direct launch
+refuses while a managed container of the other engine exists, and direct
+launches and the gateway share the local reservation.
 
 ```bash
 ./paracetamol build gufo
@@ -822,11 +827,13 @@ For the ordinary gateway path:
 ```
 
 The gateway exposes the regular preset as
-`gufo/unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`. It starts the Gufo
+`unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, the same ID the direct server
+uses. The engine is chosen by `-a`, not by the model ID. It starts the Gufo
 backend with the first request and does not start llama.cpp. One gateway
 process serves one engine: restart with `-a llama-cpp` to switch back. A
-request for the other engine returns a 409 naming the running engine and the
-restart command. Huihui is not a Gufo preset; use llama.cpp for it.
+request for a model known only to the other engine returns a 409 naming the
+running engine and the restart command. Huihui is not a Gufo preset; use
+llama.cpp for it.
 
 The recipe reuses the managed Unsloth Flash-Next Q4_K_XL shards and BF16
 projector already used by llama.cpp. It adds the shared-Q8_0 MTP head,
@@ -839,7 +846,10 @@ audit. The Huihui Gufo route was removed. Use the llama.cpp Huihui presets for
 that repack.
 
 Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
-MTP, and reasoning `medium` with `xhigh` and `off` available. The server also
+MTP, and reasoning `medium` with `xhigh` and `off` available. The gateway also
+defaults an unset `--slots` to one session: each full-context session needs
+about 9.5 GiB of device state, so `--slots` above 1 warns and may fail at
+load. The server also
 applies the preset's reviewed thinking-mode sampling values to requests that
 omit them; gufo's own defaults failed a frozen literal/tool case. Clients can
 override every sampler per request. The gateway applies the separate
