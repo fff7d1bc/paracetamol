@@ -42,18 +42,50 @@ func TestRepositoryModelsHaveUniqueBackendNeutralIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != len(managed.LlamaPresets) {
+	if len(models) != len(managed.LlamaPresets)+len(managed.GufoPresets) {
 		t.Fatalf("models=%d", len(models))
 	}
+	seen := map[Backend]bool{}
 	last := ""
 	for _, model := range models {
-		if model.Backend != BackendLlamaCPP {
-			t.Fatalf("unexpected text inference engine: %q", model.Backend)
-		}
+		seen[model.Backend] = true
 		if model.ID <= last {
 			t.Fatalf("models are not uniquely sorted: %q after %q", model.ID, last)
 		}
 		last = model.ID
+	}
+	if !seen[BackendLlamaCPP] || !seen[BackendGufo] {
+		t.Fatalf("backends=%v", seen)
+	}
+	for _, model := range models {
+		if model.Backend == BackendGufo && model.ID[:5] != "gufo/" {
+			t.Fatalf("unqualified Gufo ID %q", model.ID)
+		}
+		if model.Backend == BackendLlamaCPP && model.ID[:5] == "gufo/" {
+			t.Fatalf("qualified llama.cpp ID %q", model.ID)
+		}
+	}
+}
+
+func TestGufoPresetCapabilitiesAndQualifiedIdentity(t *testing.T) {
+	preset := catalog.GufoPreset{
+		Bundle: "bundle", DefaultContext: 262144, MaxOutputTokens: 16384,
+		MMProjArtifact: "projector", MTPArtifact: "mtp", AgentTools: true,
+		ReasoningControl: "effort", ReasoningLevels: []string{"medium", "xhigh"},
+		ReasoningDefault: "medium", ReasoningOff: true, SamplingPolicy: "policy",
+	}
+	model := FromGufoPreset("qwen", preset)
+	if model.ID != "gufo/qwen" || model.Backend != BackendGufo || model.Bundle != "bundle" ||
+		model.Context != 262144 || model.MaxOutputTokens != 16384 || !model.Vision ||
+		!model.AgentTools || model.SamplingPolicy != "policy" {
+		t.Fatalf("capabilities lost: %+v", model)
+	}
+	if ReasoningDefault(model) != "medium" || !reflect.DeepEqual(ReasoningLevels(model), []string{"off", "medium", "xhigh"}) {
+		t.Fatalf("reasoning changed: %+v", model)
+	}
+	model.ReasoningLevels[0] = "changed"
+	if preset.ReasoningLevels[0] != "medium" {
+		t.Fatal("model aliases catalog reasoning levels")
 	}
 }
 

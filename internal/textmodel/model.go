@@ -3,6 +3,7 @@
 package textmodel
 
 import (
+	"fmt"
 	"sort"
 
 	"paracetamol/internal/catalog"
@@ -10,7 +11,15 @@ import (
 
 type Backend string
 
-const BackendLlamaCPP Backend = "llama-cpp"
+const (
+	BackendLlamaCPP Backend = "llama-cpp"
+	BackendGufo     Backend = "gufo"
+)
+
+// GufoModelID is the gateway-facing identity. The direct application keeps the
+// plain catalog identifier; the gateway qualifies it so both engines can share
+// one OpenAI model namespace without collisions.
+func GufoModelID(id string) string { return string(BackendGufo) + "/" + id }
 
 type Model struct {
 	ID               string
@@ -28,9 +37,16 @@ type Model struct {
 }
 
 func All(managed catalog.Catalog) ([]Model, error) {
-	byID := make(map[string]Model, len(managed.LlamaPresets))
+	byID := make(map[string]Model, len(managed.LlamaPresets)+len(managed.GufoPresets))
 	for id, preset := range managed.LlamaPresets {
 		byID[id] = FromLlamaPreset(id, preset)
+	}
+	for id, preset := range managed.GufoPresets {
+		qualified := GufoModelID(id)
+		if _, duplicate := byID[qualified]; duplicate {
+			return nil, fmt.Errorf("text model identifier %q is ambiguous", qualified)
+		}
+		byID[qualified] = FromGufoPreset(id, preset)
 	}
 	identifiers := make([]string, 0, len(byID))
 	for id := range byID {
@@ -49,6 +65,18 @@ func FromLlamaPreset(id string, preset catalog.LlamaPreset) Model {
 		ID: id, Backend: BackendLlamaCPP, Bundle: preset.Bundle,
 		Context: preset.DefaultContext, MaxOutputTokens: OutputLimit(preset.DefaultContext),
 		AgentTools: preset.AgentTools, Vision: preset.MMProjArtifact != "", ReasoningControl: preset.ReasoningControl,
+		ReasoningLevels:  append([]string(nil), preset.ReasoningLevels...),
+		ReasoningDefault: preset.ReasoningDefault, ReasoningOff: preset.ReasoningOff,
+		SamplingPolicy: preset.SamplingPolicy,
+	}
+}
+
+func FromGufoPreset(id string, preset catalog.GufoPreset) Model {
+	return Model{
+		ID: GufoModelID(id), Backend: BackendGufo, Bundle: preset.Bundle,
+		Context: preset.DefaultContext, MaxOutputTokens: preset.MaxOutputTokens,
+		AgentTools: preset.AgentTools, Vision: preset.MMProjArtifact != "",
+		ReasoningControl: preset.ReasoningControl,
 		ReasoningLevels:  append([]string(nil), preset.ReasoningLevels...),
 		ReasoningDefault: preset.ReasoningDefault, ReasoningOff: preset.ReasoningOff,
 		SamplingPolicy: preset.SamplingPolicy,
