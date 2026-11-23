@@ -48,6 +48,8 @@ func (layout Layout) PrepareRuntime(application string) error {
 		paths = append(paths, layout.ComfyModels())
 	case "llama-cpp":
 		paths = append(paths, layout.LlamaModels())
+	case "gufo":
+		paths = append(paths, layout.LlamaModels())
 	}
 	for _, path := range paths {
 		if err := os.MkdirAll(path, 0o755); err != nil {

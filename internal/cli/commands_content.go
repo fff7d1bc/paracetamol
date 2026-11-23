@@ -165,7 +165,7 @@ func (app *App) contentList(args []string) error {
 	}
 	terminal := app.terminal(app.Stdout)
 	fmt.Fprintln(app.Stdout, terminal.Heading("Applications:"))
-	for applicationIndex, applicationID := range []string{"comfyui", "llama-cpp"} {
+	for applicationIndex, applicationID := range []string{"comfyui", "llama-cpp", "gufo"} {
 		values, _ := recipes.ForApplication(applicationID)
 		if applicationIndex > 0 {
 			fmt.Fprintln(app.Stdout)
@@ -547,7 +547,7 @@ func (app *App) guidedContentSelection(managed catalog.Catalog, application stri
 	var choices []topChoice
 	var rows [][]string
 	terminal := app.terminal(app.Stdout)
-	for _, application := range []string{"comfyui", "llama-cpp"} {
+	for _, application := range []string{"comfyui", "llama-cpp", "gufo"} {
 		spec, _ := config.ApplicationByID(application)
 		choices = append(choices, topChoice{application: application})
 		rows = append(rows, []string{terminal.Command(application), spec.DisplayName + " reviewed recipes"})

@@ -89,6 +89,12 @@ func TestGufoEntrypointMTPAndVisionArguments(t *testing.T) {
 		"PARACETAMOL_GUFO_REASONING=xhigh",
 		"PARACETAMOL_GUFO_CONTEXT=32768",
 		"PARACETAMOL_GUFO_OUTPUT_TOKENS=4096",
+		"PARACETAMOL_GUFO_TEMPERATURE=1",
+		"PARACETAMOL_GUFO_TOP_P=0.95",
+		"PARACETAMOL_GUFO_TOP_K=20",
+		"PARACETAMOL_GUFO_MIN_P=0.05",
+		"PARACETAMOL_GUFO_PRESENCE_PENALTY=0",
+		"PARACETAMOL_GUFO_REPEAT_PENALTY=1",
 	})
 	if err != nil {
 		t.Fatalf("entrypoint failed: %v\n%s", err, output)
@@ -99,6 +105,9 @@ func TestGufoEntrypointMTPAndVisionArguments(t *testing.T) {
 		"ARG=<--speculative>", "ARG=<mtp>", "ARG=<--mtp-model>", "ARG=<" + mtp + ">",
 		"ARG=<--sessions>", "ARG=<4>", "ARG=<--think>", "ARG=<on>", "ARG=<--reasoning-effort>", "ARG=<xhigh>",
 		"ARG=<--context>", "ARG=<32768>", "ARG=<--max-tokens>", "ARG=<4096>",
+		"ARG=<--temperature>", "ARG=<1>", "ARG=<--top-p>", "ARG=<0.95>",
+		"ARG=<--top-k>", "ARG=<20>", "ARG=<--min-p>", "ARG=<0.05>",
+		"ARG=<--presence-penalty>", "ARG=<--repeat-penalty>",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("entrypoint output lacks %q:\n%s", want, output)
@@ -124,7 +133,7 @@ func TestGufoEntrypointAutoregressiveAndReasoningOff(t *testing.T) {
 			t.Errorf("entrypoint output lacks %q:\n%s", want, output)
 		}
 	}
-	for _, unwanted := range []string{"ARG=<--mtp-model>", "ARG=<--mmproj>", "ARG=<--reasoning-effort>", "ARG=<--cache-disk>"} {
+	for _, unwanted := range []string{"ARG=<--mtp-model>", "ARG=<--mmproj>", "ARG=<--reasoning-effort>", "ARG=<--cache-disk>", "ARG=<--temperature>", "ARG=<--min-p>"} {
 		if strings.Contains(output, unwanted) {
 			t.Errorf("entrypoint unexpectedly passed %q:\n%s", unwanted, output)
 		}
@@ -154,6 +163,7 @@ func TestGufoEntrypointRejectsUnsupportedInputs(t *testing.T) {
 		{"unmanaged model path", "gfx1151", []string{"PARACETAMOL_GUFO_MODEL=/tmp/fixture.gguf", "PARACETAMOL_GUFO_MODEL_ID=fixture-model"}, "readable managed GGUF"},
 		{"unmanaged sidecar", "gfx1151", append(base, "PARACETAMOL_GUFO_MTP_MODEL=/tmp/mtp.gguf"), "MTP sidecar must be a readable managed GGUF"},
 		{"wildcard bind rejected", "gfx1151", append(base, "PARACETAMOL_LISTEN=127.0.0.1"), "internal IPv4 wildcard bind"},
+		{"negative sampling", "gfx1151", append(base, "PARACETAMOL_GUFO_TEMPERATURE=-1"), "non-negative decimal numbers"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

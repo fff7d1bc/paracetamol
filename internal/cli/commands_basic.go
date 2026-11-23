@@ -64,6 +64,7 @@ func (app *App) commandBuild(args []string) error {
 			application.BuildContentTools,
 			application.BuildComfyUI,
 			application.BuildLlamaCPP,
+			application.BuildGufo,
 		}
 	}
 	if *image != "" && target == "all" {
@@ -465,6 +466,19 @@ func (app *App) commandRun(args []string) error {
 			return controlerr.Usage("choose llama.cpp mode server or cli")
 		}
 		return app.runLlama(args[1], args[2:])
+	case "gufo":
+		if groupHelpRequested(args[1:]) {
+			app.writeGroupHelp(usage("run", "gufo", "MODE", "[OPTIONS]"), [2]string{"server", "start the OpenAI-compatible MTP server"})
+			return nil
+		}
+		if len(args) == 1 || strings.HasPrefix(args[1], "-") {
+			app.writeGroupHelp(usage("run", "gufo", "MODE", "[OPTIONS]"), [2]string{"server", "start the OpenAI-compatible MTP server"})
+			return controlerr.Usage("choose gufo mode server")
+		}
+		if args[1] != "server" {
+			return controlerr.Usage("unknown gufo mode %q", args[1])
+		}
+		return app.runGufo(args[2:])
 	default:
 		writeHelp()
 		return controlerr.Usage("unknown application %q", application)

@@ -798,3 +798,57 @@ prompts.
 On Strix Halo and Strix Point the entrypoint enables unified-memory policy and
 non-mmap model loading. RDNA 4 discrete GPUs use normal automatic layer
 placement.
+
+## Gufo
+
+Gufo is an opt-in native text engine for ROCm Strix Halo (`gfx1151`) with
+MTP speculative decoding. It is not the default and it is not yet a gateway
+backend: run it directly when you want its prefill and thought-heavy decode,
+and keep llama.cpp for the gateway and DFlash2 routes. Run only one text
+server at a time on the same content.
+
+```bash
+./paracetamol build gufo
+./paracetamol build content-tools
+./paracetamol content install gufo qwen3.8-flash-next \
+  --accept-license --acknowledge-license-risk
+./paracetamol run gufo server \
+  --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl
+```
+
+The recipe reuses the managed Unsloth Flash-Next Q4_K_XL shards and BF16
+projector already used by llama.cpp. It adds the shared-Q8_0 MTP head,
+2,786,568,256 bytes, which both available presets use:
+
+- `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl` is the regular target.
+- `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl` is the
+  abliterated repack. Its 247K retrieval and literal/tool behavior matched the
+  regular target in the dated acceptance, but one long coding sample stopped
+  with a truncated file. Grade repeated samples before relying on it for code.
+
+Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
+MTP, and reasoning `medium` with `xhigh` and `off` available. The server also
+applies the preset's reviewed thinking-mode sampling values to requests that
+omit them; gufo's own defaults failed a frozen literal/tool case. Clients can
+override every sampler per request. The separate non-thinking policy is applied
+by the gateway, which does not front Gufo yet. Use `--context`,
+`--output-tokens`, `--cache-ram-bytes`, `--sessions`, `--reasoning`,
+`--listen`, and `--port` to change them. The OpenAI-compatible endpoint uses
+the preset identifier as its model name and publishes one port, loopback by
+default. Non-loopback publication has no authentication and prints a warning.
+
+The image is built from pinned Gufo v0.35.0 source for `gfx1151` only. It
+contains no XRT, NPU module, prebuilt binary, or package. The entrypoint
+rejects every other architecture and profile. The gateway still serves only
+llama.cpp, so `run gateway` does not discover Gufo presets.
+
+Inspect and stop the direct server by its application name:
+
+```bash
+./paracetamol status gufo
+./paracetamol logs gufo --follow
+./paracetamol stop gufo
+```
+
+`--dry-run` validates the preset, installed content, devices, and resolved
+Podman command without starting a server.

@@ -481,6 +481,45 @@ Keep model role, quantization, and hardware profile separate. A content model
 may be useful on more than one GPU class, so do not create a hardware-named
 selector merely because one machine has enough memory for it.
 
+### Gufo presets
+
+`gufo_presets` is a separate map because the direct Gufo server has its own
+launch and speculation policy. A Gufo bundle uses application `gufo` and the
+groups `all` and `gufo`. It may reference the same receipt-verified GGUF
+artifacts as a llama.cpp bundle, and one shared MTP head may be referenced by
+more than one Gufo bundle. Preset identifiers intentionally match the
+llama.cpp identifiers: the engine is an explicit dimension, and the direct
+server exposes the plain identifier as its model name.
+
+```json
+{
+  "gufo_presets": {
+    "publisher-model-q4-k-xl": {
+      "bundle": "gufo-publisher-model-q4-k-xl",
+      "artifact": "publisher-model-q4-k-xl",
+      "mmproj_artifact": "publisher-model-mmproj-bf16",
+      "mtp_artifact": "publisher-model-mtp-shared-q8-0",
+      "default_context": 262144,
+      "max_output_tokens": 16384,
+      "cache_ram_bytes": 8589934592,
+      "reasoning_control": "effort",
+      "reasoning_levels": ["medium", "xhigh"],
+      "reasoning_default": "medium",
+      "reasoning_off": true,
+      "sampling_policy": "publisher-model"
+    }
+  }
+}
+```
+
+`mtp_artifact` is required content, not an optional runtime switch. It and
+`mmproj_artifact` must be distinct GGUF files in the bundle. Bundle basenames
+must be unique because Gufo receives flat container paths. The loader requires
+`effort` reasoning with `medium` and `xhigh`, default `medium`, and off
+support, matching the image entrypoint. A shared speculative head may be
+`NOASSERTION`; do not infer its license from the target model or a similarly
+named repack.
+
 ## Add a bundle
 
 A bundle connects content to a user-visible capability:

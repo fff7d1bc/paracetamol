@@ -356,3 +356,16 @@ func TestProjectSourceIdentityAllowsTrackedOnlyDirtyTree(t *testing.T) {
 		t.Fatalf("tracked-only dirty identity = %q", identity)
 	}
 }
+
+func TestRunGufoRequiresServerMode(t *testing.T) {
+	app, stdout, _ := testApp(t, &commandRunner{})
+	if err := app.Dispatch([]string{"run", "gufo"}); err == nil || !strings.Contains(err.Error(), "choose gufo mode server") {
+		t.Fatalf("missing mode guidance: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "server") {
+		t.Fatalf("missing server mode help: %s", stdout.String())
+	}
+	if err := app.Dispatch([]string{"run", "gufo", "cli"}); err == nil || !strings.Contains(err.Error(), "unknown gufo mode") {
+		t.Fatalf("unsupported mode accepted: %v", err)
+	}
+}

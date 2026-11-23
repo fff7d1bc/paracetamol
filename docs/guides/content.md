@@ -30,6 +30,8 @@ comfyui
   image  edit  t2v  i2v
 llama-cpp
   qwen3.8  qwen3.8-flash-next
+gufo
+  qwen3.8-flash-next
 ```
 
 Install interactively, or select one recipe explicitly:
@@ -39,6 +41,8 @@ Install interactively, or select one recipe explicitly:
 ./paracetamol content install comfyui image
 ./paracetamol content install llama-cpp qwen3.8
 ./paracetamol content install llama-cpp qwen3.8-flash-next \
+  --accept-license --acknowledge-license-risk
+./paracetamol content install gufo qwen3.8-flash-next \
   --accept-license --acknowledge-license-risk
 ```
 

@@ -216,3 +216,33 @@ func TestLaunchIdentityIsUniqueOnceOnlyAndPreservesOpaqueWorkload(t *testing.T) 
 		}
 	}
 }
+
+func TestReviewedOwnershipAcceptsGufoApplicationAndShell(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	for _, role := range []string{"application", "shell"} {
+		labels := ownedLabels()
+		labels[ManagedApplicationLabel], labels[ManagedRoleLabel] = "gufo", role
+		runner := &ownershipRunner{run: func(_ context.Context, command process.Command) (process.Result, error) {
+			if command.Args[1] == "exists" {
+				return process.Result{}, nil
+			}
+			return process.Result{Stdout: ownershipJSON(t, id, "owned", labels)}, nil
+		}}
+		if target, err := (Client{Runner: runner}).InspectOwnedContainer(context.Background(), "owned", "gufo", role); err != nil || target == nil {
+			t.Fatalf("Gufo %s role rejected: target=%v err=%v", role, target, err)
+		}
+	}
+	for _, role := range []string{"gateway-backend", "benchmark", "download"} {
+		labels := ownedLabels()
+		labels[ManagedApplicationLabel], labels[ManagedRoleLabel] = "gufo", role
+		runner := &ownershipRunner{run: func(_ context.Context, command process.Command) (process.Result, error) {
+			if command.Args[1] == "exists" {
+				return process.Result{}, nil
+			}
+			return process.Result{Stdout: ownershipJSON(t, id, "owned", labels)}, nil
+		}}
+		if target, err := (Client{Runner: runner}).InspectOwnedContainer(context.Background(), "owned", "gufo", role); err == nil || target != nil {
+			t.Fatalf("Gufo %s role accepted: target=%v err=%v", role, target, err)
+		}
+	}
+}

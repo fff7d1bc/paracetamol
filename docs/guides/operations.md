@@ -347,12 +347,14 @@ prints a copyable Paracetamol command reproducing the effective launch. API-key
 values and host secret paths are redacted. A router report without `--model`
 lists its configured preset identifiers and shows how to select one.
 
-Direct ComfyUI and llama.cpp servers can run detached:
+Direct ComfyUI, llama.cpp, and Gufo servers can run detached:
 
 ```bash
 ./paracetamol run comfyui --detach
 ./paracetamol run llama-cpp server \
   --preset unsloth-qwen3.8-27b-ud-q8-k-xl --detach
+./paracetamol run gufo server \
+  --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl --detach
 ```
 
 These are separate services, not backends owned by a running gateway. The
@@ -362,6 +364,7 @@ Inspect and stop detached applications by their application names:
 ```bash
 ./paracetamol logs comfyui --follow
 ./paracetamol logs llama-cpp --follow
+./paracetamol logs gufo --follow
 
 ./paracetamol stop comfyui
 ./paracetamol stop llama-cpp

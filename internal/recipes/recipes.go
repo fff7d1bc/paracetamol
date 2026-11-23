@@ -29,6 +29,9 @@ var byApplication = map[string][]Recipe{
 		{ID: "qwen3.8", Application: "llama-cpp", Description: "Unsloth Qwen3.8 dense 27B Dynamic Q8_K_XL without speculation", Bundles: []string{"llama-unsloth-qwen3.8-27b-ud-q8-k-xl"}, Next: []string{"run", "llama-cpp", "server", "--preset", "unsloth-qwen3.8-27b-ud-q8-k-xl"}},
 		{ID: "qwen3.8-flash-next", Application: "llama-cpp", Description: "Unsloth Qwen3.8 Flash-Next 125B-A6B Dynamic Q4_K_XL with greedy DFlash2 for ROCm Strix Halo", Bundles: []string{"llama-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"}, Next: []string{"run", "llama-cpp", "server", "--preset", "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"}},
 	},
+	"gufo": {
+		{ID: "qwen3.8-flash-next", Application: "gufo", Description: "Unsloth Qwen3.8 Flash-Next 125B-A6B Dynamic Q4_K_XL with the shared-Q8_0 MTP head for ROCm Strix Halo", Bundles: []string{"gufo-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"}, Next: []string{"run", "gufo", "server", "--preset", "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"}},
+	},
 }
 
 func Applications() []string {

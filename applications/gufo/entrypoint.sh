@@ -15,6 +15,12 @@ sessions="${PARACETAMOL_GUFO_SESSIONS:-1}"
 listen="${PARACETAMOL_LISTEN:-0.0.0.0}"
 port="${PARACETAMOL_PORT:-8080}"
 reasoning="${PARACETAMOL_GUFO_REASONING:-medium}"
+temperature="${PARACETAMOL_GUFO_TEMPERATURE:-}"
+top_p="${PARACETAMOL_GUFO_TOP_P:-}"
+top_k="${PARACETAMOL_GUFO_TOP_K:-}"
+min_p="${PARACETAMOL_GUFO_MIN_P:-}"
+presence_penalty="${PARACETAMOL_GUFO_PRESENCE_PENALTY:-}"
+repeat_penalty="${PARACETAMOL_GUFO_REPEAT_PENALTY:-}"
 
 (($# == 0)) || die 'Gufo does not accept trailing upstream arguments'
 case "$profile" in auto|strix-halo) ;; *) die 'Gufo requires the Strix Halo profile' ;; esac
@@ -39,6 +45,10 @@ if [[ -n "$mtp" ]]; then
     [[ "$mtp" == /content/models/*.gguf && "$mtp" != *'..'* && -f "$mtp" && -r "$mtp" ]] ||
         die 'Gufo MTP sidecar must be a readable managed GGUF below /content/models'
 fi
+for sample in "$temperature" "$top_p" "$top_k" "$min_p" "$presence_penalty" "$repeat_penalty"; do
+    [[ -z "$sample" || "$sample" =~ ^(0|[1-9][0-9]*)(\.[0-9]+)?$ ]] ||
+        die 'Gufo sampling defaults must be non-negative decimal numbers'
+done
 
 mapfile -t architectures < <(rocminfo 2>/dev/null |
     awk '$1 == "Name:" && $2 ~ /^gfx[0-9]+$/ { print $2 }')
@@ -49,7 +59,7 @@ mkdir -p /data/home
 printf '\nParacetamol Gufo\n  Profile       strix-halo (gfx1151)\n'
 printf '  Model         %s\n  Context       %s tokens\n  Sessions      %s\n' "$model_id" "$context" "$sessions"
 printf '  Reasoning     %s (request-overridable)\n  RAM cache     %s bytes\n' "$reasoning" "$cache_bytes"
-printf '  Sampling      model defaults by thinking mode (request-overridable)\n'
+printf '  Sampling      reviewed thinking defaults (request-overridable)\n'
 printf '  Speculation   %s\n  Disk cache    off\n' "$([[ -n "$mtp" ]] && printf 'mtp' || printf 'off')"
 printf '  Container bind %s:%s\n\n' "$listen" "$port"
 
@@ -62,7 +72,14 @@ else
 fi
 vision=()
 if [[ -n "$mmproj" ]]; then vision=(--mmproj "$mmproj"); fi
+sampling=()
+[[ -n "$temperature" ]] && sampling+=(--temperature "$temperature")
+[[ -n "$top_p" ]] && sampling+=(--top-p "$top_p")
+[[ -n "$top_k" ]] && sampling+=(--top-k "$top_k")
+[[ -n "$min_p" ]] && sampling+=(--min-p "$min_p")
+[[ -n "$presence_penalty" ]] && sampling+=(--presence-penalty "$presence_penalty")
+[[ -n "$repeat_penalty" ]] && sampling+=(--repeat-penalty "$repeat_penalty")
 exec gufo serve llm --model "$model" --served-model-name "$model_id" \
     --host "$listen" --port "$port" --context "$context" --max-tokens "$output_tokens" \
     --sessions "$sessions" --cache-ram-bytes "$cache_bytes" \
-    --preserve-thinking on "${thinking[@]}" "${speculative[@]}" "${vision[@]}"
+    --preserve-thinking on "${thinking[@]}" "${sampling[@]}" "${speculative[@]}" "${vision[@]}"

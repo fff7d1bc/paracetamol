@@ -883,8 +883,9 @@ Session analytics and durable request-level history are deliberately absent.
 
 ## Deliberate current limits
 
-- llama.cpp is the only managed text-inference engine. The gateway owns one
-  resource pool and one private router allocation.
+- llama.cpp is the only text backend the gateway manages. Gufo is an opt-in
+  direct Strix Halo server and is not discovered or routed here yet. The
+  gateway owns one resource pool and one private router allocation.
 - It adds no manual unload operation or gateway idle timer. Foreground shutdown
   stops the private backend, while llama.cpp's count-limited router retains its
   own idle-child LRU policy.

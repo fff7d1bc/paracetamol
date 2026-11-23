@@ -61,7 +61,20 @@ func TestDwarfStarRecipesAreRetired(t *testing.T) {
 			t.Fatalf("retired recipe remains selectable: %s", id)
 		}
 	}
-	if got := Applications(); !reflect.DeepEqual(got, []string{"comfyui", "llama-cpp"}) {
+	if got := Applications(); !reflect.DeepEqual(got, []string{"comfyui", "gufo", "llama-cpp"}) {
 		t.Fatalf("unexpected content applications: %v", got)
+	}
+}
+
+func TestGufoRecipeSelectsTheSharedMTPBundle(t *testing.T) {
+	recipe, err := Find("gufo", "qwen3.8-flash-next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(recipe.Bundles, []string{"gufo-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"}) {
+		t.Fatalf("unexpected Gufo recipe bundles: %v", recipe.Bundles)
+	}
+	if got, want := recipe.NextCommand(), "./paracetamol run gufo server --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"; got != want {
+		t.Fatalf("next command = %q, want %q", got, want)
 	}
 }

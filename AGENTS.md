@@ -5,8 +5,9 @@
 Paracetamol bootstraps locally built, rootless ROCm application containers and
 verified persistent content for AMD `gfx1150` (Strix Point), `gfx1151` (Strix
 Halo), `gfx1200` (Radeon RX 9060 family), and `gfx1201` (Radeon AI PRO R9700
-and Radeon RX 9070 family). It currently manages ComfyUI and llama.cpp.
-llama.cpp is the only managed text-inference engine.
+and Radeon RX 9070 family). It currently manages ComfyUI, llama.cpp and Gufo.
+llama.cpp remains the default text-inference engine and the gateway backend;
+Gufo is an opt-in direct Strix Halo server while gateway integration is pending.
 
 The project does not publish or depend on prebuilt Paracetamol application
 images. A successful build or CPU startup is not evidence that GPU inference

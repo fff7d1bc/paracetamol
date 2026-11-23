@@ -19,7 +19,7 @@ import (
 	"paracetamol/internal/platform"
 )
 
-const SchemaVersion = 31
+const SchemaVersion = 32
 
 const (
 	LlamaModelLoadResident               = "resident"
@@ -37,7 +37,7 @@ var (
 var selectorGroups = map[string]bool{
 	"all": true, "comfyui": true, "qwen": true, "wan": true,
 	"ltx": true, "ltx-camera": true, "hunyuan": true, "krea": true,
-	"llama": true,
+	"llama": true, "gufo": true,
 }
 
 type License struct {
@@ -159,6 +159,27 @@ type LlamaPreset struct {
 	ModelLoad                    map[string]string
 }
 
+// GufoPreset reuses verified GGUF artifacts without duplicating their storage
+// or receipts. Its serving policy is separate from any llama.cpp preset, and
+// its identifier may match a llama.cpp identifier because the gateway exposes
+// the engine dimension explicitly instead of merging both inventories here.
+type GufoPreset struct {
+	ID               string
+	Bundle           string
+	Artifact         string
+	MMProjArtifact   string
+	MTPArtifact      string
+	DefaultContext   int64
+	MaxOutputTokens  int64
+	CacheRAMBytes    int64
+	AgentTools       bool
+	ReasoningControl string
+	ReasoningLevels  []string
+	ReasoningDefault string
+	ReasoningOff     bool
+	SamplingPolicy   string
+}
+
 // WithoutExperimentalLlamaPresets returns a shallow catalog copy with every
 // preset that requires an explicit opt-in removed. Bundles and artifacts stay
 // so an experimental preset's shared content can still be installed.
@@ -213,6 +234,7 @@ type Catalog struct {
 	Benchmarks       map[string]Benchmark
 	SamplingPolicies map[string]SamplingPolicy
 	LlamaPresets     map[string]LlamaPreset
+	GufoPresets      map[string]GufoPreset
 }
 
 func (catalog Catalog) BundleSize(bundle Bundle) int64 {
@@ -252,6 +274,7 @@ type document struct {
 	Benchmarks       map[string]json.RawMessage `json:"benchmarks"`
 	SamplingPolicies map[string]json.RawMessage `json:"sampling_policies"`
 	LlamaPresets     map[string]json.RawMessage `json:"llama_presets"`
+	GufoPresets      map[string]json.RawMessage `json:"gufo_presets"`
 }
 
 type rawAgreement struct {
@@ -381,6 +404,22 @@ type rawLlamaPreset struct {
 	ModelLoad                    map[string]string   `json:"model_load"`
 }
 
+type rawGufoPreset struct {
+	Bundle           string   `json:"bundle"`
+	Artifact         string   `json:"artifact"`
+	MMProjArtifact   string   `json:"mmproj_artifact"`
+	MTPArtifact      string   `json:"mtp_artifact"`
+	DefaultContext   int64    `json:"default_context"`
+	MaxOutputTokens  int64    `json:"max_output_tokens"`
+	CacheRAMBytes    int64    `json:"cache_ram_bytes"`
+	AgentTools       bool     `json:"agent_tools"`
+	ReasoningControl string   `json:"reasoning_control"`
+	ReasoningLevels  []string `json:"reasoning_levels"`
+	ReasoningDefault string   `json:"reasoning_default"`
+	ReasoningOff     bool     `json:"reasoning_off"`
+	SamplingPolicy   string   `json:"sampling_policy"`
+}
+
 func Load(file string) (Catalog, error) {
 	contents, err := os.ReadFile(file)
 	if err != nil {
@@ -393,7 +432,7 @@ func Load(file string) (Catalog, error) {
 	if raw.SchemaVersion != SchemaVersion {
 		return Catalog{}, fmt.Errorf("unsupported catalog schema %d", raw.SchemaVersion)
 	}
-	collections := []map[string]json.RawMessage{raw.Agreements, raw.Artifacts, raw.ArchiveGroups, raw.Bundles, raw.Workflows, raw.Benchmarks, raw.SamplingPolicies, raw.LlamaPresets}
+	collections := []map[string]json.RawMessage{raw.Agreements, raw.Artifacts, raw.ArchiveGroups, raw.Bundles, raw.Workflows, raw.Benchmarks, raw.SamplingPolicies, raw.LlamaPresets, raw.GufoPresets}
 	for _, collection := range collections {
 		if collection == nil {
 			return Catalog{}, fmt.Errorf("catalog collections must be objects")
@@ -403,7 +442,7 @@ func Load(file string) (Catalog, error) {
 		Agreements: make(map[string]Agreement), Artifacts: make(map[string]Artifact),
 		Bundles: make(map[string]Bundle), Workflows: make(map[string]Workflow),
 		Benchmarks: make(map[string]Benchmark), SamplingPolicies: make(map[string]SamplingPolicy),
-		LlamaPresets: make(map[string]LlamaPreset),
+		LlamaPresets: make(map[string]LlamaPreset), GufoPresets: make(map[string]GufoPreset),
 	}
 	for id, value := range raw.Agreements {
 		if err := validIdentifier(id, "agreement"); err != nil {
@@ -471,6 +510,13 @@ func Load(file string) (Catalog, error) {
 			return Catalog{}, err
 		}
 		catalog.LlamaPresets[id] = preset
+	}
+	for id, value := range raw.GufoPresets {
+		preset, err := loadGufoPreset(id, value)
+		if err != nil {
+			return Catalog{}, err
+		}
+		catalog.GufoPresets[id] = preset
 	}
 	if err := catalog.validateRelationships(); err != nil {
 		return Catalog{}, err
@@ -909,6 +955,43 @@ func loadLlamaPreset(id string, value json.RawMessage) (LlamaPreset, error) {
 	}, nil
 }
 
+func loadGufoPreset(id string, value json.RawMessage) (GufoPreset, error) {
+	if err := validIdentifier(id, "Gufo preset"); err != nil {
+		return GufoPreset{}, err
+	}
+	var raw rawGufoPreset
+	if err := decodeStrict(value, &raw); err != nil {
+		return GufoPreset{}, fmt.Errorf("Gufo preset %s: %w", id, err)
+	}
+	preset := GufoPreset{
+		ID: id, Bundle: raw.Bundle, Artifact: raw.Artifact,
+		MMProjArtifact: raw.MMProjArtifact, MTPArtifact: raw.MTPArtifact,
+		DefaultContext: raw.DefaultContext, MaxOutputTokens: raw.MaxOutputTokens,
+		CacheRAMBytes: raw.CacheRAMBytes, AgentTools: raw.AgentTools,
+		ReasoningControl: raw.ReasoningControl,
+		ReasoningLevels:  append([]string(nil), raw.ReasoningLevels...),
+		ReasoningDefault: raw.ReasoningDefault, ReasoningOff: raw.ReasoningOff,
+		SamplingPolicy: raw.SamplingPolicy,
+	}
+	if preset.Bundle == "" || preset.Artifact == "" {
+		return GufoPreset{}, fmt.Errorf("Gufo preset %s requires a bundle and model artifact", id)
+	}
+	if preset.DefaultContext < 4096 || preset.DefaultContext > 262144 || preset.DefaultContext%1024 != 0 ||
+		preset.MaxOutputTokens < 1 || preset.MaxOutputTokens >= preset.DefaultContext {
+		return GufoPreset{}, fmt.Errorf("Gufo preset %s has invalid context or output limits", id)
+	}
+	if preset.CacheRAMBytes < 0 || preset.CacheRAMBytes > 32<<30 {
+		return GufoPreset{}, fmt.Errorf("Gufo preset %s has invalid RAM cache budget", id)
+	}
+	// The image entrypoint accepts exactly these reasoning controls. Keep the
+	// catalog from advertising a level the managed server would reject.
+	if preset.ReasoningControl != "effort" || !preset.ReasoningOff || preset.ReasoningDefault != "medium" ||
+		len(preset.ReasoningLevels) != 2 || preset.ReasoningLevels[0] != "medium" || preset.ReasoningLevels[1] != "xhigh" {
+		return GufoPreset{}, fmt.Errorf("Gufo preset %s requires Qwen medium/xhigh reasoning with off support", id)
+	}
+	return preset, nil
+}
+
 // ValidateArtifactDestinations rejects ambiguous ownership of a managed path,
 // including file/directory overlap, even when artifacts pin identical bytes.
 // Each target is a separate root.
@@ -999,6 +1082,47 @@ func (catalog Catalog) validateRelationships() error {
 		if preset.SamplingPolicy != "" {
 			if _, ok := catalog.SamplingPolicies[preset.SamplingPolicy]; !ok {
 				return fmt.Errorf("llama.cpp preset %s references unknown sampling policy %s", id, preset.SamplingPolicy)
+			}
+		}
+	}
+	for id, preset := range catalog.GufoPresets {
+		bundle, ok := catalog.Bundles[preset.Bundle]
+		if !ok || bundle.Application != "gufo" || bundle.Workflow != "" {
+			return fmt.Errorf("Gufo preset %s references an invalid bundle", id)
+		}
+		artifact, ok := catalog.Artifacts[preset.Artifact]
+		if !ok || !contains(bundle.Artifacts, preset.Artifact) || artifact.Target != "llama-models" || !strings.HasSuffix(strings.ToLower(artifact.Destination), ".gguf") {
+			return fmt.Errorf("Gufo preset %s references an invalid model artifact", id)
+		}
+		// Gufo receives explicit model, projector and MTP paths, so the files
+		// may come from different managed directories. They are mounted into
+		// one flat container directory, so the basenames must be unique.
+		seenNames := map[string]string{}
+		for _, artifactID := range bundle.Artifacts {
+			shard := catalog.Artifacts[artifactID]
+			if shard.Target != "llama-models" || !strings.HasSuffix(strings.ToLower(shard.Destination), ".gguf") {
+				return fmt.Errorf("Gufo preset %s requires GGUF bundle files", id)
+			}
+			name := path.Base(shard.Destination)
+			if previous, duplicate := seenNames[name]; duplicate {
+				return fmt.Errorf("Gufo preset %s has colliding bundle file names %s and %s", id, previous, name)
+			}
+			seenNames[name] = shard.Destination
+		}
+		for _, sidecar := range []struct {
+			field string
+			id    string
+		}{{"multimodal projector", preset.MMProjArtifact}, {"MTP", preset.MTPArtifact}} {
+			if sidecar.id == "" {
+				continue
+			}
+			if _, exists := catalog.Artifacts[sidecar.id]; !exists || !contains(bundle.Artifacts, sidecar.id) || sidecar.id == preset.Artifact {
+				return fmt.Errorf("Gufo preset %s references an invalid %s artifact", id, sidecar.field)
+			}
+		}
+		if preset.SamplingPolicy != "" {
+			if _, ok := catalog.SamplingPolicies[preset.SamplingPolicy]; !ok {
+				return fmt.Errorf("Gufo preset %s references unknown sampling policy %s", id, preset.SamplingPolicy)
 			}
 		}
 	}

@@ -189,3 +189,34 @@ Every one of those is a prerequisite before an application or default change.
   recorded, but it has not been through the normal content installer.
 - No NPU build, module, driver or clock setting was involved; the NPU is absent
   from this image by configuration.
+
+## 2026-11-23 follow-up: direct-server sampling
+
+The acceptance above ran the regular model through the developer proxy, which
+supplied the managed `qwen3.8-flash-next` thinking policy. The first managed
+`run gufo server` smoke did not: with gufo's own model/thinking sampling
+defaults, the unmodified frozen literal-then-read request returned fourteen
+`read` calls and no visible content, and the literal XML case passed. This is
+the same repeated-call failure mode recorded for the older MTP path, so gufo's
+defaults are not quality-equivalent to the reviewed policy.
+
+Sending the same request with `temperature 1.0, top_p 0.95, top_k 20,
+min_p 0.05, presence_penalty 0.0, repeat_penalty 1.0` passed with one `read`
+call, the exact literal and 466 generated tokens, matching the proxy run.
+
+The managed entrypoint now receives exactly those values from the preset's
+`qwen3.8-flash-next` thinking defaults, and the rebuilt image was retested on
+the ordinary direct command:
+
+| Case | Result |
+| --- | --- |
+| frozen literal XML | exact literal, stop, 4.0 s, 82/112 draft accepted |
+| frozen literal then read | exact literal, one `read` call, 11.1 s, 216/311 accepted |
+| 32K retrieval, seed 42 | exact six keys, 33,007 prompt, 1,803 prefill, 73.3 decode |
+
+The direct server therefore matches the accepted thinking-mode evidence when
+the request omits sampling values. It does not implement the separate
+non-thinking policy; that remains the gateway's responsibility once gufo is a
+gateway backend. Clients may override every value, and the entrypoint does not
+hardcode them: `run gufo server` reads the preset's policy and passes it
+through.
