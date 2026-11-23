@@ -313,7 +313,7 @@ func (server *Server) chat(writer http.ResponseWriter, request *http.Request) {
 	model, ok := server.registry.Lookup(observation.Model)
 	if !ok {
 		running := server.registry.Application()
-		if engine, known := server.registry.Foreign[observation.Model]; known && engine != running && running != "" {
+		if engine, known := server.registry.Foreign[observation.Model]; known && engine != "" && engine != running && running != "" {
 			message := fmt.Sprintf("The gateway is serving %s; restart with %s to serve this model.",
 				engineLabel(running), identity.Command("run", "gateway", "-a", engine))
 			reject(http.StatusConflict, OutcomeRejected, "invalid_request_error", "engine_not_selected", message)

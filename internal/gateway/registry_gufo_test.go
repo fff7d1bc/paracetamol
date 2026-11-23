@@ -87,17 +87,17 @@ func TestRegistryBuildsQualifiedGufoModel(t *testing.T) {
 		t.Fatalf("registry=%#v diagnostics=%#v", registry.Models, diagnostics)
 	}
 	model := registry.Models[0]
-	if model.ID != "gufo/fixture" || model.Application != "gufo" || model.Backend != "gufo" ||
+	if model.ID != "fixture" || model.Application != "gufo" || model.Backend != "gufo" ||
 		model.Context != 262144 || model.MaxOutputTokens != 16384 || !model.Vision || !model.AgentTools {
 		t.Fatalf("unexpected Gufo model: %#v", model)
 	}
 	if registry.Foreign["llama-fixture"] != "llama-cpp" {
 		t.Fatalf("missing foreign llama identity: %#v", registry.Foreign)
 	}
-	if _, ok := registry.Foreign["gufo/fixture"]; ok {
+	if _, ok := registry.Foreign["fixture"]; ok {
 		t.Fatal("served Gufo model was also recorded as foreign")
 	}
-	if model, ok := registry.Lookup("gufo/fixture"); !ok || model.samplingDefaults.Thinking["temperature"] != 1.0 {
+	if model, ok := registry.Lookup("fixture"); !ok || model.samplingDefaults.Thinking["temperature"] != 1.0 {
 		t.Fatalf("Gufo sampling policy was not frozen: %#v", model)
 	}
 }
@@ -156,5 +156,34 @@ func TestRegistryServesOneEnginePerProcess(t *testing.T) {
 	managed, root := gufoRegistryFixture(t)
 	if _, _, err := BuildRegistry(managed, root, []string{"llama-cpp", "gufo"}, "strix-halo", nil, "rocm"); err == nil || !strings.Contains(err.Error(), "exactly one text engine") {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestRegistryForeignMarksSharedUnservedIDAmbiguous(t *testing.T) {
+	managed, root := gufoRegistryFixture(t)
+	managed.Artifacts["shared"] = catalog.Artifact{
+		ID: "shared", Destination: "gufo/shared.gguf", Target: "llama-models", Size: 4, SHA256: "shared-hash",
+	}
+	managed.Bundles["shared-bundle"] = catalog.Bundle{
+		ID: "shared-bundle", Application: "gufo", Artifacts: []string{"shared"},
+	}
+	managed.GufoPresets["shared"] = catalog.GufoPreset{
+		ID: "shared", Bundle: "shared-bundle", Artifact: "shared",
+		DefaultContext: 4096, MaxOutputTokens: 1024,
+		ReasoningControl: "effort", ReasoningLevels: []string{"medium", "xhigh"},
+		ReasoningDefault: "medium", ReasoningOff: true, SamplingPolicy: "policy",
+	}
+	managed.LlamaPresets["shared"] = catalog.LlamaPreset{
+		ID: "shared", Bundle: "llama-bundle", Artifact: "llama", DefaultContext: 4096,
+	}
+	registry, diagnostics, err := BuildRegistry(managed, root, []string{"gufo"}, "strix-halo", nil, "rocm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diagnostics) != 1 || diagnostics[0].Model != "shared" {
+		t.Fatalf("diagnostics=%#v", diagnostics)
+	}
+	if engine, ok := registry.Foreign["shared"]; !ok || engine != "" {
+		t.Fatalf("shared unserved ID must be ambiguous, foreign=%#v", registry.Foreign)
 	}
 }

@@ -46,28 +46,35 @@ func TestRepositoryModelsHaveUniqueBackendNeutralIdentities(t *testing.T) {
 		t.Fatalf("models=%d", len(models))
 	}
 	seen := map[Backend]bool{}
-	last := ""
+	composite := map[string]bool{}
+	lastID, lastBackend := "", Backend("")
 	for _, model := range models {
 		seen[model.Backend] = true
-		if model.ID <= last {
-			t.Fatalf("models are not uniquely sorted: %q after %q", model.ID, last)
+		key := string(model.Backend) + "\x00" + model.ID
+		if composite[key] {
+			t.Fatalf("duplicate backend/model identity %q", key)
 		}
-		last = model.ID
+		composite[key] = true
+		if model.ID < lastID || (model.ID == lastID && model.Backend < lastBackend) {
+			t.Fatalf("models are not sorted by id/backend: %q/%s after %q/%s", model.ID, model.Backend, lastID, lastBackend)
+		}
+		lastID, lastBackend = model.ID, model.Backend
 	}
 	if !seen[BackendLlamaCPP] || !seen[BackendGufo] {
 		t.Fatalf("backends=%v", seen)
 	}
+	shared := 0
 	for _, model := range models {
-		if model.Backend == BackendGufo && model.ID[:5] != "gufo/" {
-			t.Fatalf("unqualified Gufo ID %q", model.ID)
+		if model.ID == "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl" {
+			shared++
 		}
-		if model.Backend == BackendLlamaCPP && model.ID[:5] == "gufo/" {
-			t.Fatalf("qualified llama.cpp ID %q", model.ID)
-		}
+	}
+	if shared != 2 {
+		t.Fatalf("shared QFN plain ID count=%d", shared)
 	}
 }
 
-func TestGufoPresetCapabilitiesAndQualifiedIdentity(t *testing.T) {
+func TestGufoPresetCapabilitiesAndPlainIdentity(t *testing.T) {
 	preset := catalog.GufoPreset{
 		Bundle: "bundle", DefaultContext: 262144, MaxOutputTokens: 16384,
 		MMProjArtifact: "projector", MTPArtifact: "mtp", AgentTools: true,
@@ -75,7 +82,7 @@ func TestGufoPresetCapabilitiesAndQualifiedIdentity(t *testing.T) {
 		ReasoningDefault: "medium", ReasoningOff: true, SamplingPolicy: "policy",
 	}
 	model := FromGufoPreset("qwen", preset)
-	if model.ID != "gufo/qwen" || model.Backend != BackendGufo || model.Bundle != "bundle" ||
+	if model.ID != "qwen" || model.Backend != BackendGufo || model.Bundle != "bundle" ||
 		model.Context != 262144 || model.MaxOutputTokens != 16384 || !model.Vision ||
 		!model.AgentTools || model.SamplingPolicy != "policy" {
 		t.Fatalf("capabilities lost: %+v", model)

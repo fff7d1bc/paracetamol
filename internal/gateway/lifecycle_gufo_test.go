@@ -15,7 +15,7 @@ func gufoLifecycleFixture(t *testing.T, runner *lifecycleRunner) *ContainerLifec
 	lifecycle, err := NewContainerLifecycle(LifecycleOptions{
 		InstanceID: strings.Repeat("a", 32),
 		Registry: Registry{Models: []Model{{
-			ID: "gufo/fixture", Application: "gufo", Backend: textmodel.BackendGufo,
+			ID: "fixture", Application: "gufo", Backend: textmodel.BackendGufo,
 			Context: 262144, MaxOutputTokens: 16384, CacheRAMBytes: 8 << 30,
 			ModelDestination: "gufo/model.gguf", MMProjDestination: "gufo/mmproj.gguf", MTPDestination: "gufo/mtp.gguf",
 			ReasoningControl: "effort", ReasoningLevels: []string{"medium", "xhigh"},
@@ -54,7 +54,7 @@ func TestGufoLifecycleCommandConfinement(t *testing.T) {
 		"PARACETAMOL_GUFO_MODEL=/content/models/gufo/model.gguf",
 		"PARACETAMOL_GUFO_MMPROJ=/content/models/gufo/mmproj.gguf",
 		"PARACETAMOL_GUFO_MTP_MODEL=/content/models/gufo/mtp.gguf",
-		"PARACETAMOL_GUFO_MODEL_ID=gufo/fixture",
+		"PARACETAMOL_GUFO_MODEL_ID=fixture",
 		"PARACETAMOL_GUFO_SESSIONS=4",
 		"PARACETAMOL_GUFO_TEMPERATURE=1", "PARACETAMOL_GUFO_TOP_P=0.95",
 		"PARACETAMOL_GUFO_TOP_K=20", "PARACETAMOL_GUFO_MIN_P=0.05",
@@ -74,7 +74,7 @@ func TestGufoLifecycleCommandConfinement(t *testing.T) {
 func TestGufoLifecycleRejectsMultipModelsAndRouterPreset(t *testing.T) {
 	for name, mutate := range map[string]func(*LifecycleOptions){
 		"two models": func(options *LifecycleOptions) {
-			options.Registry.Models = append(options.Registry.Models, Model{ID: "gufo/second", Application: "gufo", Backend: textmodel.BackendGufo})
+			options.Registry.Models = append(options.Registry.Models, Model{ID: "second", Application: "gufo", Backend: textmodel.BackendGufo})
 		},
 		"router preset": func(options *LifecycleOptions) { options.RouterPreset = "/data/models.ini" },
 		"vulkan":        func(options *LifecycleOptions) { options.LlamaBackend = "vulkan" },
@@ -86,7 +86,7 @@ func TestGufoLifecycleRejectsMultipModelsAndRouterPreset(t *testing.T) {
 				RenderNodes: []string{"/dev/dri/renderD128"}, LlamaBackend: "rocm",
 				LlamaModelsMax: 1, LlamaSlots: 4, Runner: &lifecycleRunner{}, Log: io.Discard,
 				Registry: Registry{Models: []Model{{
-					ID: "gufo/fixture", Application: "gufo", Backend: textmodel.BackendGufo,
+					ID: "fixture", Application: "gufo", Backend: textmodel.BackendGufo,
 					Context: 262144, MaxOutputTokens: 16384, SamplingPolicy: "policy",
 				}}},
 			}

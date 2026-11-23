@@ -168,8 +168,7 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 				diagnostics = append(diagnostics, Diagnostic{Application: application, Model: candidate.ID, Reason: "requires a managed sampling policy"})
 				continue
 			}
-			presetID := strings.TrimPrefix(candidate.ID, string(textmodel.BackendGufo)+"/")
-			preset, ok := managed.GufoPresets[presetID]
+			preset, ok := managed.GufoPresets[candidate.ID]
 			if !ok {
 				return Registry{}, nil, nil, fmt.Errorf("Gufo model %s has no catalog preset", candidate.ID)
 			}
@@ -215,9 +214,17 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 	registry.Fingerprint = fmt.Sprintf("%x", hash.Sum(nil))
 	registry.Foreign = make(map[string]string)
 	for _, candidate := range models {
-		if _, served := registry.byID[candidate.ID]; !served {
-			registry.Foreign[candidate.ID] = string(candidate.Backend)
+		if _, served := registry.byID[candidate.ID]; served {
+			continue
 		}
+		engine := string(candidate.Backend)
+		if previous, exists := registry.Foreign[candidate.ID]; exists && previous != engine {
+			// The same plain ID is known to more than one unserved engine.
+			// A restart hint would be a guess, so the server must answer 404.
+			registry.Foreign[candidate.ID] = ""
+			continue
+		}
+		registry.Foreign[candidate.ID] = engine
 	}
 	return registry, diagnostics, readyByApplication, nil
 }

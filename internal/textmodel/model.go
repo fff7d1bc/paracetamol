@@ -3,7 +3,6 @@
 package textmodel
 
 import (
-	"fmt"
 	"sort"
 
 	"paracetamol/internal/catalog"
@@ -15,11 +14,6 @@ const (
 	BackendLlamaCPP Backend = "llama-cpp"
 	BackendGufo     Backend = "gufo"
 )
-
-// GufoModelID is the gateway-facing identity. The direct application keeps the
-// plain catalog identifier; the gateway qualifies it so both engines can share
-// one OpenAI model namespace without collisions.
-func GufoModelID(id string) string { return string(BackendGufo) + "/" + id }
 
 type Model struct {
 	ID               string
@@ -37,26 +31,19 @@ type Model struct {
 }
 
 func All(managed catalog.Catalog) ([]Model, error) {
-	byID := make(map[string]Model, len(managed.LlamaPresets)+len(managed.GufoPresets))
+	models := make([]Model, 0, len(managed.LlamaPresets)+len(managed.GufoPresets))
 	for id, preset := range managed.LlamaPresets {
-		byID[id] = FromLlamaPreset(id, preset)
+		models = append(models, FromLlamaPreset(id, preset))
 	}
 	for id, preset := range managed.GufoPresets {
-		qualified := GufoModelID(id)
-		if _, duplicate := byID[qualified]; duplicate {
-			return nil, fmt.Errorf("text model identifier %q is ambiguous", qualified)
+		models = append(models, FromGufoPreset(id, preset))
+	}
+	sort.Slice(models, func(i, j int) bool {
+		if models[i].ID != models[j].ID {
+			return models[i].ID < models[j].ID
 		}
-		byID[qualified] = FromGufoPreset(id, preset)
-	}
-	identifiers := make([]string, 0, len(byID))
-	for id := range byID {
-		identifiers = append(identifiers, id)
-	}
-	sort.Strings(identifiers)
-	models := make([]Model, 0, len(identifiers))
-	for _, id := range identifiers {
-		models = append(models, byID[id])
-	}
+		return models[i].Backend < models[j].Backend
+	})
 	return models, nil
 }
 
@@ -73,7 +60,7 @@ func FromLlamaPreset(id string, preset catalog.LlamaPreset) Model {
 
 func FromGufoPreset(id string, preset catalog.GufoPreset) Model {
 	return Model{
-		ID: GufoModelID(id), Backend: BackendGufo, Bundle: preset.Bundle,
+		ID: id, Backend: BackendGufo, Bundle: preset.Bundle,
 		Context: preset.DefaultContext, MaxOutputTokens: preset.MaxOutputTokens,
 		AgentTools: preset.AgentTools, Vision: preset.MMProjArtifact != "",
 		ReasoningControl: preset.ReasoningControl,

@@ -16,11 +16,11 @@ func gufoResidencyServer(t *testing.T, handler http.Handler) (*Server, *httptest
 	upstream := httptest.NewServer(handler)
 	registry := Registry{
 		Models: []Model{
-			{ID: "gufo/fixture", Application: "gufo", Context: 262144, Backend: textmodel.BackendGufo},
+			{ID: "fixture", Application: "gufo", Context: 262144, Backend: textmodel.BackendGufo},
 		},
 		byID: map[string]Model{},
 	}
-	registry.byID["gufo/fixture"] = registry.Models[0]
+	registry.byID["fixture"] = registry.Models[0]
 	return &Server{registry: registry, residencyClient: upstream.Client()}, upstream
 }
 
@@ -30,7 +30,7 @@ func TestGufoResidencyMarksTheListedModelLoaded(t *testing.T) {
 			t.Fatalf("probe target=%s", request.URL.String())
 		}
 		_, _ = io.WriteString(writer, `{"object":"list","data":[
-  {"id":"gufo/fixture","object":"model","context_length":262144,"owned_by":"gufo"}
+  {"id":"fixture","object":"model","context_length":262144,"owned_by":"gufo"}
 ]}`)
 	}))
 	defer upstream.Close()
@@ -61,7 +61,7 @@ func TestGufoResidencyKeepsUnlistedAndForeignModelsUnknown(t *testing.T) {
 		}
 	}
 	server, upstream := gufoResidencyServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		_, _ = io.WriteString(writer, `{"object":"list","data":[{"id":"gufo/fixture","context_length":"invalid"}]}`)
+		_, _ = io.WriteString(writer, `{"object":"list","data":[{"id":"fixture","context_length":"invalid"}]}`)
 	}))
 	defer upstream.Close()
 	models := server.modelStatus(context.Background(), SchedulerStatus{Allocation: AllocationGufo, Upstream: upstream.URL})
@@ -77,7 +77,7 @@ func TestGufoResidencyRejectsMalformedAndOversizedResponses(t *testing.T) {
 		}))
 		states, diagnostics, runtimes := server.probeGufoResidency(context.Background(), upstream.URL)
 		upstream.Close()
-		if states["gufo/fixture"] != ModelUnknown || diagnostics["gufo/fixture"] == "" || runtimes["gufo/fixture"] != nil {
+		if states["fixture"] != ModelUnknown || diagnostics["fixture"] == "" || runtimes["fixture"] != nil {
 			t.Fatalf("body=%q states=%#v diagnostics=%#v runtimes=%#v", body[:min(len(body), 20)], states, diagnostics, runtimes)
 		}
 	}

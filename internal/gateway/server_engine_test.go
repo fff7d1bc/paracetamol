@@ -62,8 +62,8 @@ func postEngineError(t *testing.T, base, model string) (int, string) {
 
 func TestServerRejectsForeignEngineWithRestartGuidance(t *testing.T) {
 	server := engineErrorServer(t, Model{ID: "fixture", Application: "llama-cpp", Backend: textmodel.BackendLlamaCPP},
-		map[string]string{"gufo/foreign": "gufo", "llama-hidden": "llama-cpp"})
-	status, body := postEngineError(t, server.URL, "gufo/foreign")
+		map[string]string{"foreign-gufo": "gufo", "llama-hidden": "llama-cpp", "ambiguous": ""})
+	status, body := postEngineError(t, server.URL, "foreign-gufo")
 	if status != http.StatusConflict || !strings.Contains(body, "engine_not_selected") ||
 		!strings.Contains(body, "serving llama.cpp") || !strings.Contains(body, "run gateway -a gufo") {
 		t.Fatalf("status=%d body=%s", status, body)
@@ -72,6 +72,10 @@ func TestServerRejectsForeignEngineWithRestartGuidance(t *testing.T) {
 	if status != http.StatusNotFound || !strings.Contains(body, "model_not_found") {
 		t.Fatalf("same-engine hidden model: status=%d body=%s", status, body)
 	}
+	status, body = postEngineError(t, server.URL, "ambiguous")
+	if status != http.StatusNotFound || !strings.Contains(body, "model_not_found") {
+		t.Fatalf("ambiguous model: status=%d body=%s", status, body)
+	}
 	status, body = postEngineError(t, server.URL, "unknown")
 	if status != http.StatusNotFound || !strings.Contains(body, "model_not_found") {
 		t.Fatalf("unknown model: status=%d body=%s", status, body)
@@ -79,14 +83,18 @@ func TestServerRejectsForeignEngineWithRestartGuidance(t *testing.T) {
 }
 
 func TestServerRejectsLlamaRequestWhileServingGufo(t *testing.T) {
-	server := engineErrorServer(t, Model{ID: "gufo/fixture", Application: "gufo", Backend: textmodel.BackendGufo},
-		map[string]string{"llama-fixture": "llama-cpp", "gufo/huihui": "gufo"})
+	server := engineErrorServer(t, Model{ID: "fixture", Application: "gufo", Backend: textmodel.BackendGufo},
+		map[string]string{"llama-fixture": "llama-cpp", "gufo-hidden": "gufo", "model-dflash2": "llama-cpp"})
 	status, body := postEngineError(t, server.URL, "llama-fixture")
 	if status != http.StatusConflict || !strings.Contains(body, "serving gufo") || !strings.Contains(body, "run gateway -a llama-cpp") {
 		t.Fatalf("status=%d body=%s", status, body)
 	}
-	status, body = postEngineError(t, server.URL, "gufo/huihui")
+	status, body = postEngineError(t, server.URL, "gufo-hidden")
 	if status != http.StatusNotFound || !strings.Contains(body, "model_not_found") {
 		t.Fatalf("unexposed gufo model: status=%d body=%s", status, body)
+	}
+	status, body = postEngineError(t, server.URL, "model-dflash2")
+	if status != http.StatusConflict || !strings.Contains(body, "engine_not_selected") {
+		t.Fatalf("DFlash2-only model under Gufo: status=%d body=%s", status, body)
 	}
 }
