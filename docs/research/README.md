@@ -41,6 +41,7 @@ without the relevant acceptance checks.
 - [Copy-first DFlash2 decode](qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
 - [Gufo-laguna GPU-only prefill evaluation](gufo-laguna-prefill-evaluation-2026-11-23.md)
 - [Maintained gufo MTP recheck](gufo-mtp-recheck-2026-11-23.md)
+- [llama.cpp DFlash2 confidence-cut screen](llama-cpp-dflash2-confidence-cut-2026-11-23.md)
 - [Strix fork reverse ablation](strix-llama-reverse-ablation.md)
 - [IQ4_NL versus Q8 n-gram precision](qwen3.8-flash-next-ngram-precision-screen.md)
 - [Vision overhead and DFlash2 compatibility](qwen3.8-flash-next-vision-feasibility.md)
