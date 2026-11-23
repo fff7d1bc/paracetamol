@@ -219,7 +219,7 @@ func TestLaunchIdentityIsUniqueOnceOnlyAndPreservesOpaqueWorkload(t *testing.T) 
 
 func TestReviewedOwnershipAcceptsGufoApplicationAndShell(t *testing.T) {
 	id := strings.Repeat("a", 64)
-	for _, role := range []string{"application", "shell"} {
+	for _, role := range []string{"application", "shell", "gateway-backend"} {
 		labels := ownedLabels()
 		labels[ManagedApplicationLabel], labels[ManagedRoleLabel] = "gufo", role
 		runner := &ownershipRunner{run: func(_ context.Context, command process.Command) (process.Result, error) {
@@ -232,7 +232,7 @@ func TestReviewedOwnershipAcceptsGufoApplicationAndShell(t *testing.T) {
 			t.Fatalf("Gufo %s role rejected: target=%v err=%v", role, target, err)
 		}
 	}
-	for _, role := range []string{"gateway-backend", "benchmark", "download"} {
+	for _, role := range []string{"benchmark", "download"} {
 		labels := ownedLabels()
 		labels[ManagedApplicationLabel], labels[ManagedRoleLabel] = "gufo", role
 		runner := &ownershipRunner{run: func(_ context.Context, command process.Command) (process.Result, error) {

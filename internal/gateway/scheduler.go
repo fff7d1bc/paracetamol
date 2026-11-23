@@ -11,7 +11,10 @@ import (
 
 type Allocation string
 
-const AllocationLlamaCPP Allocation = "llama-cpp"
+const (
+	AllocationLlamaCPP Allocation = "llama-cpp"
+	AllocationGufo     Allocation = "gufo"
+)
 
 type AllocationState string
 
@@ -109,9 +112,9 @@ func NewScheduler(lifecycle Lifecycle, queueMax int, limits map[Allocation]int) 
 	if lifecycle == nil || queueMax < 1 {
 		return nil, fmt.Errorf("invalid gateway scheduler configuration")
 	}
-	// Production supplies only llama.cpp. Explicit limits can register other
-	// allocations so the scheduling state machine remains backend-independent;
-	// the registry and container lifecycle own supported-engine validation.
+	// The selected engine's allocation is configured explicitly. The scheduler
+	// does not infer engines; the registry and container lifecycle own the
+	// supported-engine validation.
 	cloned := make(map[Allocation]int, len(limits))
 	for allocation, limit := range limits {
 		if allocation == "" || limit < 0 {

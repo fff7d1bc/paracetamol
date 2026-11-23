@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"paracetamol/internal/podman"
 	"paracetamol/internal/process"
 	"paracetamol/internal/runtime"
+	"paracetamol/internal/textmodel"
 )
 
 const (
@@ -28,6 +30,7 @@ const (
 
 var gatewayContainerNames = map[Allocation]string{
 	AllocationLlamaCPP: identity.Container("gateway-llama-cpp"),
+	AllocationGufo:     identity.Container("gateway-gufo"),
 }
 
 var GatewayInstanceLabel = identity.LabelNamespace + ".gateway.instance"
@@ -87,17 +90,53 @@ func NewContainerLifecycle(options LifecycleOptions) (*ContainerLifecycle, error
 	if options.Runner == nil || options.DataRoot == "" || options.Profile == "" || len(options.Registry.Models) == 0 {
 		return nil, fmt.Errorf("invalid gateway backend lifecycle configuration")
 	}
-	if options.LlamaBackend != "rocm" && options.LlamaBackend != "vulkan" {
-		return nil, fmt.Errorf("invalid gateway llama.cpp backend %q", options.LlamaBackend)
+	engine := ""
+	for _, model := range options.Registry.Models {
+		candidate := model.Application
+		if candidate == "" {
+			candidate = string(model.Backend)
+		}
+		if engine == "" {
+			engine = candidate
+		} else if engine != candidate {
+			return nil, fmt.Errorf("gateway serves exactly one text engine per process")
+		}
 	}
-	if options.LlamaModelsMax < 1 {
-		return nil, fmt.Errorf("gateway llama.cpp models-max must be positive")
+	if engine == "" {
+		return nil, fmt.Errorf("gateway backend lifecycle requires a model inventory")
+	}
+	switch engine {
+	case string(textmodel.BackendLlamaCPP):
+		if options.LlamaBackend != "rocm" && options.LlamaBackend != "vulkan" {
+			return nil, fmt.Errorf("invalid gateway llama.cpp backend %q", options.LlamaBackend)
+		}
+		if options.LlamaModelsMax < 1 {
+			return nil, fmt.Errorf("gateway llama.cpp models-max must be positive")
+		}
+		if options.RouterPreset == "" {
+			return nil, fmt.Errorf("gateway llama.cpp inventory requires a router preset")
+		}
+	case string(textmodel.BackendGufo):
+		if len(options.Registry.Models) != 1 {
+			return nil, fmt.Errorf("gateway gufo backend serves exactly one model")
+		}
+		if options.LlamaBackend != "rocm" {
+			return nil, fmt.Errorf("gateway gufo requires the rocm backend")
+		}
+		if options.LlamaModelsMax != 1 {
+			return nil, fmt.Errorf("gateway gufo runs one model per backend")
+		}
+		if options.RouterPreset != "" {
+			return nil, fmt.Errorf("gateway gufo does not use a llama.cpp router preset")
+		}
+	default:
+		return nil, fmt.Errorf("unsupported gateway backend %q", engine)
 	}
 	if options.LlamaSlots == 0 {
 		options.LlamaSlots = config.DefaultLlamaSlots
 	}
 	if options.LlamaSlots < 1 || options.LlamaSlots > 64 {
-		return nil, fmt.Errorf("llama.cpp request slots must be between 1 and 64")
+		return nil, fmt.Errorf("gateway request slots must be between 1 and 64")
 	}
 	if options.StartupTimeout <= 0 {
 		options.StartupTimeout = DefaultStartupTimeout
@@ -109,14 +148,6 @@ func NewContainerLifecycle(options LifecycleOptions) (*ContainerLifecycle, error
 		options.Log = os.Stderr
 	}
 	options.Log = atomicLogWriter(options.Log)
-	for _, model := range options.Registry.Models {
-		if model.Backend != "llama-cpp" {
-			return nil, fmt.Errorf("unsupported gateway backend %q", model.Backend)
-		}
-	}
-	if options.RouterPreset == "" {
-		return nil, fmt.Errorf("gateway llama.cpp inventory requires a router preset")
-	}
 	return &ContainerLifecycle{
 		options:  options,
 		podman:   podman.Client{Runner: options.Runner},
@@ -151,6 +182,9 @@ func (lifecycle *ContainerLifecycle) Preflight(ctx context.Context, allocations 
 		if err := lifecycle.requireAvailable(ctx, allocation); err != nil {
 			return err
 		}
+		if err := lifecycle.requireNoOtherEngine(ctx, allocation); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -163,6 +197,9 @@ func (lifecycle *ContainerLifecycle) Start(ctx context.Context, allocation Alloc
 		return nil, fmt.Errorf("gateway %s backend still requires cleanup", allocation)
 	}
 	if err := lifecycle.requireAvailable(ctx, allocation); err != nil {
+		return nil, err
+	}
+	if err := lifecycle.requireNoOtherEngine(ctx, allocation); err != nil {
 		return nil, err
 	}
 	command, internalPort, readinessPath, err := lifecycle.command(allocation)
@@ -294,8 +331,79 @@ func (lifecycle *ContainerLifecycle) command(allocation Allocation) ([]string, i
 			command = slices.Insert(command, 2, "--label", GatewayInstanceLabel+"="+lifecycle.options.InstanceID)
 		}
 		return command, application.Port, "/health", err
+	case AllocationGufo:
+		model := lifecycle.options.Registry.Models[0]
+		sampling, err := gufoSampling(model)
+		if err != nil {
+			return nil, 0, "", err
+		}
+		command, err := runtime.GufoCommand(runtime.GufoOptions{
+			Image: application.Image, DataDir: lifecycle.options.DataRoot, Profile: lifecycle.options.Profile,
+			Model: model.ModelDestination, MMProj: model.MMProjDestination, MTP: model.MTPDestination,
+			ModelID: model.ID, RenderNodes: lifecycle.options.RenderNodes,
+			Listen: "127.0.0.1", Port: application.Port,
+			Context: model.Context, OutputTokens: model.MaxOutputTokens, CacheRAMBytes: model.CacheRAMBytes,
+			Sessions: lifecycle.options.LlamaSlots, Reasoning: model.ReasoningDefault, Sampling: sampling,
+			Detach: true, DynamicHostPort: true, AutoRemove: true,
+			ContainerName: name, ContainerRole: GatewayBackendRole,
+		}, lifecycle.options.VolumeSuffix)
+		if err == nil {
+			command = slices.Insert(command, 2, "--label", GatewayInstanceLabel+"="+lifecycle.options.InstanceID)
+		}
+		return command, application.Port, "/health", err
 	default:
 		return nil, 0, "", fmt.Errorf("unknown gateway allocation %q", allocation)
+	}
+}
+
+// gufoSampling converts the frozen gateway policy into the direct server's
+// reviewed defaults. The gateway fills missing request fields from the same
+// policy; the backend defaults keep a bare request on the same path.
+func gufoSampling(model Model) (runtime.GufoSampling, error) {
+	values := model.samplingDefaults.Thinking
+	temperature, ok := gufoSamplingNumber(values, "temperature")
+	if !ok {
+		return runtime.GufoSampling{}, fmt.Errorf("Gufo model %s has no reviewed temperature", model.ID)
+	}
+	topP, ok := gufoSamplingNumber(values, "top_p")
+	if !ok {
+		return runtime.GufoSampling{}, fmt.Errorf("Gufo model %s has no reviewed top_p", model.ID)
+	}
+	topKValue, ok := gufoSamplingNumber(values, "top_k")
+	if !ok || topKValue < 1 || float64(int(topKValue)) != topKValue {
+		return runtime.GufoSampling{}, fmt.Errorf("Gufo model %s has an invalid top_k", model.ID)
+	}
+	minP, ok := gufoSamplingNumber(values, "min_p")
+	if !ok {
+		return runtime.GufoSampling{}, fmt.Errorf("Gufo model %s has no reviewed min_p", model.ID)
+	}
+	presence, ok := gufoSamplingNumber(values, "presence_penalty")
+	if !ok {
+		return runtime.GufoSampling{}, fmt.Errorf("Gufo model %s has no reviewed presence_penalty", model.ID)
+	}
+	repeat, ok := gufoSamplingNumber(values, "repeat_penalty")
+	if !ok {
+		return runtime.GufoSampling{}, fmt.Errorf("Gufo model %s has no reviewed repeat_penalty", model.ID)
+	}
+	return runtime.GufoSampling{
+		Enabled: true, Temperature: temperature, TopP: topP, TopK: int(topKValue),
+		MinP: minP, PresencePenalty: presence, RepeatPenalty: repeat,
+	}, nil
+}
+
+func gufoSamplingNumber(values map[string]any, key string) (float64, bool) {
+	switch value := values[key].(type) {
+	case json.Number:
+		parsed, err := value.Float64()
+		return parsed, err == nil
+	case float64:
+		return value, true
+	case int:
+		return float64(value), true
+	case int64:
+		return float64(value), true
+	default:
+		return 0, false
 	}
 }
 
@@ -324,6 +432,25 @@ func (lifecycle *ContainerLifecycle) waitReady(ctx context.Context, allocation A
 		case <-ticker.C:
 		}
 	}
+}
+
+// requireNoOtherEngine closes the detached-direct-run gap: a gateway must not
+// start beside a managed container of the other text engine, even when the
+// other command is detached and no longer holds the local operation lease.
+func (lifecycle *ContainerLifecycle) requireNoOtherEngine(ctx context.Context, allocation Allocation) error {
+	application := string(allocation)
+	other := string(textmodel.BackendGufo)
+	if application == other {
+		other = string(textmodel.BackendLlamaCPP)
+	}
+	names, err := lifecycle.podman.ManagedContainerNames(ctx, other)
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 {
+		return fmt.Errorf("gateway cannot start %s while managed %s container %s exists", application, other, strings.Join(names, ", "))
+	}
+	return nil
 }
 
 func (lifecycle *ContainerLifecycle) requireAvailable(ctx context.Context, allocation Allocation) error {

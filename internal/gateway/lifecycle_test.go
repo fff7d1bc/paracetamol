@@ -133,6 +133,16 @@ func (runner *lifecycleRunner) Run(ctx context.Context, command process.Command)
 		if runner.running && runner.launchID != "" {
 			return process.Result{Stdout: []byte(runner.containerName() + "\n")}, nil
 		}
+		application := ""
+		prefix := "label=" + podman.ManagedApplicationLabel + "="
+		for _, argument := range command.Args {
+			if strings.HasPrefix(argument, prefix) {
+				application = strings.TrimPrefix(argument, prefix)
+			}
+		}
+		if application != "" && application != "llama-cpp" {
+			return process.Result{}, nil
+		}
 		return process.Result{Stdout: []byte(runner.conflict)}, nil
 	case strings.HasPrefix(arguments, "container exists "):
 		status := 1

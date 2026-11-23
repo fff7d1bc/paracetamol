@@ -91,8 +91,12 @@ func reviewedOwnership(labels map[string]string) bool {
 			return labels[ManagedApplicationLabel] == "llama-cpp"
 		}
 	case "gufo":
-		// Gufo has no managed benchmark role and is not a gateway backend yet.
-		return labels[ManagedRoleLabel] == "application" || labels[ManagedRoleLabel] == "shell"
+		switch labels[ManagedRoleLabel] {
+		case "application", "shell":
+			return true
+		case "gateway-backend":
+			return true
+		}
 	case "":
 		return labels[ManagedRoleLabel] == "download" || labels[ManagedRoleLabel] == "diagnostic"
 	}
