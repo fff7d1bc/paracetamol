@@ -794,6 +794,9 @@ func (app *App) runLlama(mode string, args []string) error {
 		return err
 	}
 	defer control.Close()
+	if err := app.requireNoOtherTextEngine(string(application.ID)); err != nil {
+		return err
+	}
 	return app.startManaged(application, options.Image, command, func() error {
 		// Preflight must finish before publishing shared llama.cpp state. The
 		// operation lease excludes gateway startup through attached-run cleanup;
@@ -947,6 +950,29 @@ func (app *App) commandStop(args []string) error {
 			return err
 		}
 		fmt.Fprintf(app.Stdout, "%s %s\n", app.terminal(app.Stdout).Success("Removed container:"), target.Name)
+	}
+	return nil
+}
+
+// requireNoOtherTextEngine keeps detached direct servers from coexisting. The
+// caller must still hold the local-operation lease while this runs so two
+// simultaneous launches cannot both pass before either container exists.
+func (app *App) requireNoOtherTextEngine(application string) error {
+	other := ""
+	switch application {
+	case "llama-cpp":
+		other = "gufo"
+	case "gufo":
+		other = "llama-cpp"
+	default:
+		return nil
+	}
+	names, err := app.podman().ManagedContainerNames(app.Context, other)
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 {
+		return controlerr.New("cannot start %s while managed %s container %s exists; stop it first", application, other, strings.Join(names, ", "))
 	}
 	return nil
 }

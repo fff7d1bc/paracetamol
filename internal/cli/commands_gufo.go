@@ -137,6 +137,9 @@ func (app *App) runGufo(args []string) error {
 		return err
 	}
 	defer control.Close()
+	if err := app.requireNoOtherTextEngine(string(application.ID)); err != nil {
+		return err
+	}
 	return app.startManaged(application, options.Image, command, nil, launchID, dataRoot)
 }
 

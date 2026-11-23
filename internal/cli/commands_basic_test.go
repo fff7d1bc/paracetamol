@@ -369,3 +369,34 @@ func TestRunGufoRequiresServerMode(t *testing.T) {
 		t.Fatalf("unsupported mode accepted: %v", err)
 	}
 }
+
+func TestRequireNoOtherTextEngine(t *testing.T) {
+	for _, test := range []struct {
+		application string
+		other       string
+		name        string
+	}{
+		{"llama-cpp", "gufo", "paracetamol-gufo"},
+		{"gufo", "llama-cpp", "paracetamol-llama-cpp"},
+	} {
+		runner := &commandRunner{run: func(command process.Command) process.Result {
+			if len(command.Args) > 0 && command.Args[0] == "ps" {
+				return process.Result{Stdout: []byte(test.name + "\n")}
+			}
+			return process.Result{}
+		}}
+		app, _, _ := testApp(t, runner)
+		err := app.requireNoOtherTextEngine(test.application)
+		if err == nil || !strings.Contains(err.Error(), test.other) || !strings.Contains(err.Error(), test.name) {
+			t.Fatalf("%s: err=%v", test.application, err)
+		}
+	}
+	runner := &commandRunner{}
+	app, _, _ := testApp(t, runner)
+	if err := app.requireNoOtherTextEngine("comfyui"); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.commands) != 0 {
+		t.Fatalf("non-text application ran Podman: %#v", runner.commands)
+	}
+}
