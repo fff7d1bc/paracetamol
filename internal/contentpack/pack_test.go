@@ -228,14 +228,26 @@ func TestLoadRejectsRetiredDwarfStarDeclarations(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsNestedUnknownFieldsAndUnsupportedProvider(t *testing.T) {
+func TestLoadRejectsNestedUnknownFieldsAndInvalidGroups(t *testing.T) {
 	for _, contents := range []string{
 		strings.Replace(validPack, `"warning": "not independently verified",`, `"warning": "not independently verified", "surprise": true,`, 1),
-		strings.Replace(validPack, `"repository": "example/model",`, `"provider": "other", "repository": "example/model",`, 1),
 		strings.Replace(validPack, `["all", "llama"]`, `["all", "qwen"]`, 1),
 	} {
 		if _, err := loadText(t, emptyCatalog(), contents); err == nil {
 			t.Fatalf("accepted invalid pack:\n%s", contents)
+		}
+	}
+}
+
+func TestLoadRejectsUnsupportedSourceProvider(t *testing.T) {
+	for provider, expected := range map[string]string{
+		"civitai": `unsupported source provider "civitai"`,
+		"other":   `unsupported source provider "other"`,
+	} {
+		contents := strings.Replace(validPack, `"repository": "example/model",`, fmt.Sprintf(`"provider": %q, "repository": "example/model",`, provider), 1)
+		_, err := loadText(t, emptyCatalog(), contents)
+		if err == nil || !strings.Contains(err.Error(), expected) {
+			t.Fatalf("provider %s error = %v", provider, err)
 		}
 	}
 }
@@ -248,21 +260,6 @@ func TestLoadFailureDoesNotMutateBaseCatalog(t *testing.T) {
 	}
 	if len(base.Artifacts) != 1 || base.Artifacts["import-model"].SHA256 != "existing" || len(base.Bundles) != 0 {
 		t.Fatalf("base catalog mutated after failed load: %#v", base)
-	}
-}
-
-func TestLoadRequiresExactCivitaiDownloadURL(t *testing.T) {
-	contents := strings.Replace(validPack, `"repository": "example/model",
-        "revision": "0123456789abcdef0123456789abcdef01234567",
-        "path": "weights/model.gguf"`, `"provider": "civitai",
-        "host": "civitai.com",
-        "filename": "model.gguf",
-        "download_url": "https://example.com/api/download/models/456",
-        "model_id": 123,
-        "model_version_id": 456,
-        "requires_auth": false`, 1)
-	if _, err := loadText(t, emptyCatalog(), contents); err == nil {
-		t.Fatal("accepted cross-host Civitai download URL")
 	}
 }
 

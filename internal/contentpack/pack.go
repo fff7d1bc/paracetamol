@@ -36,16 +36,10 @@ type rawArtifact struct {
 	License     rawLicense `json:"license"`
 }
 type rawSource struct {
-	Provider       string `json:"provider"`
-	Repository     string `json:"repository"`
-	Revision       string `json:"revision"`
-	Path           string `json:"path"`
-	Host           string `json:"host"`
-	Filename       string `json:"filename"`
-	DownloadURL    string `json:"download_url"`
-	ModelID        int64  `json:"model_id"`
-	ModelVersionID int64  `json:"model_version_id"`
-	RequiresAuth   bool   `json:"requires_auth"`
+	Provider   string `json:"provider"`
+	Repository string `json:"repository"`
+	Revision   string `json:"revision"`
+	Path       string `json:"path"`
 }
 type rawLicense struct {
 	SPDX               string `json:"spdx"`
@@ -107,18 +101,17 @@ func Load(base catalog.Catalog, files []string) (catalog.Catalog, []string, erro
 			if value.License.SPDX != "NOASSERTION" || value.License.Status != "unverified" || value.License.Warning == "" || !httpsURL(value.License.URL) || value.License.UpstreamLicenseURL != "" && !httpsURL(value.License.UpstreamLicenseURL) {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s must retain explicit NOASSERTION metadata", id)
 			}
-			source := catalog.Source{}
-			if value.Source.Provider == "civitai" {
-				if value.Source.Host != "civitai.com" && value.Source.Host != "civitai.red" || value.Source.ModelID <= 0 || value.Source.ModelVersionID <= 0 || path.Base(value.Source.Filename) != value.Source.Filename || !exactCivitaiDownload(value.Source.DownloadURL, value.Source.Host, value.Source.ModelVersionID) {
-					return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s has invalid Civitai source", id)
-				}
-				source = catalog.Source{Provider: "civitai", ProviderHost: value.Source.Host, ModelID: value.Source.ModelID, ModelVersionID: value.Source.ModelVersionID, Path: value.Source.Filename, DownloadURL: value.Source.DownloadURL, RequiresAuth: value.Source.RequiresAuth}
-			} else {
-				if value.Source.Provider != "" && value.Source.Provider != "huggingface" || value.Source.Repository == "" || !revision.MatchString(value.Source.Revision) || !safeRelative(value.Source.Path) {
-					return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s has invalid Hugging Face source", id)
-				}
-				source = catalog.Source{Provider: "huggingface", Repository: value.Source.Repository, Revision: value.Source.Revision, Path: value.Source.Path}
+			provider := value.Source.Provider
+			if provider == "" {
+				provider = "huggingface"
 			}
+			if provider != "huggingface" {
+				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s has unsupported source provider %q", id, provider)
+			}
+			if value.Source.Repository == "" || !revision.MatchString(value.Source.Revision) || !safeRelative(value.Source.Path) {
+				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s has invalid Hugging Face source", id)
+			}
+			source := catalog.Source{Provider: provider, Repository: value.Source.Repository, Revision: value.Source.Revision, Path: value.Source.Path}
 			if _, ok := result.Artifacts[id]; ok {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact collides with catalog: %s", id)
 			}
@@ -170,11 +163,6 @@ func Load(base catalog.Catalog, files []string) (catalog.Catalog, []string, erro
 func httpsURL(value string) bool {
 	parsed, err := url.Parse(value)
 	return err == nil && parsed.Scheme == "https" && parsed.Hostname() != "" && parsed.User == nil && parsed.Port() == "" && parsed.Fragment == ""
-}
-
-func exactCivitaiDownload(value, host string, version int64) bool {
-	parsed, err := url.Parse(value)
-	return err == nil && parsed.Scheme == "https" && parsed.Hostname() == host && parsed.User == nil && parsed.Port() == "" && parsed.Path == "/api/download/models/"+fmt.Sprint(version) && parsed.Fragment == ""
 }
 
 func safeRelative(value string) bool {

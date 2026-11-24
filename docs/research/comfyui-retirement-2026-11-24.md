@@ -38,6 +38,11 @@ reinstate. It is not a judgement on ComfyUI itself.
   `--accept-license`, the families view, `benchmark comfyui run|suite`,
   `benchmark report`, visual acceptance review, and Civitai import/probe paths.
 - `tools/workflow-probe`, `tools/archive-probe`, `tools/civitai-probe`.
+- The Civitai source provider and bounded ZIP archive-member/archive-collection
+  transport, including `containers/content_tools/download.py` and
+  `CIVITAI_TOKEN`. Content is now direct Hugging Face files only. The
+  content-tools image revision advanced to
+  `content-ubuntu26.04-huggingface2.4-r5`; rebuild it before the next download.
 - ComfyUI and PyTorch entries in third-party notices, guides, architecture,
   acceptance and upgrade documentation.
 

@@ -114,19 +114,12 @@ func TestProgressThrottlesAndCompletes(t *testing.T) {
 	}
 }
 
-func TestDownloadProgressDistinguishesExactAndBoundedSizes(t *testing.T) {
+func TestDownloadProgressReportsExactExpectedSize(t *testing.T) {
 	var exact strings.Builder
-	progress := NewDownloadProgress(&exact, map[string]string{}, 100, false)
+	progress := NewDownloadProgress(&exact, map[string]string{}, 100)
 	progress.Update(0, false)
 	progress.Update(100, true)
 	if !strings.Contains(exact.String(), "0.0%") || !strings.Contains(exact.String(), "100.0%") || !strings.Contains(exact.String(), "expected") {
 		t.Fatalf("exact progress = %q", exact.String())
-	}
-	var bounded strings.Builder
-	limit := NewDownloadProgress(&bounded, map[string]string{}, 100, true)
-	limit.Update(40, false)
-	limit.Update(40, true)
-	if !strings.Contains(bounded.String(), "limit") || strings.Contains(bounded.String(), "%") {
-		t.Fatalf("bounded progress = %q", bounded.String())
 	}
 }

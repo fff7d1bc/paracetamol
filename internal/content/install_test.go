@@ -1,7 +1,6 @@
 package content
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -381,15 +380,11 @@ func (runner *interlockRunner) Run(_ context.Context, command process.Command) (
 }
 
 func TestInstallInterlocksBeforeEveryStagingPath(t *testing.T) {
-	for _, reuse := range []string{"network", "mirror", "staged", "archive"} {
+	for _, reuse := range []string{"network", "mirror", "staged"} {
 		t.Run(reuse, func(t *testing.T) {
 			root := t.TempDir()
 			contents := []byte("exact fixture")
 			artifact := testArtifact(contents)
-			if reuse == "archive" {
-				artifact.Source.ArchiveMember = "model.gguf"
-				artifact.Source.ArchiveMaxSize = 1024
-			}
 			payload := payloadPath(root, artifact)
 			if err := os.MkdirAll(filepath.Dir(payload), 0o755); err != nil {
 				t.Fatal(err)
@@ -415,7 +410,7 @@ func TestInstallInterlocksBeforeEveryStagingPath(t *testing.T) {
 			if len(runner.calls) != 2 {
 				t.Fatalf("unexpected operations: %v", runner.calls)
 			}
-			if reuse == "staged" || reuse == "archive" {
+			if reuse == "staged" {
 				if got, err := os.ReadFile(payload); err != nil || !bytes.Equal(got, contents) {
 					t.Fatalf("staging was changed: %q, %v", got, err)
 				}
@@ -775,236 +770,5 @@ func TestInstallRefusesUnexpectedDestination(t *testing.T) {
 	err := Install(InstallOptions{Context: context.Background(), DataRoot: dataRoot, Artifacts: []catalog.Artifact{artifact}, Environment: map[string]string{"XDG_RUNTIME_DIR": filepath.Join(t.TempDir(), "runtime")}})
 	if err == nil {
 		t.Fatal("expected refusal")
-	}
-}
-
-func TestInstallKeepsSharedArchiveUntilEverySelectedMemberIsInstalled(t *testing.T) {
-	dataRoot := filepath.Join(t.TempDir(), "data")
-	runtimeRoot := filepath.Join(t.TempDir(), "runtime")
-	firstContents, secondContents := []byte("first model"), []byte("second model")
-	makeArtifact := func(id, member, destination string, contents []byte) catalog.Artifact {
-		digest := sha256.Sum256(contents)
-		return catalog.Artifact{ID: id, Destination: destination, Target: "llama-models", Size: int64(len(contents)), SHA256: fmt.Sprintf("%x", digest), Source: catalog.Source{Provider: "civitai", Path: "models.zip", DownloadURL: "https://example.invalid/models.zip", ArchiveMember: member, ArchiveMaxSize: 1024 * 1024}, License: catalog.License{Status: "verified"}}
-	}
-	first := makeArtifact("first", "models/first.gguf", "fixture/first.gguf", firstContents)
-	second := makeArtifact("second", "models/second.gguf", "fixture/second.gguf", secondContents)
-	var archive bytes.Buffer
-	writer := zip.NewWriter(&archive)
-	for name, contents := range map[string][]byte{first.Source.ArchiveMember: firstContents, second.Source.ArchiveMember: secondContents} {
-		member, err := writer.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := member.Write(contents); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	download := downloadPath(dataRoot, first)
-	if err := os.MkdirAll(filepath.Dir(download), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(download, archive.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := Install(InstallOptions{Context: context.Background(), Runner: noSELinuxRunner{}, DataRoot: dataRoot, Artifacts: []catalog.Artifact{first, second}, Environment: map[string]string{"XDG_RUNTIME_DIR": runtimeRoot}}); err != nil {
-		t.Fatal(err)
-	}
-	for _, item := range []struct {
-		artifact catalog.Artifact
-		expected []byte
-	}{{first, firstContents}, {second, secondContents}} {
-		contents, err := os.ReadFile(ArtifactPath(dataRoot, item.artifact))
-		if err != nil || !bytes.Equal(contents, item.expected) {
-			t.Fatalf("artifact %s was not installed: %v", item.artifact.ID, err)
-		}
-	}
-	if _, err := os.Stat(stagingRoot(dataRoot, first)); !os.IsNotExist(err) {
-		t.Fatalf("completed archive staging remains: %v", err)
-	}
-}
-
-type archiveRunner struct {
-	noSELinuxRunner
-	path      string
-	contents  []byte
-	status    int
-	downloads int
-}
-
-func (runner *archiveRunner) LookPath(name string) (string, error) {
-	if name == "podman" {
-		return "/usr/bin/podman", nil
-	}
-	return runner.noSELinuxRunner.LookPath(name)
-}
-
-func (runner *archiveRunner) Run(_ context.Context, command process.Command) (process.Result, error) {
-	if command.Name != "podman" {
-		return process.Result{}, fmt.Errorf("unexpected process %s", command.Name)
-	}
-	switch command.Args[0] {
-	case "ps", "image", "rm":
-		return process.Result{}, nil
-	case "info":
-		return process.Result{Stdout: []byte("true\n")}, nil
-	case "run":
-		runner.downloads++
-		return process.Result{Status: runner.status}, os.WriteFile(runner.path, runner.contents, 0o644)
-	case "container":
-		return process.Result{Status: 1}, nil // --rm removed the completed downloader
-	default:
-		return process.Result{}, fmt.Errorf("unexpected podman operation %v", command.Args)
-	}
-}
-
-func archiveFixture(t *testing.T, member string, contents []byte) (catalog.Artifact, []byte) {
-	t.Helper()
-	artifact := testArtifact(contents)
-	artifact.Source = catalog.Source{Provider: "civitai", Path: "model.zip", ArchiveMember: "model.gguf", ArchiveMaxSize: 1024 * 1024}
-	var archive bytes.Buffer
-	writer := zip.NewWriter(&archive)
-	file, err := writer.Create(member)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := file.Write(contents); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return artifact, archive.Bytes()
-}
-
-func TestArchiveRetryRedownloadsInterruptedTransfer(t *testing.T) {
-	root := t.TempDir()
-	artifact, archive := archiveFixture(t, "model.gguf", []byte("fixture model"))
-	path := downloadPath(root, artifact)
-	runner := &archiveRunner{path: path, contents: archive[:len(archive)/2], status: 1}
-	options := InstallOptions{Runner: runner, DataRoot: root, Artifacts: []catalog.Artifact{artifact}, Environment: map[string]string{"XDG_RUNTIME_DIR": filepath.Join(t.TempDir(), "runtime")}}
-	if err := Install(options); err == nil || !strings.Contains(err.Error(), "download failed") {
-		t.Fatalf("expected interrupted transfer: %v", err)
-	}
-	if stagedDownloadReady(root, artifact) {
-		t.Fatal("nonempty interrupted ZIP counted as complete")
-	}
-	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, runner.contents) {
-		t.Fatalf("interrupted bytes were removed: %v", err)
-	}
-	runner.contents, runner.status = archive, 0
-	if err := Install(options); err != nil {
-		t.Fatal(err)
-	}
-	if runner.downloads != 2 {
-		t.Fatalf("downloads = %d, expected retry", runner.downloads)
-	}
-}
-
-func TestCompletedArchiveMismatchRemainsFailClosedOnRetry(t *testing.T) {
-	for _, mismatch := range []string{"malformed", "layout", "size", "hash"} {
-		t.Run(mismatch, func(t *testing.T) {
-			root := t.TempDir()
-			member := "model.gguf"
-			if mismatch == "layout" {
-				member = "other.gguf"
-			}
-			artifact, archive := archiveFixture(t, member, []byte("fixture model"))
-			if mismatch == "malformed" {
-				archive = []byte("a completely transferred non-ZIP response")
-			} else if mismatch == "size" {
-				artifact.Size++
-			} else if mismatch == "hash" {
-				artifact.SHA256 = strings.Repeat("0", 64)
-			}
-			path := downloadPath(root, artifact)
-			runner := &archiveRunner{path: path, contents: archive}
-			options := InstallOptions{Runner: runner, DataRoot: root, Artifacts: []catalog.Artifact{artifact}, Environment: map[string]string{"XDG_RUNTIME_DIR": filepath.Join(t.TempDir(), "runtime")}}
-			for attempt := 0; attempt < 2; attempt++ {
-				if err := Install(options); err == nil {
-					t.Fatal("accepted changed archive")
-				}
-				if !stagedDownloadReady(root, artifact) {
-					t.Fatal("completed rejected archive was marked for redownload")
-				}
-				if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, archive) {
-					t.Fatalf("rejected archive changed: %v", err)
-				}
-			}
-			if runner.downloads != 1 {
-				t.Fatalf("redownloaded rejected archive: %d", runner.downloads)
-			}
-		})
-	}
-}
-
-func TestArchiveCompletionIsBoundToExactFileIdentity(t *testing.T) {
-	root := t.TempDir()
-	artifact, archive := archiveFixture(t, "model.gguf", []byte("fixture model"))
-	path := downloadPath(root, artifact)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, archive, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := recordArchiveCompletion(path, artifact.Source.ArchiveMaxSize); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("interrupted replacement"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if stagedDownloadReady(root, artifact) {
-		t.Fatal("stale completion marker accepted replacement partial")
-	}
-}
-
-func TestArchiveDownloadRefusesUnexpectedTransportPaths(t *testing.T) {
-	for _, kind := range []string{"symlink", "hardlink", "directory", "parent-symlink"} {
-		t.Run(kind, func(t *testing.T) {
-			root := t.TempDir()
-			artifact, archive := archiveFixture(t, "model.gguf", []byte("fixture model"))
-			if kind == "parent-symlink" {
-				artifact.Source.Path = "nested/model.zip"
-			}
-			path := downloadPath(root, artifact)
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			victimRoot := t.TempDir()
-			victim := filepath.Join(victimRoot, "model.zip")
-			if err := os.WriteFile(victim, []byte("keep unrelated bytes"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			var err error
-			switch kind {
-			case "symlink":
-				err = os.Symlink(victim, path)
-			case "hardlink":
-				err = os.Link(victim, path)
-			case "directory":
-				err = os.Mkdir(path, 0o755)
-			case "parent-symlink":
-				if err = os.Remove(filepath.Dir(path)); err == nil {
-					err = os.Symlink(victimRoot, filepath.Dir(path))
-				}
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			runner := &archiveRunner{path: path, contents: archive}
-			err = Install(InstallOptions{Runner: runner, DataRoot: root, Artifacts: []catalog.Artifact{artifact}, Environment: map[string]string{"XDG_RUNTIME_DIR": filepath.Join(t.TempDir(), "runtime")}})
-			if err == nil {
-				t.Fatal("accepted unexpected archive path")
-			}
-			if runner.downloads != 0 {
-				t.Fatalf("launched %d downloaders against unsafe path", runner.downloads)
-			}
-			if got, err := os.ReadFile(victim); err != nil || string(got) != "keep unrelated bytes" {
-				t.Fatalf("aliased bytes changed: %q, %v", got, err)
-			}
-		})
 	}
 }

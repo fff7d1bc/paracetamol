@@ -109,7 +109,7 @@ func TestDownloaderCleanupUsesLaunchIdentityAndCapturedID(t *testing.T) {
 			artifact := testArtifact([]byte("complete fixture"))
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			runner := &downloaderOwnershipRunner{path: downloadPath(root, artifact), scenario: scenario, cancel: cancel}
+			runner := &downloaderOwnershipRunner{path: payloadPath(root, artifact), scenario: scenario, cancel: cancel}
 			if scenario == "cleanup-error" {
 				runner.cleanupErr = errors.New("removal failed")
 			}

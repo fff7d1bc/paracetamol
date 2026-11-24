@@ -2,7 +2,6 @@
 !Containerfile
 !containers/
 !containers/content_tools/
-!containers/content_tools/download.py
 !containers/content_tools/requirements.txt
 !applications/
 !applications/llama-cpp/

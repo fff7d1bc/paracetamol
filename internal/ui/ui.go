@@ -149,12 +149,10 @@ type Progress struct {
 }
 
 // DownloadProgress reports an approximate staged byte count while an external
-// downloader owns the file. Bounded downloads show a hard limit instead of
-// implying that the source archive has an exact known size.
+// downloader owns the file.
 type DownloadProgress struct {
 	terminal    Terminal
 	expected    int64
-	bounded     bool
 	lastBytes   int64
 	lastPercent int
 	lastReport  time.Time
@@ -167,8 +165,8 @@ func NewProgress(writer io.Writer, environment map[string]string, expected int64
 	return &Progress{terminal: New(writer, environment), expected: expected, lastBytes: -1, lastPercent: -5, now: time.Now}
 }
 
-func NewDownloadProgress(writer io.Writer, environment map[string]string, expected int64, bounded bool) *DownloadProgress {
-	return &DownloadProgress{terminal: New(writer, environment), expected: expected, bounded: bounded, lastBytes: -1, lastPercent: -5, now: time.Now}
+func NewDownloadProgress(writer io.Writer, environment map[string]string, expected int64) *DownloadProgress {
+	return &DownloadProgress{terminal: New(writer, environment), expected: expected, lastBytes: -1, lastPercent: -5, now: time.Now}
 }
 
 func (progress *DownloadProgress) Update(current int64, force bool) {
@@ -195,12 +193,7 @@ func (progress *DownloadProgress) Update(current int64, force bool) {
 	if !due {
 		return
 	}
-	var message string
-	if progress.bounded {
-		message = fmt.Sprintf("  %s %s %s; %s %s", progress.terminal.Info("Progress:"), progress.terminal.Label("staged"), HumanBytes(current), progress.terminal.Label("limit"), HumanBytes(progress.expected))
-	} else {
-		message = fmt.Sprintf("  %s %s  %s %s; %s %s", progress.terminal.Info("Progress:"), progress.terminal.Info(fmt.Sprintf("%.1f%%", percent)), progress.terminal.Label("staged"), HumanBytes(current), progress.terminal.Label("expected"), HumanBytes(progress.expected))
-	}
+	message := fmt.Sprintf("  %s %s  %s %s; %s %s", progress.terminal.Info("Progress:"), progress.terminal.Info(fmt.Sprintf("%.1f%%", percent)), progress.terminal.Label("staged"), HumanBytes(current), progress.terminal.Label("expected"), HumanBytes(progress.expected))
 	progress.lineWidth = progress.terminal.RewriteLine(message, progress.lineWidth, force)
 	progress.lastBytes, progress.lastPercent, progress.lastReport = current, int(percent), now
 	progress.active = progress.terminal.tty && !force

@@ -71,7 +71,7 @@ var specs = []Spec{
 
 var units = []BuildUnit{
 	{ID: BuildRuntime, DisplayName: "minimal ROCm runtime", Target: "rocm-runtime", Image: identity.Image("runtime-ubuntu26.04-rocm10.1-r6")},
-	{ID: BuildContentTools, DisplayName: "content tools", Target: "content-tools", Image: identity.Image("content-ubuntu26.04-huggingface2.4-r4")},
+	{ID: BuildContentTools, DisplayName: "content tools", Target: "content-tools", Image: identity.Image("content-ubuntu26.04-huggingface2.4-r5")},
 	{ID: BuildLlamaCPP, DisplayName: "llama.cpp", Target: "llama-cpp", Image: specs[0].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(LlamaCPP)},
 }
 

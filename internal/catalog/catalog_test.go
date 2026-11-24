@@ -437,3 +437,16 @@ func TestBundleRequiresSelectorGroupsAndAllMembership(t *testing.T) {
 		t.Fatalf("valid bundle rejected: %v", err)
 	}
 }
+
+func TestSourceDefaultsToHuggingFaceAndRejectsRetiredProviders(t *testing.T) {
+	source, err := loadSource("fixture", rawSource{Repository: "example/model", Revision: strings.Repeat("a", 40), Path: "model.gguf"})
+	if err != nil || source.Provider != "huggingface" {
+		t.Fatalf("Hugging Face default rejected: %#v, %v", source, err)
+	}
+	for _, provider := range []string{"civitai", "other"} {
+		raw := rawSource{Provider: provider, Repository: "example/model", Revision: strings.Repeat("a", 40), Path: "model.gguf"}
+		if _, err := loadSource("fixture", raw); err == nil || !strings.Contains(err.Error(), `unsupported source provider "`+provider+`"`) {
+			t.Fatalf("provider %q error = %v", provider, err)
+		}
+	}
+}

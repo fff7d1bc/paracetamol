@@ -21,9 +21,6 @@ validation and acceptance procedures.
 
 - `artifacts`: one remote file's immutable source, destination, exact size,
   SHA-256 and license provenance.
-- `archive_collections`: independently verified members sharing one bounded
-  archive transport. The loader expands them into ordinary artifacts. The
-  current catalog does not use them.
 - `bundles`: llama.cpp-owned artifact selections and selector groups. Shared
   artifact IDs avoid duplicate downloads and destination ambiguity.
 - `sampling_policies`: reusable thinking/non-thinking defaults selected by
@@ -58,4 +55,4 @@ artifact identity, relationships and license evidence.
 Managed GGUF files are downloaded directly from pinned Hugging Face revisions.
 Applications must not silently fetch unpinned model content. Keep third-party
 or mutable hosted files in reviewed user-owned local packs, not the built-in
-catalog. The maintenance guide documents archive and import limitations.
+catalog. The maintenance guide documents import limitations.

@@ -29,10 +29,6 @@ RUN python -m pip install \
         --requirement /opt/content-requirements.txt && \
     python -m pip check
 
-COPY containers/content_tools/download.py \
-    /opt/paracetamol/container_download.py
-RUN chmod 0644 /opt/paracetamol/container_download.py
-
 LABEL org.opencontainers.image.title="Paracetamol content tools" \
       org.opencontainers.image.description="Pinned download utilities for Paracetamol content"
 

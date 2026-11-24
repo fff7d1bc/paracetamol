@@ -333,8 +333,8 @@ destinations fail closed.
 
 The built-in catalog owns immutable identities, licenses, bundles, serving
 presets, sampling policies and llama.cpp runtime policy.
-Direct artifacts and bounded archive collections produce independently
-verified files. Unsafe definitions and inconsistent relationships fail loading.
+Direct artifacts produce independently verified files. Unsafe definitions and
+inconsistent relationships fail loading.
 Missing license evidence stays `NOASSERTION`; a base model's license is not
 automatically a repack's license.
 

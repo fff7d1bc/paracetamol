@@ -179,8 +179,8 @@ allow callers to override launcher-owned networking, paths, or security.
 
 ### 5. Add content
 
-Managed content is direct files or bounded archive members with independent
-file identities, bundles and application-owned destinations. There is no
+Managed content is direct files with independent file identities, bundles and
+application-owned destinations. There is no
 native repository-tree manifest contract. Follow
 [content catalog maintenance](content-catalog.md) for artifact, license, bundle
 and preset changes.

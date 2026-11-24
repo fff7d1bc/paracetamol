@@ -130,11 +130,10 @@ persistent data.
 If a download is interrupted, run the same command again. Completed files are
 reused, and the active file resumes or restarts safely.
 
-While network transfer is active, the installer reports the staged byte count;
-the percentage is exact for fixed-size files and a hard byte limit is shown for
-source archives whose final compressed size is not pinned. SHA-256 checks show
-separate exact-byte verification progress for local-mirror candidates, existing
-managed files, and newly staged payloads. A terminal updates one line, while
+While network transfer is active, the installer reports the staged byte count
+and exact percentage for the pinned file size. SHA-256 checks show separate
+exact-byte verification progress for local-mirror candidates, existing managed
+files, and newly staged payloads. A terminal updates one line, while
 redirected output emits periodic newline-delimited milestones.
 
 Direct HTTPS downloads enforce the pinned byte count while streaming, also
@@ -142,9 +141,6 @@ when resuming a partial file; oversized responses are rejected before bytes
 beyond that limit can reach staging.
 Build the current helper image with `./paracetamol build content-tools` after
 updating. An older content-tools image does not satisfy the new image revision.
-Interrupted archive transfers restart on retry. Complete staged ZIPs are
-reused, while completed archives that fail member validation stay available
-for inspection rather than being downloaded again automatically.
 
 Content installation and data, download or runtime-cache cleanup share one
 lock per data directory. A competing command fails immediately with a clear
@@ -411,11 +407,10 @@ downloads no bytes, and creates no persistent data:
 ./paracetamol content import URL --dry-run
 ```
 
-This deliberately narrow command does not import whole repositories, archive
-members, custom code, or
-arbitrary URLs. It also does not create llama.cpp presets or router entries.
-Use a reviewed local content pack or a public catalog change when one of those
-needs several coordinated files or executable integration.
+This deliberately narrow command does not import whole repositories, custom
+code, or arbitrary URLs. It also does not create llama.cpp presets or router
+entries. Use a reviewed local content pack or a public catalog change when one
+of those needs several coordinated files or executable integration.
 
 ## Managed llama.cpp choices
 

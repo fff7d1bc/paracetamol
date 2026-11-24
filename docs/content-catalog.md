@@ -19,7 +19,7 @@ For every candidate answer these questions before editing the catalog:
 
 1. What exact user-facing capability does it add?
 2. Which llama.cpp preset, bundle and companion tuple would consume it?
-3. Which direct files or bounded archive members are required?
+3. Which direct files are required?
 4. What is the canonical repository and full 40-character revision?
 5. Which files are strictly required for inference?
 6. What license applies to the exact hosted artifact or conversion?
@@ -527,7 +527,7 @@ planning share this destination-ownership check before installation mutates data
 
 Schema 2 accepts only `schema_version`, `artifacts` and `bundles`, with
 nonempty artifact and bundle objects. Unknown fields fail. It does not accept
-archive collections, serving presets, executable code or router definitions.
+serving presets, executable code or router definitions.
 
 This complete shape uses fictional source identities. Replace them with
 independently verified metadata before installing; they are not downloadable
@@ -619,37 +619,8 @@ installer's later parent-path, staging and mirror confinement checks.
 
 Keep `remoteimport.Kinds` aligned with artifact targets and
 `content.ArtifactPath`.
-An archive, multi-file recipe or serving preset needs a reviewed
-integration change, not another import kind.
-
-## Bounded archive maintenance
-
-The built-in catalog and installer retain bounded archive-member transport and
-`archive_collections` support. No current catalog entry uses either, and the
-local-pack schema does not expose them.
-Do not present ZIP-member installation as a currently supported pack/import
-operation. This implementation capability needs a deliberate schema/policy
-review before use through a new public content route.
-
-Preserve the existing transport safety properties when maintaining it:
-
-- Inspect the central directory without extraction: unsafe paths, duplicates,
-  member types, compressed/uncompressed sizes and the selected member hash.
-  A selected member must occur exactly once and be regular, not a symlink.
-- Bound download bytes with `max_size`; start small archive transfers from
-  zero. Verify the member's exact size and SHA-256 before atomic installation.
-- Member identity, not the outer ZIP hash, governs extracted bytes. A harmless
-  repack can retain identity; changed member bytes fail closed.
-- Keep failed layout/size/hash archives for investigation instead of silently
-  downloading replacements on retry. Interrupted unmarked archives restart;
-  older complete archives need central-directory validation.
-- Collections expand shared source/archive/license metadata into independently
-  verified members with separate destinations. Download once, and prune shared
-  staging only after all selected members install.
-
-Record provider version, filename, size/hash metadata and independently
-verified bytes. The archive hash remains useful research evidence, not a
-substitute for selected-member identity.
+A multi-file recipe or serving preset needs a reviewed integration change, not
+another import kind.
 
 ## Local mirror invariants
 

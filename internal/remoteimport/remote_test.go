@@ -33,9 +33,6 @@ func TestHuggingFaceIdentityRemainsAllowlisted(t *testing.T) {
 	if _, _, _, err := hfIdentity("https://example.com/owner/model"); err == nil {
 		t.Fatal("Hugging Face parser accepted another host")
 	}
-	if _, err := Provider("https://civitai.com/models/123"); err == nil {
-		t.Fatal("retired Civitai import host was accepted")
-	}
 }
 
 func TestBuildPlanRejectsMalformedDiscoveryWithoutPanicking(t *testing.T) {

@@ -47,17 +47,10 @@ type License struct {
 }
 
 type Source struct {
-	Provider       string
-	Repository     string
-	Revision       string
-	Path           string
-	ModelID        int64
-	ModelVersionID int64
-	RequiresAuth   bool
-	ProviderHost   string
-	DownloadURL    string
-	ArchiveMember  string
-	ArchiveMaxSize int64
+	Provider   string
+	Repository string
+	Revision   string
+	Path       string
 }
 
 type Artifact struct {
@@ -192,29 +185,16 @@ func (catalog Catalog) BundleSize(bundle Bundle) int64 {
 type document struct {
 	SchemaVersion    int                        `json:"schema_version"`
 	Artifacts        map[string]json.RawMessage `json:"artifacts"`
-	ArchiveGroups    map[string]json.RawMessage `json:"archive_collections"`
 	Bundles          map[string]json.RawMessage `json:"bundles"`
 	SamplingPolicies map[string]json.RawMessage `json:"sampling_policies"`
 	LlamaPresets     map[string]json.RawMessage `json:"llama_presets"`
 }
 
-type rawArchive struct {
-	Member  string `json:"member"`
-	MaxSize int64  `json:"max_size"`
-}
-
 type rawSource struct {
-	Provider       string      `json:"provider"`
-	Repository     string      `json:"repository"`
-	Revision       string      `json:"revision"`
-	Path           string      `json:"path"`
-	ModelID        int64       `json:"model_id"`
-	ModelVersionID int64       `json:"model_version_id"`
-	RequiresAuth   bool        `json:"requires_auth"`
-	Host           string      `json:"host"`
-	DownloadURL    string      `json:"download_url"`
-	Filename       string      `json:"filename"`
-	Archive        *rawArchive `json:"archive"`
+	Provider   string `json:"provider"`
+	Repository string `json:"repository"`
+	Revision   string `json:"revision"`
+	Path       string `json:"path"`
 }
 
 type rawLicense struct {
@@ -235,24 +215,6 @@ type rawArtifact struct {
 	SHA256      string     `json:"sha256"`
 	License     rawLicense `json:"license"`
 	Target      string     `json:"target"`
-}
-
-type rawArchiveMember struct {
-	Description string `json:"description"`
-	Member      string `json:"member"`
-	Destination string `json:"destination"`
-	Target      string `json:"target"`
-	Size        int64  `json:"size"`
-	SHA256      string `json:"sha256"`
-}
-
-type rawArchiveCollection struct {
-	Source     rawSource                   `json:"source"`
-	Archive    rawArchive                  `json:"archive"`
-	License    rawLicense                  `json:"license"`
-	Target     string                      `json:"target"`
-	Members    map[string]rawArchiveMember `json:"-"`
-	RawMembers map[string]json.RawMessage  `json:"members"`
 }
 
 type rawBundle struct {
@@ -307,8 +269,8 @@ func Load(file string) (Catalog, error) {
 	if raw.SchemaVersion != SchemaVersion {
 		return Catalog{}, fmt.Errorf("unsupported catalog schema %d", raw.SchemaVersion)
 	}
-	// Archive collections are optional; every other collection is required so
-	// a misspelled or missing section cannot silently load as empty content.
+	// Every collection is required so a misspelled or missing section cannot
+	// silently load as empty content.
 	collections := []map[string]json.RawMessage{raw.Artifacts, raw.Bundles, raw.SamplingPolicies, raw.LlamaPresets}
 	for _, collection := range collections {
 		if collection == nil {
@@ -325,18 +287,6 @@ func Load(file string) (Catalog, error) {
 			return Catalog{}, err
 		}
 		catalog.Artifacts[id] = artifact
-	}
-	for collectionID, value := range raw.ArchiveGroups {
-		expanded, err := expandArchiveCollection(collectionID, value)
-		if err != nil {
-			return Catalog{}, err
-		}
-		for id, artifact := range expanded {
-			if _, duplicate := catalog.Artifacts[id]; duplicate {
-				return Catalog{}, fmt.Errorf("duplicate artifact identifier %q", id)
-			}
-			catalog.Artifacts[id] = artifact
-		}
 	}
 	for id, value := range raw.Bundles {
 		bundle, err := loadBundle(id, value)
@@ -414,51 +364,17 @@ func loadSource(id string, raw rawSource) (Source, error) {
 	if provider == "" {
 		provider = "huggingface"
 	}
-	if provider == "huggingface" {
-		if raw.Repository == "" || !revisionPattern.MatchString(raw.Revision) {
-			return Source{}, fmt.Errorf("artifact %s Hugging Face source requires repository and full commit revision", id)
-		}
-		sourcePath, err := safeRelative(raw.Path, id+".source.path")
-		if err != nil {
-			return Source{}, err
-		}
-		return Source{Provider: provider, Repository: raw.Repository, Revision: raw.Revision, Path: sourcePath}, nil
-	}
-	if provider != "civitai" {
+	if provider != "huggingface" {
 		return Source{}, fmt.Errorf("artifact %s has unsupported source provider %q", id, provider)
 	}
-	if raw.ModelID <= 0 || raw.ModelVersionID <= 0 {
-		return Source{}, fmt.Errorf("artifact %s Civitai source requires positive model IDs", id)
+	if raw.Repository == "" || !revisionPattern.MatchString(raw.Revision) {
+		return Source{}, fmt.Errorf("artifact %s Hugging Face source requires repository and full commit revision", id)
 	}
-	host := raw.Host
-	if host == "" {
-		host = "civitai.com"
+	sourcePath, err := safeRelative(raw.Path, id+".source.path")
+	if err != nil {
+		return Source{}, err
 	}
-	if host != "civitai.com" && host != "civitai.red" {
-		return Source{}, fmt.Errorf("artifact %s has unsupported Civitai host %q", id, host)
-	}
-	filename, err := safeRelative(raw.Filename, id+".source.filename")
-	if err != nil || path.Base(filename) != filename {
-		return Source{}, fmt.Errorf("artifact %s Civitai filename must not contain directories", id)
-	}
-	downloadURL := raw.DownloadURL
-	if downloadURL == "" {
-		downloadURL = fmt.Sprintf("https://%s/api/download/models/%d", host, raw.ModelVersionID)
-	}
-	parsed, parseErr := url.Parse(downloadURL)
-	if parseErr != nil || parsed.Scheme != "https" || parsed.Hostname() != host || parsed.User != nil || parsed.Port() != "" || parsed.Path != fmt.Sprintf("/api/download/models/%d", raw.ModelVersionID) || parsed.Fragment != "" {
-		return Source{}, fmt.Errorf("artifact %s has invalid Civitai download URL", id)
-	}
-	source := Source{Provider: provider, Repository: fmt.Sprintf("%s/models/%d", host, raw.ModelID), Revision: fmt.Sprint(raw.ModelVersionID), Path: filename, ModelID: raw.ModelID, ModelVersionID: raw.ModelVersionID, RequiresAuth: raw.RequiresAuth, ProviderHost: host, DownloadURL: downloadURL}
-	if raw.Archive != nil {
-		member, memberErr := safeRelative(raw.Archive.Member, id+".source.archive.member")
-		if memberErr != nil || raw.Archive.MaxSize <= 0 {
-			return Source{}, fmt.Errorf("artifact %s archive requires safe member and positive max_size", id)
-		}
-		source.ArchiveMember = member
-		source.ArchiveMaxSize = raw.Archive.MaxSize
-	}
-	return source, nil
+	return Source{Provider: provider, Repository: raw.Repository, Revision: raw.Revision, Path: sourcePath}, nil
 }
 
 func loadLicense(id string, raw rawLicense) (License, error) {
@@ -478,43 +394,6 @@ func loadLicense(id string, raw rawLicense) (License, error) {
 		return License{}, fmt.Errorf("artifact %s upstream license URL must use HTTPS", id)
 	}
 	return License{SPDX: raw.SPDX, Status: raw.Status, URL: raw.URL, Warning: raw.Warning, UpstreamRepository: raw.UpstreamRepository, UpstreamLicense: raw.UpstreamLicense, UpstreamLicenseURL: raw.UpstreamLicenseURL}, nil
-}
-
-func expandArchiveCollection(id string, value json.RawMessage) (map[string]Artifact, error) {
-	if err := validIdentifier(id, "archive collection"); err != nil {
-		return nil, err
-	}
-	var raw rawArchiveCollection
-	if err := decodeStrict(value, &raw); err != nil {
-		return nil, fmt.Errorf("archive collection %s: %w", id, err)
-	}
-	if len(raw.RawMembers) == 0 || raw.Archive.MaxSize <= 0 {
-		return nil, fmt.Errorf("archive collection %s requires members and positive max_size", id)
-	}
-	result := make(map[string]Artifact)
-	for memberID, memberValue := range raw.RawMembers {
-		var member rawArchiveMember
-		if err := decodeStrict(memberValue, &member); err != nil {
-			return nil, fmt.Errorf("archive collection %s member %s: %w", id, memberID, err)
-		}
-		source := raw.Source
-		source.Archive = &rawArchive{Member: member.Member, MaxSize: raw.Archive.MaxSize}
-		target := member.Target
-		if target == "" {
-			target = raw.Target
-		}
-		artifactRaw := rawArtifact{Description: member.Description, Source: source, Destination: member.Destination, Size: member.Size, SHA256: member.SHA256, License: raw.License, Target: target}
-		encoded, err := json.Marshal(artifactRaw)
-		if err != nil {
-			return nil, err
-		}
-		artifact, err := loadArtifact(memberID, encoded)
-		if err != nil {
-			return nil, err
-		}
-		result[memberID] = artifact
-	}
-	return result, nil
 }
 
 func loadBundle(id string, value json.RawMessage) (Bundle, error) {

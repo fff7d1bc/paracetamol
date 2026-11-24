@@ -1,7 +1,6 @@
 package content
 
 import (
-	"archive/zip"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -111,10 +110,9 @@ func Plan(dataRoot string, artifacts []catalog.Artifact) (InstallPlan, error) {
 		case Unverified:
 			plan.VerifyBytes += artifact.Size
 		case Missing:
-			key := downloadKey(artifact)
-			if !seenDownloads[key] {
-				seenDownloads[key] = true
-				plan.DownloadBytes += downloadSize(artifact)
+			if !seenDownloads[artifact.ID] {
+				seenDownloads[artifact.ID] = true
+				plan.DownloadBytes += artifact.Size
 			}
 			if artifact.License.Status != "verified" {
 				plan.Risky = append(plan.Risky, artifact)
@@ -231,7 +229,7 @@ func installArtifacts(options InstallOptions) error {
 				return findErr
 			}
 			mirrorMatches[artifact.ID] = candidate
-			if candidate.path == "" && !stagedDownloadReady(options.DataRoot, artifact) {
+			if candidate.path == "" {
 				needsNetwork = true
 			}
 		}
@@ -325,21 +323,8 @@ func requireNoDownloaders(ctx context.Context, client podman.Client) error {
 
 func installMissing(options InstallOptions, client podman.Client, store *verification.Store, mirror localMirror, candidate mirrorCandidate, artifact catalog.Artifact, index int) error {
 	payload := payloadPath(options.DataRoot, artifact)
-	download := downloadPath(options.DataRoot, artifact)
 	if err := storage.ValidateManagedParent(payload, stagingPartition(options.DataRoot), options.DataRoot, "staging"); err != nil {
 		return err
-	}
-	if artifact.Source.ArchiveMember != "" {
-		// Archive transport and extracted payload have different parents. Check
-		// the transport path before a downloader can truncate an aliased ZIP.
-		if err := storage.ValidateManagedParent(download, stagingPartition(options.DataRoot), options.DataRoot, "archive staging"); err != nil {
-			return err
-		}
-		if info, err := os.Lstat(download); err == nil && !singleRegular(info) {
-			return controlerr.New("staged archive is not a singly linked regular file: %s", download)
-		} else if err != nil && !os.IsNotExist(err) {
-			return err
-		}
 	}
 	if info, err := os.Lstat(payload); err == nil && !singleRegular(info) {
 		return controlerr.New("staged payload is not a singly linked regular file: %s", payload)
@@ -361,87 +346,69 @@ func installMissing(options InstallOptions, client podman.Client, store *verific
 				return err
 			}
 		} else {
-			if !stagedDownloadReady(options.DataRoot, artifact) {
-				if artifact.Source.Provider == "civitai" && artifact.Source.RequiresAuth && options.Environment["CIVITAI_TOKEN"] == "" {
-					return controlerr.New("CIVITAI_TOKEN is required to download %s", artifact.ID)
-				}
-				if err := (storage.Layout{Root: options.DataRoot}).PrepareDownloads(); err != nil {
-					return err
-				}
-				if err := os.MkdirAll(filepath.Dir(download), 0o755); err != nil {
-					return err
-				}
-				terminal := ui.New(options.Output, options.Environment)
-				fmt.Fprintf(options.Output, "\n%s [%d/%d] %s (%s)\n", terminal.Heading("Downloading"), index, len(options.Artifacts), artifact.Destination, humanBytes(downloadSize(artifact)))
-				containerName := identity.Container(fmt.Sprintf("download-%d-%d", os.Getpid(), downloaderSequence.Add(1)))
-				command, err := downloadCommand(options, client, artifact, containerName)
-				if err != nil {
-					return err
-				}
-				command, launchID, err := podman.WithLaunchIdentity(command)
-				if err != nil {
-					return err
-				}
-				measurement := newDownloadMeasurement(stagingRoot(options.DataRoot, artifact), download, artifact)
-				progress := ui.NewDownloadProgress(options.Output, options.Environment, downloadSize(artifact), artifact.Source.ArchiveMember != "")
-				progress.Update(measurement.bytes(), false)
-				type downloadResult struct {
-					result process.Result
-					err    error
-				}
-				completed := make(chan downloadResult, 1)
-				go func() {
-					result, runErr := options.Runner.Run(options.Context, process.Command{Name: command[0], Args: command[1:], Stdin: nil, Stdout: io.Discard})
-					completed <- downloadResult{result: result, err: runErr}
-				}()
-				ticker := time.NewTicker(time.Second)
-				var outcome downloadResult
-			waiting:
-				for {
-					select {
-					case outcome = <-completed:
-						break waiting
-					case <-ticker.C:
-						progress.Update(measurement.bytes(), false)
-					}
-				}
-				ticker.Stop()
-				progress.Update(measurement.bytes(), true)
-				result, err := outcome.result, outcome.err
-				if len(result.Stderr) > 0 {
-					fmt.Fprint(options.Output, string(result.Stderr))
-					if result.Stderr[len(result.Stderr)-1] != '\n' {
-						fmt.Fprintln(options.Output)
-					}
-				}
-				// A failed run may have lost a name conflict without creating any
-				// container. Recover only this launch and remove its captured ID.
-				cleanupErr := client.RemoveLaunchContainer(context.WithoutCancel(options.Context), containerName, "", "download", launchID, 0)
-				if err != nil {
-					if cleanupErr != nil {
-						return fmt.Errorf("download process failed: %w; additionally could not remove %s: %v", err, containerName, cleanupErr)
-					}
-					return err
-				}
-				if result.Status != 0 {
-					if cleanupErr != nil {
-						return controlerr.New("download failed for %s (exit status %d); additionally could not remove %s: %v", artifact.Source.Path, result.Status, containerName, cleanupErr)
-					}
-					return controlerr.New("download failed for %s (exit status %d)", artifact.Source.Path, result.Status)
-				}
-				if cleanupErr != nil {
-					return cleanupErr
-				}
-				if artifact.Source.ArchiveMember != "" {
-					if err := recordArchiveCompletion(download, artifact.Source.ArchiveMaxSize); err != nil {
-						return err
-					}
+			if err := (storage.Layout{Root: options.DataRoot}).PrepareDownloads(); err != nil {
+				return err
+			}
+			terminal := ui.New(options.Output, options.Environment)
+			fmt.Fprintf(options.Output, "\n%s [%d/%d] %s (%s)\n", terminal.Heading("Downloading"), index, len(options.Artifacts), artifact.Destination, humanBytes(artifact.Size))
+			containerName := identity.Container(fmt.Sprintf("download-%d-%d", os.Getpid(), downloaderSequence.Add(1)))
+			command, err := downloadCommand(options, client, artifact, containerName)
+			if err != nil {
+				return err
+			}
+			command, launchID, err := podman.WithLaunchIdentity(command)
+			if err != nil {
+				return err
+			}
+			measurement := newDownloadMeasurement(stagingRoot(options.DataRoot, artifact), payload, artifact)
+			progress := ui.NewDownloadProgress(options.Output, options.Environment, artifact.Size)
+			progress.Update(measurement.bytes(), false)
+			type downloadResult struct {
+				result process.Result
+				err    error
+			}
+			completed := make(chan downloadResult, 1)
+			go func() {
+				result, runErr := options.Runner.Run(options.Context, process.Command{Name: command[0], Args: command[1:], Stdin: nil, Stdout: io.Discard})
+				completed <- downloadResult{result: result, err: runErr}
+			}()
+			ticker := time.NewTicker(time.Second)
+			var outcome downloadResult
+		waiting:
+			for {
+				select {
+				case outcome = <-completed:
+					break waiting
+				case <-ticker.C:
+					progress.Update(measurement.bytes(), false)
 				}
 			}
-			if artifact.Source.ArchiveMember != "" {
-				if err := extractArchive(artifact, download, payload); err != nil {
-					return err
+			ticker.Stop()
+			progress.Update(measurement.bytes(), true)
+			result, err := outcome.result, outcome.err
+			if len(result.Stderr) > 0 {
+				fmt.Fprint(options.Output, string(result.Stderr))
+				if result.Stderr[len(result.Stderr)-1] != '\n' {
+					fmt.Fprintln(options.Output)
 				}
+			}
+			// A failed run may have lost a name conflict without creating any
+			// container. Recover only this launch and remove its captured ID.
+			cleanupErr := client.RemoveLaunchContainer(context.WithoutCancel(options.Context), containerName, "", "download", launchID, 0)
+			if err != nil {
+				if cleanupErr != nil {
+					return fmt.Errorf("download process failed: %w; additionally could not remove %s: %v", err, containerName, cleanupErr)
+				}
+				return err
+			}
+			if result.Status != 0 {
+				if cleanupErr != nil {
+					return controlerr.New("download failed for %s (exit status %d); additionally could not remove %s: %v", artifact.Source.Path, result.Status, containerName, cleanupErr)
+				}
+				return controlerr.New("download failed for %s (exit status %d)", artifact.Source.Path, result.Status)
+			}
+			if cleanupErr != nil {
+				return cleanupErr
 			}
 		}
 	}
@@ -543,10 +510,9 @@ type downloadMeasurement struct {
 }
 
 func newDownloadMeasurement(root, target string, artifact catalog.Artifact) *downloadMeasurement {
-	measurement := &downloadMeasurement{root: root, target: target, expected: downloadSize(artifact), active: make(map[string]bool)}
-	if artifact.Source.Provider == "huggingface" {
-		measurement.marker = "." + artifact.SHA256 + "."
-	}
+	// Hugging Face writes identifiable ".incomplete" partials beside its
+	// destination; follow only those that this attempt created or changed.
+	measurement := &downloadMeasurement{root: root, target: target, expected: artifact.Size, marker: "." + artifact.SHA256 + ".", active: make(map[string]bool)}
 	measurement.initial = measurement.partialSignatures()
 	return measurement
 }
@@ -616,24 +582,7 @@ func downloadCommand(options InstallOptions, client podman.Client, artifact cata
 	if options.Environment["HF_TOKEN"] != "" {
 		command = append(command, "--env", "HF_TOKEN")
 	}
-	if options.Environment["CIVITAI_TOKEN"] != "" {
-		command = append(command, "--env", "CIVITAI_TOKEN")
-	}
 	command = append(command, podman.ManagedArguments("", "download")...)
-	if artifact.Source.Provider == "civitai" {
-		url := artifact.Source.DownloadURL
-		if url == "" {
-			url = fmt.Sprintf("https://civitai.com/api/download/models/%d", artifact.Source.ModelVersionID)
-		}
-		command = append(command, "--entrypoint", "/opt/venv/bin/python", options.Image, "/opt/paracetamol/container_download.py", "--url", url, "--output", local+"/"+artifact.Source.Path)
-		if artifact.Source.ArchiveMember != "" {
-			command = append(command, "--maximum-size", fmt.Sprint(artifact.Source.ArchiveMaxSize))
-		} else {
-			command = append(command, "--expected-size", fmt.Sprint(artifact.Size))
-		}
-		command = append(command, "--token-env", "CIVITAI_TOKEN")
-		return command, nil
-	}
 	return append(command, "--entrypoint", "/opt/venv/bin/hf", options.Image, "download", artifact.Source.Repository, artifact.Source.Path, "--revision", artifact.Source.Revision, "--local-dir", local, "--max-workers", "4"), nil
 }
 
@@ -685,143 +634,16 @@ func stagingPartition(dataRoot string) string {
 }
 
 func stagingRoot(dataRoot string, artifact catalog.Artifact) string {
-	root := stagingPartition(dataRoot)
-	if artifact.Source.ArchiveMember == "" {
-		return filepath.Join(root, artifact.ID)
-	}
-	identity := strings.Join([]string{artifact.Source.Provider, artifact.Source.Repository, artifact.Source.Revision, artifact.Source.Path, artifact.Source.DownloadURL}, "\x00")
-	digest := sha256.Sum256([]byte(identity))
-	return filepath.Join(root, ".archives", fmt.Sprintf("%x", digest))
+	return filepath.Join(stagingPartition(dataRoot), artifact.ID)
 }
 
 func payloadPath(dataRoot string, artifact catalog.Artifact) string {
-	root := stagingRoot(dataRoot, artifact)
-	if artifact.Source.ArchiveMember != "" {
-		return filepath.Join(root, ".extracted", artifact.ID, filepath.Base(artifact.Destination))
-	}
-	return filepath.Join(root, filepath.FromSlash(artifact.Source.Path))
-}
-
-func downloadPath(dataRoot string, artifact catalog.Artifact) string {
 	return filepath.Join(stagingRoot(dataRoot, artifact), filepath.FromSlash(artifact.Source.Path))
-}
-
-func downloadSize(artifact catalog.Artifact) int64 {
-	if artifact.Source.ArchiveMaxSize > 0 {
-		return artifact.Source.ArchiveMaxSize
-	}
-	return artifact.Size
-}
-
-func downloadKey(artifact catalog.Artifact) string {
-	if artifact.Source.ArchiveMember != "" {
-		return strings.Join([]string{artifact.Source.Provider, artifact.Source.Repository, artifact.Source.Revision, artifact.Source.Path}, "\x00")
-	}
-	return artifact.ID
 }
 
 func stagedPayloadReady(dataRoot string, artifact catalog.Artifact) bool {
 	info, err := os.Lstat(payloadPath(dataRoot, artifact))
 	return err == nil && info.Mode().IsRegular() && info.Size() == artifact.Size
-}
-
-func stagedDownloadReady(dataRoot string, artifact catalog.Artifact) bool {
-	path := downloadPath(dataRoot, artifact)
-	info, err := os.Lstat(path)
-	if err != nil || !singleRegular(info) {
-		return false
-	}
-	if artifact.Source.ArchiveMember != "" {
-		if info.Size() <= 0 || info.Size() > artifact.Source.ArchiveMaxSize {
-			return false
-		}
-		marker := path + ".complete"
-		if status, err := os.Lstat(marker); err == nil && singleRegular(status) && status.Size() < 1024 {
-			if contents, err := os.ReadFile(marker); err == nil && string(contents) == fileIdentity(info) {
-				return true
-			}
-		}
-		// Older downloads have no completion marker. A readable ZIP central
-		// directory supplies the validation boundary; a nonempty prefix does not.
-		reader, err := zip.OpenReader(path)
-		if err != nil {
-			return false
-		}
-		return reader.Close() == nil
-	}
-	return info.Size() == artifact.Size
-}
-
-func recordArchiveCompletion(path string, maximumSize int64) error {
-	handle, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return err
-	}
-	defer handle.Close()
-	if err := handle.Sync(); err != nil {
-		return err
-	}
-	info, err := handle.Stat()
-	if err != nil {
-		return err
-	}
-	if !singleRegular(info) || info.Size() <= 0 || info.Size() > maximumSize {
-		return controlerr.New("downloader did not create the expected bounded archive: %s", path)
-	}
-	// Record transfer completion independently of member validation. A complete
-	// but changed archive must remain available for review, not be redownloaded
-	// every time its pinned member or layout fails validation.
-	return atomicfile.Write(path+".complete", []byte(fileIdentity(info)), 0o644, atomicfile.ReplaceRegular)
-}
-
-func extractArchive(artifact catalog.Artifact, archive, destination string) error {
-	reader, err := zip.OpenReader(archive)
-	if err != nil {
-		return fmt.Errorf("inspect archive %s: %w", archive, err)
-	}
-	defer reader.Close()
-	var matches []*zip.File
-	for _, file := range reader.File {
-		if file.Name == artifact.Source.ArchiveMember {
-			matches = append(matches, file)
-		}
-	}
-	if len(matches) != 1 || matches[0].FileInfo().IsDir() || !matches[0].Mode().IsRegular() {
-		return controlerr.New("source archive layout changed: expected one regular member %q", artifact.Source.ArchiveMember)
-	}
-	if int64(matches[0].UncompressedSize64) != artifact.Size {
-		return controlerr.New("source archive member changed size: %q", artifact.Source.ArchiveMember)
-	}
-	input, err := matches[0].Open()
-	if err != nil {
-		return err
-	}
-	defer input.Close()
-	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
-		return err
-	}
-	temporary := destination + ".partial"
-	output, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if errors.Is(err, fs.ErrExist) {
-		if removeErr := os.Remove(temporary); removeErr != nil {
-			return removeErr
-		}
-		output, err = os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	}
-	if err != nil {
-		return err
-	}
-	written, copyErr := io.Copy(output, io.LimitReader(input, artifact.Size+1))
-	closeErr := output.Close()
-	if copyErr != nil || closeErr != nil || written != artifact.Size {
-		_ = os.Remove(temporary)
-		return controlerr.New("source archive member changed while extracting %q", artifact.Source.ArchiveMember)
-	}
-	if err := os.Rename(temporary, destination); err != nil {
-		_ = os.Remove(temporary)
-		return err
-	}
-	return nil
 }
 
 type localMirror struct {
