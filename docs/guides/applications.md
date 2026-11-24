@@ -240,6 +240,8 @@ For retired models, see the [upgrade notes](upgrade-notes.md).
 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-copy` | Same target and draft with the prompt-copy matcher tried first | Experimental; requires `PARACETAMOL_EXPERIMENTAL=1` |
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl` | Huihui abliterated v2, Unsloth-derived Dynamic Q4_K_XL | Optional modified weights with the same Flash-Next runtime policy |
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-dflash2` | Same Huihui target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, not a new target quantization |
+| `orcarouter-qwen3.8-flash-next-uncensored-q4-k-m` | OrcaRouter abliterated Q4_K_M, gated download | Optional modified weights, screened but not promoted |
+| `orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-dflash2` | Same OrcaRouter target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, screened but not promoted |
 
 Keep whichever model succeeds on representative tasks rather than choosing
 from the parameter count or quantization name alone.
@@ -372,6 +374,34 @@ describes modified weights with reduced refusal behavior. Its linked license
 file is absent, so the download retains the explicit `NOASSERTION` gate.
 The [hardware acceptance log](../hardware-acceptance.md) records the tested
 scope rather than treating protocol compatibility as a quality benchmark.
+
+#### OrcaRouter Flash-Next Q4_K_M
+
+OrcaRouter publishes an Apache-2.0-declared, abliterated Q4_K_M repack of the
+same Qwen3.8 Flash-Next base in three shards plus a matching F16 projector and a
+dedicated 4.14 GB MTP draft. The repository is **gated** (`auto`), so
+`content install` needs an authorized `HF_TOKEN`. Its model card declares
+Apache-2.0 but the pinned revision has no license text while the base model is
+distributed under the Qwen Community License; every file is therefore
+`NOASSERTION` with Qwen's license recorded as lineage only.
+
+```bash
+./paracetamol content install llama-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m \
+  --acknowledge-license-risk
+./paracetamol content install llama-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-dflash2 \
+  --acknowledge-license-risk
+```
+
+The target is 110.97 GiB, or 115.66 GiB with the draft and projector, which is
+about 11 GiB more than the Huihui tuple. Both llama.cpp presets use the managed
+`qwen3.8.jinja`, the shared `qwen3.8-flash-next` sampling policy, native
+off/low/medium/xhigh reasoning, 256K context, F16 KV, and the Strix Halo
+streamed token-embedding policy. The `-dflash2` preset reuses the same Inco
+Q8_0 draft as the other Flash-Next targets and is limited to ROCm on Strix
+Halo. No preset is default or auto-discovered, and Maki adaptive selects medium
+because these IDs are not the recommended default. See the
+[engine screen record](../research/orcarouter-qfn-evaluation-2026-11-24.md) for
+the acceptance status before relying on them.
 
 #### Greedy Flash-Next DFlash2
 
@@ -629,6 +659,8 @@ does not force compaction or subagents to use xhigh.
 | Plain regular Qwen3.8 Flash-Next | reasoning effort | off, low, medium, xhigh | xhigh |
 | Huihui Flash-Next abliterated v2 | reasoning effort | off, low, medium, xhigh | medium |
 | Huihui Flash-Next DFlash2 | reasoning effort | off, low, medium, xhigh | medium |
+| OrcaRouter Flash-Next Q4_K_M | reasoning effort | off, low, medium, xhigh | medium |
+| OrcaRouter Flash-Next Q4_K_M DFlash2 | reasoning effort | off, low, medium, xhigh | medium |
 
 Qwen3.8 has no native high level. The reviewed template uses medium when HTTP
 reasoning is omitted. Maki maps unsupported high to medium. Adaptive remains
@@ -643,8 +675,8 @@ fills missing or null sampler fields according to the requested thinking mode.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Qwen3.8 27B, thinking | 1.0 | 0.95 | 20 | 0 | 0 | 1 |
 | Qwen3.8 27B, off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1 |
-| Flash-Next, regular and Huihui, thinking | 1.0 | 0.95 | 20 | 0.05 | 0 | 1 |
-| Flash-Next, regular and Huihui, off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1 |
+| Flash-Next, regular, Huihui, and OrcaRouter, thinking | 1.0 | 0.95 | 20 | 0.05 | 0 | 1 |
+| Flash-Next, regular, Huihui, and OrcaRouter, off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1 |
 
 Explicit request values take precedence field by field. Models without a catalog
 sampling policy retain backend defaults. Direct engine endpoints also use
@@ -844,6 +876,15 @@ that its Gufo MTP route stopped early on `go-first` seed 42 with an unclosed Go
 function, while Gufo AR and both llama.cpp Huihui routes passed the same
 audit. The Huihui Gufo route was removed. Use the llama.cpp Huihui presets for
 that repack.
+
+The OrcaRouter repack has a Gufo preset as well, using its own publisher MTP
+draft rather than the Unsloth shared head. The gateway exposes it under the
+same plain ID as the llama.cpp preset, so `-a gufo` selects the engine. It is
+not a default and carries the same `NOASSERTION` gate and gated download. Its
+acceptance status is recorded in
+[the engine screen record](../research/orcarouter-qfn-evaluation-2026-11-24.md);
+until that gate passes, treat Gufo MTP verification as unobservable through the
+gateway request report.
 
 Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
 MTP, and reasoning `medium` with `xhigh` and `off` available. The gateway also

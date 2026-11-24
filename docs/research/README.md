@@ -44,6 +44,7 @@ without the relevant acceptance checks.
 - [Gufo Flash-Next long-context acceptance](gufo-qfn-long-acceptance-2026-11-23.md)
 - [Gufo explicit gateway integration](gufo-gateway-integration-2026-11-23.md)
 - [Huihui engine attribution](huihui-engine-attribution-2026-11-23.md)
+- [OrcaRouter QFN evaluation](orcarouter-qfn-evaluation-2026-11-24.md)
 - [llama.cpp DFlash2 confidence-cut screen](llama-cpp-dflash2-confidence-cut-2026-11-23.md)
 - [Strix fork reverse ablation](strix-llama-reverse-ablation.md)
 - [IQ4_NL versus Q8 n-gram precision](qwen3.8-flash-next-ngram-precision-screen.md)

@@ -190,6 +190,19 @@ application. The kit distributes neither an image nor model weights.
   `NOASSERTION`, immutable source/hash pins and explicit license-risk
   acknowledgment. Their upstream Qwen license links are lineage, not a claim
   that the conversion's terms have been verified.
+- OrcaRouter Qwen3.8 Flash-Next Uncensored Q4_K_M is downloaded in three shards,
+  with its F16 projector and its dedicated MTP draft, from
+  `orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF` at
+  `98eb3357afd966c25cadd082c7f830eafde7aa52`. The repository is gated (`auto`),
+  so an authorized Hugging Face token is required before download. Its model
+  card declares Apache-2.0 but the pinned revision contains no license text,
+  while the base model is distributed under the Qwen Community License;
+  Paracetamol therefore records every file as `NOASSERTION` with the official
+  Qwen license as lineage only and requires explicit license-risk
+  acknowledgment. The weights are an abliterated (refusal-removed) build:
+  Paracetamol makes no safety, quality or upstream-endorsement claim, does not
+  redistribute the weights, and pins each file's exact size and SHA-256.
+  The managed Qwen3.8 template applies unchanged.
 - The Flash-Next DFlash2 presets share Inco AI's Q8_0 draft from
   `incoai/Qwen3.8-Flash-Next-DFlash2-GGUF` at
   `4f5a39be8f0a9e9a573ac9824251830a8f4096d9`. Its own pinned model card

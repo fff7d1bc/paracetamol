@@ -446,7 +446,8 @@ are a closed numeric allowlist with range checks, not arbitrary request
 overrides. Direct engine startup and router INI files do not carry the policy.
 
 Qwen3.8's dense variants share their family policy.
-Regular and Huihui Flash-Next share one policy with thinking min-p 0.05.
+Regular, Huihui, and OrcaRouter Flash-Next share one policy with thinking
+min-p 0.05.
 Generated clients omit static tuples for these
 models so every request can select its own thinking mode. Direct benchmark
 runners send the selected tuple explicitly from the same catalog.
@@ -519,6 +520,12 @@ must be unique because Gufo receives flat container paths. The loader requires
 support, matching the image entrypoint. A shared speculative head may be
 `NOASSERTION`; do not infer its license from the target model or a similarly
 named repack.
+
+A publisher MTP draft stays with its own repack. The OrcaRouter Gufo preset
+uses the OrcaRouter `MTP-draft` file, not the Unsloth shared head, because a
+draft from a different conversion is a separate quality and compatibility
+claim. Two publishers may ship the same base architecture; their speculative
+heads are not interchangeable without a matched gate.
 
 ## Add a bundle
 

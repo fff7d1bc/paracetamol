@@ -18,6 +18,7 @@ func TestFlashNextRequiresExactPinnedBF16Projectors(t *testing.T) {
 	}{
 		{"unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl", "unsloth-qwen3.8-flash-next-125b-a6b-mmproj-bf16", "unsloth/Qwen3.8-Flash-Next-GGUF", "c8b5954a88c2775c546b92593eda40ea041d3176", "mmproj-BF16.gguf", "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl/unsloth-Qwen3.8-Flash-Next-mmproj-BF16.gguf", "2e788f8c511d8093c7b43cb87b2fd7e14228340318057f8fb20c86df2efe2355", 907542944},
 		{"huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl", "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-mmproj-bf16", "huihui-ai/Huihui-Qwen3.8-Flash-Next-abliterated-v2-GGUF", "43b4c1a8871afcc27e37bf996a431528b3d957e5", "mmproj-Qwen3.8-Flash-Next-BF16.gguf", "huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl/huihui-ai-abliterated-v2-Qwen3.8-Flash-Next-mmproj-BF16.gguf", "b1a82259702816a5330d7bd7607cd9676b11780e79ff7348c21103ff3ce49bd0", 907543008},
+		{"orcarouter-qwen3.8-flash-next-uncensored-q4-k-m", "orcarouter-qwen3.8-flash-next-uncensored-mmproj-f16", "orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF", "98eb3357afd966c25cadd082c7f830eafde7aa52", "mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf", "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m/orcarouter-mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf", "f0f352a97a62a057f3aecdb597cac664762cea2ca23f7b16ec92eee28c5572d9", 907543296},
 	} {
 		t.Run(test.base, func(t *testing.T) {
 			projector, ok := managed.Artifacts[test.projector]
@@ -48,7 +49,7 @@ func TestFlashNextRequiresExactPinnedBF16Projectors(t *testing.T) {
 			}
 		}
 	}
-	if withProjector != 5 {
+	if withProjector != 7 {
 		t.Fatalf("vision preset count=%d", withProjector)
 	}
 }
