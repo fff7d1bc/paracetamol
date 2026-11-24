@@ -80,7 +80,7 @@ including HIP kernels, remain unchanged. The runtime then replaces only the
 server launcher with the tracked profiler wrapper, retaining its original
 binary at `/opt/trace/llama-server`. The normal entrypoint stays untouched.
 
-The pinned Linux `rocm-sdk-core==10.1.0` wheel supplies
+The pinned Linux `rocm-sdk-core==10.2.0` wheel supplies
 `_rocm_sdk_core/bin/rocprofv3`, `lib/librocprofiler-sdk.so.1` and the tool
 library under `lib/rocprofiler-sdk/`. Its console entry point exposes
 `/opt/venv/bin/rocprofv3`; this does not require the devel extra or an added
@@ -91,8 +91,8 @@ The recipe requires that already-installed launcher and saves its
 executable version/help. A missing tool, unsupported option, unresolved
 library, build failure or changed source contract is BLOCKED, not permission
 to install a different ROCm SDK or relax confinement. AMD documents the
-selected [kernel-trace option](https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/docs-10.1.0/how-to/using-rocprofv3.html)
-and [output controls](https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/docs-10.1.0/how-to/rocprofv3-io-options.html).
+selected [kernel-trace option](https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/docs-10.2.0/how-to/using-rocprofv3.html)
+and [output controls](https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/docs-10.2.0/how-to/rocprofv3-io-options.html).
 CSV is used for kernel-dispatch evidence, not optional hipFILE/rocSHMEM domains;
 the docs warn that direct CSV may omit those domains. Installed help and actual
 child trace qualification still take precedence over presumed availability.

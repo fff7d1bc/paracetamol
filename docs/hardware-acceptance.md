@@ -11,7 +11,10 @@ model or target GPU, and retains the known near-limit retrieval failure and
 deferred coding, Vulkan and broader performance coverage. The later r80
 [copy-first decode screen](research/qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
 makes copy-first the regular Flash-Next default on `gfx1151` and keeps a copy
-opt-out; it does not extend the GPU matrix. See
+opt-out; it does not extend the GPU matrix. The 2026-11-24
+[ROCm 10.2.0 upgrade](research/rocm-10.2-upgrade-2026-11-24.md) rebuilds the
+runtime and llama.cpp images and accepts the bounded smoke on `gfx1151` only;
+`gfx1150`, `gfx1200` and `gfx1201` remain deferred for that tuple. See
 [llama.cpp maintenance](llama-cpp-maintenance.md) for the exact baseline,
 known exceptions and what must be rerun after a change.
 The matrix below keeps uncompleted coverage explicit.
@@ -69,7 +72,6 @@ accepted.
 | device access needs no broader container privileges or disabled SELinux labels | pending | pending | pending | pending |
 | RAM, TTM module/ceiling, and effective GTT are reported | N/P: dedicated VRAM | N/P: dedicated VRAM | pending | pending |
 
-Record for each host:
 Record for each host:
 
 ```text

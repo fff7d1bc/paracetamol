@@ -12,7 +12,7 @@ import (
 	"paracetamol/internal/project"
 )
 
-const nativeProductionFixture = `ARG ROCM_VERSION=10.1.0
+const nativeProductionFixture = `ARG ROCM_VERSION=10.2.0
 ARG ROCM_RUNTIME_IMAGE=localhost/example:runtime
 ARG LLAMA_CPP_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 FROM ${ROCM_RUNTIME_IMAGE} AS native-rocm-sdk

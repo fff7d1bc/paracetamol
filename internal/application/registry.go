@@ -58,7 +58,7 @@ var specs = []Spec{
 	{
 		ID: string(LlamaCPP), DisplayName: "llama.cpp",
 		Summary:       "local GGUF inference, routing, and native throughput tests",
-		Image:         identity.Image("llama-cpp-ubuntu26.04-rocm10.1-e300919-r80"),
+		Image:         identity.Image("llama-cpp-ubuntu26.04-rocm10.2-e300919-r81"),
 		ContainerName: identity.Container("llama-cpp"), Build: BuildLlamaCPP, Port: 8080,
 		RuntimeFamily: platform.RuntimeROCm, Modes: []string{"server", "cli"}, Shell: true, Logs: true, MultiGPU: true,
 		AfterBuild: []Action{{Arguments: []string{"content", "install", "llama-cpp", "qwen3.8-flash-next"}, Description: "high-memory ROCm Strix Halo only, with fast SSD storage and over 100 GiB for models. Other hosts can choose a smaller model with " + identity.Command("content", "install", "llama-cpp")}},
@@ -70,7 +70,7 @@ var specs = []Spec{
 }
 
 var units = []BuildUnit{
-	{ID: BuildRuntime, DisplayName: "minimal ROCm runtime", Target: "rocm-runtime", Image: identity.Image("runtime-ubuntu26.04-rocm10.1-r6")},
+	{ID: BuildRuntime, DisplayName: "minimal ROCm runtime", Target: "rocm-runtime", Image: identity.Image("runtime-ubuntu26.04-rocm10.2-r1")},
 	{ID: BuildContentTools, DisplayName: "content tools", Target: "content-tools", Image: identity.Image("content-ubuntu26.04-huggingface2.4-r5")},
 	{ID: BuildLlamaCPP, DisplayName: "llama.cpp", Target: "llama-cpp", Image: specs[0].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(LlamaCPP)},
 }

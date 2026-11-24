@@ -104,7 +104,7 @@ func TestAllReferencesContainOnlyCurrentBuildUnits(t *testing.T) {
 }
 
 func TestValidateManagedRejectsRetiredApplicationImage(t *testing.T) {
-	reference := identity.Image("dwarfstar-ubuntu26.04-rocm10.1-0aaea5a-r12")
+	reference := identity.Image("llama-cpp-ubuntu26.04-rocm10.2-e300919-r81")
 	archive := Archive{Images: []Image{{Reference: reference, OperatingSystem: "linux", Architecture: runtime.GOARCH}}}
 	if err := ValidateManaged(archive, []string{reference}); err == nil {
 		t.Fatal("retired DwarfStar archive image was accepted")

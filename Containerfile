@@ -1,8 +1,8 @@
 # docker.io/library/ubuntu:resolute-20261105.1 (26.04), multi-architecture index resolved 2026-11-13.
-ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.1-r6
+ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.2-r1
 ARG UBUNTU_IMAGE=docker.io/library/ubuntu@sha256:66b8084a0d45bd4877992bd38e04b51bfa99bd57293364cb6391fb674771846e
 ARG ROCM_PACKAGE_INDEX=https://stable.repo.amd.com/rocm/whl-next/
-ARG ROCM_VERSION=10.1.0
+ARG ROCM_VERSION=10.2.0
 ARG LLAMA_CPP_COMMIT=e300919cc704ddde3a8a8346a8714f57eeeee71b
 
 FROM ${UBUNTU_IMAGE} AS content-tools
