@@ -23,11 +23,8 @@ import (
 func (app *App) commandBenchmark(args []string) error {
 	writeHelp := func() {
 		app.writeGroupHelp(usage("benchmark", "COMMAND", "[OPTIONS]"),
-			[2]string{"comfyui run", "run one managed ComfyUI benchmark"},
-			[2]string{"comfyui suite", "run or resume an ordered ComfyUI suite"},
 			[2]string{"llama-cpp throughput", "measure llama-bench or compare backends"},
-			[2]string{"llama-cpp speculative", "screen speculative-decoding depths"},
-			[2]string{"report", "render a stored ComfyUI result"})
+			[2]string{"llama-cpp speculative", "screen speculative-decoding depths"})
 	}
 	if groupHelpRequested(args) {
 		writeHelp()
@@ -35,27 +32,9 @@ func (app *App) commandBenchmark(args []string) error {
 	}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		writeHelp()
-		return controlerr.Usage("choose benchmark comfyui, llama-cpp, or report")
+		return controlerr.Usage("choose benchmark llama-cpp")
 	}
 	switch args[0] {
-	case "comfyui":
-		if groupHelpRequested(args[1:]) {
-			app.writeGroupHelp(usage("benchmark", "comfyui", "COMMAND", "[OPTIONS]"), [2]string{"run", "run one exact bundle"}, [2]string{"suite", "run or resume an ordered suite"})
-			return nil
-		}
-		if len(args) == 1 {
-			app.writeGroupHelp(usage("benchmark", "comfyui", "COMMAND", "[OPTIONS]"), [2]string{"run", "run one exact bundle"}, [2]string{"suite", "run or resume an ordered suite"})
-			return controlerr.Usage("choose benchmark comfyui run or suite")
-		}
-		switch args[1] {
-		case "run":
-			return app.benchmarkComfyUI(args[2:])
-		case "suite":
-			return app.benchmarkSuite(args[2:])
-		default:
-			app.writeGroupHelp(usage("benchmark", "comfyui", "COMMAND", "[OPTIONS]"), [2]string{"run", "run one exact bundle"}, [2]string{"suite", "run or resume an ordered suite"})
-			return controlerr.Usage("unknown ComfyUI benchmark command %q", args[1])
-		}
 	case "llama-cpp":
 		if groupHelpRequested(args[1:]) {
 			app.writeGroupHelp(usage("benchmark", "llama-cpp", "COMMAND", "[OPTIONS]"), [2]string{"throughput", "run llama-bench"}, [2]string{"speculative", "screen speculative-decoding depths"})
@@ -74,8 +53,6 @@ func (app *App) commandBenchmark(args []string) error {
 			app.writeGroupHelp(usage("benchmark", "llama-cpp", "COMMAND", "[OPTIONS]"), [2]string{"throughput", "run llama-bench"}, [2]string{"speculative", "screen speculative-decoding depths"})
 			return controlerr.Usage("unknown llama.cpp benchmark command %q", args[1])
 		}
-	case "report":
-		return app.benchmarkReport(args[1:])
 	default:
 		writeHelp()
 		return controlerr.Usage("unknown benchmark command %q", args[0])
@@ -313,49 +290,6 @@ func (app *App) benchmarkLlama(args []string) error {
 	fmt.Fprintf(app.Stdout, "%s %s\n", terminal.Success("Backend comparison:"), comparisonPath)
 	if len(results) != len(backends) {
 		return controlerr.New("one or more backend benchmarks failed; comparison preserved at %s", comparisonPath)
-	}
-	return nil
-}
-
-func (app *App) benchmarkReport(args []string) error {
-	set := app.flags("benchmark report", usage("benchmark", "report", "SUITE.json", "[--report-format markdown|html|both]", "[--output PATH]"))
-	set.Argument("SUITE.json", "completed or partial managed ComfyUI suite result")
-	format := set.String("report-format", "both", "markdown, html, or both")
-	output := set.String("output", "", "single report output path")
-	subject, remaining := leadingPositional(args)
-	if err := parseFlags(set, remaining); err != nil {
-		return err
-	}
-	if subject == "" && len(set.Args()) > 0 {
-		subject = set.Args()[0]
-		if len(set.Args()) > 1 {
-			return controlerr.Usage("benchmark report accepts exactly one suite")
-		}
-	} else if len(set.Args()) > 0 {
-		return controlerr.Usage("benchmark report accepts exactly one suite")
-	}
-	if subject == "" {
-		return set.usageError("choose a suite JSON")
-	}
-	if err := requireChoice(*format, "report format", "markdown", "html", "both"); err != nil {
-		return err
-	}
-	if *output != "" && *format == "both" {
-		return controlerr.Usage("--output requires one report format")
-	}
-	var value benchmark.ComfySuite
-	if err := benchmark.ReadJSON(subject, &value, true); err != nil {
-		return err
-	}
-	if value.Schema != benchmark.ComfySuiteSchema {
-		return controlerr.New("unsupported benchmark suite: %s", subject)
-	}
-	paths, err := benchmark.WriteSuiteReports(subject, value, *format, *output, false)
-	if err != nil {
-		return err
-	}
-	for _, path := range paths {
-		fmt.Fprintf(app.Stdout, "%s %s\n", app.terminal(app.Stdout).Success("Wrote report:"), path)
 	}
 	return nil
 }

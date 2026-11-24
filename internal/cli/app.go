@@ -69,7 +69,7 @@ var commandTree = []commandDefinition{
 	{Name: "logs", Description: "show managed container logs", Run: func(app *App, args []string) error { return app.commandLogs(args) }},
 	{Name: "stop", Description: "stop the host gateway or managed containers", Run: func(app *App, args []string) error { return app.commandStop(args) }},
 	{Name: "content", Description: "list, install, import, and inspect managed content", Run: func(app *App, args []string) error { return app.commandContent(args) }},
-	{Name: "benchmark", Description: "run or report managed performance evaluations", Run: func(app *App, args []string) error { return app.commandBenchmark(args) }},
+	{Name: "benchmark", Description: "run managed performance evaluations", Run: func(app *App, args []string) error { return app.commandBenchmark(args) }},
 	{Name: "images", Description: "export or import locally built images", Run: func(app *App, args []string) error { return app.commandImages(args) }},
 	{Name: "cleanup", Description: "remove one explicit managed resource scope", Run: func(app *App, args []string) error { return app.commandCleanup(args) }},
 }

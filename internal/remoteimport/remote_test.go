@@ -29,15 +29,12 @@ func TestProviderAllowlist(t *testing.T) {
 	}
 }
 
-func TestProviderSpecificIdentitiesRemainAllowlisted(t *testing.T) {
+func TestHuggingFaceIdentityRemainsAllowlisted(t *testing.T) {
 	if _, _, _, err := hfIdentity("https://example.com/owner/model"); err == nil {
 		t.Fatal("Hugging Face parser accepted another host")
 	}
-	if _, _, _, err := civitaiIdentity("https://example.com/models/123"); err == nil {
-		t.Fatal("Civitai parser accepted another host")
-	}
-	if _, _, _, err := civitaiIdentity("https://civitai.com/models/0"); err == nil {
-		t.Fatal("Civitai parser accepted a zero model ID")
+	if _, err := Provider("https://civitai.com/models/123"); err == nil {
+		t.Fatal("retired Civitai import host was accepted")
 	}
 }
 
@@ -52,17 +49,5 @@ func TestBuildPlanRejectsMalformedDiscoveryWithoutPanicking(t *testing.T) {
 		if _, err := BuildPlan(discovery, file, kind); err == nil {
 			t.Fatalf("accepted malformed discovery file: %#v", file)
 		}
-	}
-}
-
-func TestCivitaiDownloadMustMatchSelectedHostAndVersion(t *testing.T) {
-	if exactCivitaiDownload("https://example.com/api/download/models/456", "civitai.com", 456) {
-		t.Fatal("accepted cross-host download")
-	}
-	if exactCivitaiDownload("https://civitai.com/api/download/models/123", "civitai.com", 456) {
-		t.Fatal("accepted another version")
-	}
-	if !exactCivitaiDownload("https://civitai.com/api/download/models/456", "civitai.com", 456) {
-		t.Fatal("rejected exact Civitai download")
 	}
 }

@@ -65,7 +65,7 @@ func TestContentInstallHelpIncludesOptionsAndExamples(t *testing.T) {
 	if status != 0 {
 		t.Fatalf("status = %d, stderr = %q", status, stderr.String())
 	}
-	for _, expected := range []string{"Options:", "--local-mirror PATH", "--local-mirror-move", "--accept-license", "Examples:", "content install llama-cpp all"} {
+	for _, expected := range []string{"Options:", "--local-mirror PATH", "--local-mirror-move", "--acknowledge-license-risk", "Examples:", "content install llama-cpp all"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Fatalf("content install help lacks %q:\n%s", expected, stdout.String())
 		}
@@ -114,27 +114,21 @@ func TestPromptReturnsWhenContextIsCancelled(t *testing.T) {
 	}
 }
 
-func TestContentApprovalsRemainSeparateInteractiveQuestions(t *testing.T) {
+func TestUnverifiedContentRequiresExplicitAcknowledgement(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	app := App{
 		Context: context.Background(), Environment: map[string]string{},
-		Stdin: terminalPromptReader{Reader: strings.NewReader("yes\nyes\n")}, Stdout: &stdout, Stderr: &stderr,
+		Stdin: terminalPromptReader{Reader: strings.NewReader("yes\n")}, Stdout: &stdout, Stderr: &stderr,
 	}
-	acknowledged, err := app.confirmContentApprovals(
-		[]catalog.Agreement{{Name: "Example terms"}},
-		[]catalog.Artifact{{ID: "unknown-license"}},
-		false, false, false,
-	)
+	acknowledged, err := app.confirmLicenseRisk([]catalog.Artifact{{ID: "unknown-license"}}, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !acknowledged {
-		t.Fatal("unverified license was not acknowledged")
+	if !acknowledged || !strings.Contains(stdout.String(), "\nAcknowledge the unresolved licensing") {
+		t.Fatalf("unverified license was not acknowledged: %q", stdout.String())
 	}
-	for _, prompt := range []string{"Confirm that you accept these terms", "Acknowledge the unresolved licensing"} {
-		if !strings.Contains(stdout.String(), "\n"+prompt) {
-			t.Fatalf("missing separated prompt %q:\n%s", prompt, stdout.String())
-		}
+	if _, err := app.confirmLicenseRisk([]catalog.Artifact{{ID: "unknown-license"}}, false, true); err == nil {
+		t.Fatal("non-interactive approval was granted without --acknowledge-license-risk")
 	}
 }
 
@@ -271,12 +265,12 @@ func TestTerminalEOFEndsThePromptLine(t *testing.T) {
 	}
 }
 
-func TestBenchmarkFamiliesExposeModes(t *testing.T) {
+func TestLlamaBenchmarkFamilyExposesModes(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if status := Main(context.Background(), []string{"benchmark", "comfyui", "--help"}, strings.NewReader(""), &stdout, &stderr); status != 0 {
+	if status := Main(context.Background(), []string{"benchmark", "llama-cpp", "--help"}, strings.NewReader(""), &stdout, &stderr); status != 0 {
 		t.Fatalf("status = %d, stderr = %q", status, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "comfyui COMMAND") || !strings.Contains(stdout.String(), "suite") {
+	if !strings.Contains(stdout.String(), "llama-cpp COMMAND") || !strings.Contains(stdout.String(), "speculative") {
 		t.Fatalf("unexpected benchmark help: %s", stdout.String())
 	}
 }
@@ -302,11 +296,8 @@ func TestIncompleteLeafCommandsShowRecoveryHelp(t *testing.T) {
 		{"images", "export"}, {"images", "import"},
 		{"content", "install", "--non-interactive"},
 		{"content", "import", "--non-interactive"},
-		{"content", "workflows", "install"},
-		{"benchmark", "comfyui", "run"},
 		{"benchmark", "llama-cpp", "throughput"},
 		{"benchmark", "llama-cpp", "speculative"},
-		{"benchmark", "report"},
 	} {
 		t.Run(strings.Join(arguments, " "), func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -321,9 +312,9 @@ func TestIncompleteLeafCommandsShowRecoveryHelp(t *testing.T) {
 func TestUnknownCommandsShowNearestGroupHelp(t *testing.T) {
 	for _, arguments := range [][]string{
 		{"unknown"}, {"run", "unknown"}, {"content", "unknown"},
-		{"content", "workflows", "unknown"}, {"images", "unknown"},
+		{"images", "unknown"},
 		{"agent", "run", "pi"}, {"agent", "run", "maki"}, {"benchmark", "agent"},
-		{"benchmark", "unknown"}, {"benchmark", "comfyui", "unknown"},
+		{"benchmark", "unknown"},
 		{"benchmark", "llama-cpp", "unknown"}, {"cleanup", "unknown"},
 	} {
 		t.Run(strings.Join(arguments, " "), func(t *testing.T) {
@@ -336,14 +327,6 @@ func TestUnknownCommandsShowNearestGroupHelp(t *testing.T) {
 	}
 }
 
-func TestExplicitZeroCivitaiVersionIsRejectedBeforeNetworkAccess(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	status := Main(context.Background(), []string{"content", "import", "https://civitai.com/models/1", "--version", "0", "--non-interactive"}, strings.NewReader(""), &stdout, &stderr)
-	if status != 2 || !strings.Contains(stderr.String(), "--version must be positive") {
-		t.Fatalf("status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
-	}
-}
-
 func TestRetiredApplicationCommandsAreRejected(t *testing.T) {
 	for _, arguments := range [][]string{
 		{"run", "dwarfstar", "server", "--dry-run"},
@@ -351,6 +334,10 @@ func TestRetiredApplicationCommandsAreRejected(t *testing.T) {
 		{"guide", "dwarfstar"},
 		{"build", "dwarfstar"},
 		{"acceptance", "--application", "dwarfstar", "--dry-run"},
+		{"run", "comfyui", "--dry-run"},
+		{"guide", "comfyui"},
+		{"build", "comfyui"},
+		{"acceptance", "--application", "comfyui", "--dry-run"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if status := Main(context.Background(), append([]string{"--no-config"}, arguments...), strings.NewReader(""), &stdout, &stderr); status != 2 {

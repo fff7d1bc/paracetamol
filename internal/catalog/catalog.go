@@ -34,11 +34,7 @@ var (
 	architecturePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 )
 
-var selectorGroups = map[string]bool{
-	"all": true, "comfyui": true, "qwen": true, "wan": true,
-	"ltx": true, "ltx-camera": true, "hunyuan": true, "krea": true,
-	"llama": true,
-}
+var selectorGroups = map[string]bool{"all": true, "llama": true}
 
 type License struct {
 	SPDX               string
@@ -48,13 +44,6 @@ type License struct {
 	UpstreamRepository string
 	UpstreamLicense    string
 	UpstreamLicenseURL string
-}
-
-type Agreement struct {
-	ID      string
-	Name    string
-	URL     string
-	Summary string
 }
 
 type Source struct {
@@ -79,7 +68,6 @@ type Artifact struct {
 	Size        int64
 	SHA256      string
 	License     License
-	Agreements  []string
 	Target      string
 }
 
@@ -88,31 +76,7 @@ type Bundle struct {
 	Description string
 	Application string
 	Artifacts   []string
-	Workflow    string
 	Groups      []string
-}
-
-type Workflow struct {
-	ID             string
-	Description    string
-	Destination    string
-	SourcePackage  string
-	SourceVersion  string
-	SourceRevision string
-	SourceResource string
-	SourceSHA256   string
-	RenderedSHA256 string
-	Renderer       string
-	License        string
-	LicenseURL     string
-}
-
-type Benchmark struct {
-	Bundle         string
-	Resource       string
-	SHA256         string
-	Renderer       string
-	RenderedSHA256 string
 }
 
 type SamplingPolicy struct {
@@ -206,11 +170,8 @@ func (preset LlamaPreset) RuntimeBackends(profile string) []string {
 }
 
 type Catalog struct {
-	Agreements       map[string]Agreement
 	Artifacts        map[string]Artifact
 	Bundles          map[string]Bundle
-	Workflows        map[string]Workflow
-	Benchmarks       map[string]Benchmark
 	SamplingPolicies map[string]SamplingPolicy
 	LlamaPresets     map[string]LlamaPreset
 }
@@ -228,36 +189,13 @@ func (catalog Catalog) BundleSize(bundle Bundle) int64 {
 	return total
 }
 
-func (catalog Catalog) BundleAgreements(bundle Bundle) []Agreement {
-	seen := make(map[string]bool)
-	var result []Agreement
-	for _, artifactID := range bundle.Artifacts {
-		for _, agreementID := range catalog.Artifacts[artifactID].Agreements {
-			if !seen[agreementID] {
-				seen[agreementID] = true
-				result = append(result, catalog.Agreements[agreementID])
-			}
-		}
-	}
-	return result
-}
-
 type document struct {
 	SchemaVersion    int                        `json:"schema_version"`
-	Agreements       map[string]json.RawMessage `json:"agreements"`
 	Artifacts        map[string]json.RawMessage `json:"artifacts"`
 	ArchiveGroups    map[string]json.RawMessage `json:"archive_collections"`
 	Bundles          map[string]json.RawMessage `json:"bundles"`
-	Workflows        map[string]json.RawMessage `json:"workflows"`
-	Benchmarks       map[string]json.RawMessage `json:"benchmarks"`
 	SamplingPolicies map[string]json.RawMessage `json:"sampling_policies"`
 	LlamaPresets     map[string]json.RawMessage `json:"llama_presets"`
-}
-
-type rawAgreement struct {
-	Name    string `json:"name"`
-	URL     string `json:"url"`
-	Summary string `json:"summary"`
 }
 
 type rawArchive struct {
@@ -296,7 +234,6 @@ type rawArtifact struct {
 	Size        int64      `json:"size"`
 	SHA256      string     `json:"sha256"`
 	License     rawLicense `json:"license"`
-	Agreements  []string   `json:"agreements"`
 	Target      string     `json:"target"`
 }
 
@@ -313,7 +250,6 @@ type rawArchiveCollection struct {
 	Source     rawSource                   `json:"source"`
 	Archive    rawArchive                  `json:"archive"`
 	License    rawLicense                  `json:"license"`
-	Agreements []string                    `json:"agreements"`
 	Target     string                      `json:"target"`
 	Members    map[string]rawArchiveMember `json:"-"`
 	RawMembers map[string]json.RawMessage  `json:"members"`
@@ -323,29 +259,7 @@ type rawBundle struct {
 	Description string   `json:"description"`
 	Application string   `json:"application"`
 	Artifacts   []string `json:"artifacts"`
-	Workflow    string   `json:"workflow"`
 	Groups      []string `json:"groups"`
-}
-
-type rawWorkflow struct {
-	Description    string `json:"description"`
-	Destination    string `json:"destination"`
-	SourcePackage  string `json:"source_package"`
-	SourceVersion  string `json:"source_version"`
-	SourceRevision string `json:"source_revision"`
-	SourceResource string `json:"source_resource"`
-	SourceSHA256   string `json:"source_sha256"`
-	RenderedSHA256 string `json:"rendered_sha256"`
-	Renderer       string `json:"renderer"`
-	License        string `json:"license"`
-	LicenseURL     string `json:"license_url"`
-}
-
-type rawBenchmark struct {
-	Resource       string `json:"resource"`
-	SHA256         string `json:"sha256"`
-	Renderer       string `json:"renderer"`
-	RenderedSHA256 string `json:"rendered_sha256"`
 }
 
 type rawSamplingPolicy struct {
@@ -393,30 +307,17 @@ func Load(file string) (Catalog, error) {
 	if raw.SchemaVersion != SchemaVersion {
 		return Catalog{}, fmt.Errorf("unsupported catalog schema %d", raw.SchemaVersion)
 	}
-	collections := []map[string]json.RawMessage{raw.Agreements, raw.Artifacts, raw.ArchiveGroups, raw.Bundles, raw.Workflows, raw.Benchmarks, raw.SamplingPolicies, raw.LlamaPresets}
+	// Archive collections are optional; every other collection is required so
+	// a misspelled or missing section cannot silently load as empty content.
+	collections := []map[string]json.RawMessage{raw.Artifacts, raw.Bundles, raw.SamplingPolicies, raw.LlamaPresets}
 	for _, collection := range collections {
 		if collection == nil {
 			return Catalog{}, fmt.Errorf("catalog collections must be objects")
 		}
 	}
 	catalog := Catalog{
-		Agreements: make(map[string]Agreement), Artifacts: make(map[string]Artifact),
-		Bundles: make(map[string]Bundle), Workflows: make(map[string]Workflow),
-		Benchmarks: make(map[string]Benchmark), SamplingPolicies: make(map[string]SamplingPolicy),
-		LlamaPresets: make(map[string]LlamaPreset),
-	}
-	for id, value := range raw.Agreements {
-		if err := validIdentifier(id, "agreement"); err != nil {
-			return Catalog{}, err
-		}
-		var entry rawAgreement
-		if err := decodeStrict(value, &entry); err != nil {
-			return Catalog{}, fmt.Errorf("agreement %s: %w", id, err)
-		}
-		if entry.Name == "" || entry.Summary == "" || !isHTTPS(entry.URL) {
-			return Catalog{}, fmt.Errorf("agreement %s requires a name, HTTPS URL, and summary", id)
-		}
-		catalog.Agreements[id] = Agreement{ID: id, Name: entry.Name, URL: entry.URL, Summary: entry.Summary}
+		Artifacts: make(map[string]Artifact), Bundles: make(map[string]Bundle),
+		SamplingPolicies: make(map[string]SamplingPolicy), LlamaPresets: make(map[string]LlamaPreset),
 	}
 	for id, value := range raw.Artifacts {
 		artifact, err := loadArtifact(id, value)
@@ -443,20 +344,6 @@ func Load(file string) (Catalog, error) {
 			return Catalog{}, err
 		}
 		catalog.Bundles[id] = bundle
-	}
-	for id, value := range raw.Workflows {
-		workflow, err := loadWorkflow(id, value)
-		if err != nil {
-			return Catalog{}, err
-		}
-		catalog.Workflows[id] = workflow
-	}
-	for id, value := range raw.Benchmarks {
-		benchmark, err := loadBenchmark(id, value)
-		if err != nil {
-			return Catalog{}, err
-		}
-		catalog.Benchmarks[id] = benchmark
 	}
 	for id, value := range raw.SamplingPolicies {
 		policy, err := loadSamplingPolicy(id, value)
@@ -508,15 +395,8 @@ func loadArtifact(id string, value json.RawMessage) (Artifact, error) {
 		return Artifact{}, err
 	}
 	target := raw.Target
-	if target == "" {
-		target = "models"
-	}
-	allowedTarget := target == "models" || target == "llama-models" || target == "workflows"
-	if !allowedTarget {
+	if target != "llama-models" {
 		return Artifact{}, fmt.Errorf("artifact %s has unsupported target %q", id, target)
-	}
-	if target == "workflows" && !strings.HasSuffix(destination, ".json") {
-		return Artifact{}, fmt.Errorf("workflow artifact %s destination must end in .json", id)
 	}
 	source, err := loadSource(id, raw.Source)
 	if err != nil {
@@ -526,17 +406,7 @@ func loadArtifact(id string, value json.RawMessage) (Artifact, error) {
 	if err != nil {
 		return Artifact{}, err
 	}
-	seen := make(map[string]bool)
-	for _, agreement := range raw.Agreements {
-		if err := validIdentifier(agreement, id+" agreement"); err != nil {
-			return Artifact{}, err
-		}
-		if seen[agreement] {
-			return Artifact{}, fmt.Errorf("artifact %s contains duplicate agreement %s", id, agreement)
-		}
-		seen[agreement] = true
-	}
-	return Artifact{ID: id, Description: raw.Description, Source: source, Destination: destination, Size: raw.Size, SHA256: raw.SHA256, License: license, Agreements: append([]string(nil), raw.Agreements...), Target: target}, nil
+	return Artifact{ID: id, Description: raw.Description, Source: source, Destination: destination, Size: raw.Size, SHA256: raw.SHA256, License: license, Target: target}, nil
 }
 
 func loadSource(id string, raw rawSource) (Source, error) {
@@ -633,7 +503,7 @@ func expandArchiveCollection(id string, value json.RawMessage) (map[string]Artif
 		if target == "" {
 			target = raw.Target
 		}
-		artifactRaw := rawArtifact{Description: member.Description, Source: source, Destination: member.Destination, Size: member.Size, SHA256: member.SHA256, License: raw.License, Agreements: raw.Agreements, Target: target}
+		artifactRaw := rawArtifact{Description: member.Description, Source: source, Destination: member.Destination, Size: member.Size, SHA256: member.SHA256, License: raw.License, Target: target}
 		encoded, err := json.Marshal(artifactRaw)
 		if err != nil {
 			return nil, err
@@ -664,11 +534,6 @@ func loadBundle(id string, value json.RawMessage) (Bundle, error) {
 	if err := uniqueIdentifiers(raw.Artifacts, id+" artifacts"); err != nil {
 		return Bundle{}, err
 	}
-	if raw.Workflow != "" {
-		if err := validIdentifier(raw.Workflow, id+" workflow"); err != nil {
-			return Bundle{}, err
-		}
-	}
 	seenGroups := make(map[string]bool)
 	for _, group := range raw.Groups {
 		if !selectorGroups[group] {
@@ -682,50 +547,10 @@ func loadBundle(id string, value json.RawMessage) (Bundle, error) {
 	if !seenGroups["all"] {
 		return Bundle{}, fmt.Errorf("bundle %s must belong to the all selector group", id)
 	}
-	return Bundle{ID: id, Description: raw.Description, Application: raw.Application, Artifacts: append([]string(nil), raw.Artifacts...), Workflow: raw.Workflow, Groups: append([]string(nil), raw.Groups...)}, nil
-}
-
-func loadWorkflow(id string, value json.RawMessage) (Workflow, error) {
-	if err := validIdentifier(id, "workflow"); err != nil {
-		return Workflow{}, err
+	if raw.Application == "llama-cpp" && !seenGroups["llama"] {
+		return Bundle{}, fmt.Errorf("bundle %s must belong to the llama selector group", id)
 	}
-	var raw rawWorkflow
-	if err := decodeStrict(value, &raw); err != nil {
-		return Workflow{}, fmt.Errorf("workflow %s: %w", id, err)
-	}
-	destination, err := safeRelative(raw.Destination, id+".destination")
-	if err != nil || !strings.HasSuffix(destination, ".json") {
-		return Workflow{}, fmt.Errorf("workflow %s destination must be a safe .json path", id)
-	}
-	resource, err := safeRelative(raw.SourceResource, id+".source_resource")
-	if err != nil {
-		return Workflow{}, err
-	}
-	if raw.Description == "" || raw.SourcePackage == "" || raw.SourceVersion == "" || !revisionPattern.MatchString(raw.SourceRevision) || !sha256Pattern.MatchString(raw.SourceSHA256) || !sha256Pattern.MatchString(raw.RenderedSHA256) || raw.Renderer == "" || raw.License == "" || !isHTTPS(raw.LicenseURL) {
-		return Workflow{}, fmt.Errorf("workflow %s has invalid provenance", id)
-	}
-	return Workflow{ID: id, Description: raw.Description, Destination: destination, SourcePackage: raw.SourcePackage, SourceVersion: raw.SourceVersion, SourceRevision: raw.SourceRevision, SourceResource: resource, SourceSHA256: raw.SourceSHA256, RenderedSHA256: raw.RenderedSHA256, Renderer: raw.Renderer, License: raw.License, LicenseURL: raw.LicenseURL}, nil
-}
-
-func loadBenchmark(id string, value json.RawMessage) (Benchmark, error) {
-	if err := validIdentifier(id, "benchmark bundle"); err != nil {
-		return Benchmark{}, err
-	}
-	var raw rawBenchmark
-	if err := decodeStrict(value, &raw); err != nil {
-		return Benchmark{}, fmt.Errorf("benchmark %s: %w", id, err)
-	}
-	resource, err := safeRelative(raw.Resource, id+".resource")
-	if err != nil || !sha256Pattern.MatchString(raw.SHA256) {
-		return Benchmark{}, fmt.Errorf("benchmark %s requires safe resource and SHA-256", id)
-	}
-	if raw.Renderer == "" {
-		raw.Renderer = "identity"
-	}
-	if raw.RenderedSHA256 != "" && !sha256Pattern.MatchString(raw.RenderedSHA256) {
-		return Benchmark{}, fmt.Errorf("benchmark %s has invalid rendered SHA-256", id)
-	}
-	return Benchmark{Bundle: id, Resource: resource, SHA256: raw.SHA256, Renderer: raw.Renderer, RenderedSHA256: raw.RenderedSHA256}, nil
+	return Bundle{ID: id, Description: raw.Description, Application: raw.Application, Artifacts: append([]string(nil), raw.Artifacts...), Groups: append([]string(nil), raw.Groups...)}, nil
 }
 
 func loadSamplingPolicy(id string, value json.RawMessage) (SamplingPolicy, error) {
@@ -933,12 +758,7 @@ func ValidateArtifactDestinations(artifacts []Artifact) error {
 func (catalog Catalog) validateRelationships() error {
 	artifacts := make([]Artifact, 0, len(catalog.Artifacts))
 	blobs := make(map[string]int64)
-	for id, artifact := range catalog.Artifacts {
-		for _, agreement := range artifact.Agreements {
-			if _, ok := catalog.Agreements[agreement]; !ok {
-				return fmt.Errorf("artifact %s references unknown agreement %s", id, agreement)
-			}
-		}
+	for _, artifact := range catalog.Artifacts {
 		artifacts = append(artifacts, artifact)
 		if previous, duplicate := blobs[artifact.SHA256]; duplicate && previous != artifact.Size {
 			return fmt.Errorf("SHA-256 %s has inconsistent sizes", artifact.SHA256)
@@ -952,23 +772,6 @@ func (catalog Catalog) validateRelationships() error {
 		for _, artifact := range bundle.Artifacts {
 			if _, ok := catalog.Artifacts[artifact]; !ok {
 				return fmt.Errorf("bundle %s references unknown artifact %s", id, artifact)
-			}
-		}
-		if bundle.Workflow != "" {
-			if _, ok := catalog.Workflows[bundle.Workflow]; !ok {
-				return fmt.Errorf("bundle %s references unknown workflow %s", id, bundle.Workflow)
-			}
-		}
-	}
-	for id := range catalog.Benchmarks {
-		if _, ok := catalog.Bundles[id]; !ok {
-			return fmt.Errorf("benchmark references unknown bundle %s", id)
-		}
-	}
-	for id, bundle := range catalog.Bundles {
-		if bundle.Workflow != "" {
-			if _, ok := catalog.Benchmarks[id]; !ok {
-				return fmt.Errorf("workflow bundle %s has no managed benchmark", id)
 			}
 		}
 	}

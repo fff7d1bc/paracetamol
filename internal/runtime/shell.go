@@ -9,10 +9,7 @@ func ShellCommand(image, dataDir, volumeSuffix, application string) []string {
 	layout := storage.Layout{Root: dataDir}
 	readOnly := readOnlyManagedSuffix(volumeSuffix)
 	volumes := []string{"--volume", layout.Application(application) + ":/data" + volumeSuffix}
-	switch application {
-	case "comfyui":
-		volumes = append(volumes, "--volume", layout.ComfyModels()+":/content/models"+readOnly)
-	case "llama-cpp":
+	if application == "llama-cpp" {
 		volumes = append(volumes, "--volume", layout.LlamaModels()+":/content/models"+readOnly)
 	}
 	command := []string{"podman", "run", "--rm", "--userns", "keep-id", "--umask", podman.CurrentUmask(), "-it"}

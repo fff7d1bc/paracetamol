@@ -171,7 +171,7 @@ func TestIdentityBoundCommandsRejectGitFreeCopyBeforePreparation(t *testing.T) {
 			DraftArtifact: "draft-fixture", ModelLoad: map[string]string{"strix-halo": catalog.LlamaModelLoadResident}},
 	}}
 	for name, arguments := range map[string][]string{
-		"acceptance prepare": {"acceptance", "--prepare", "--non-interactive"},
+		"acceptance prepare": {"acceptance", "--prepare"},
 		"speculative sweep":  {"benchmark", "llama-cpp", "speculative", "--preset", "resident-dflash-fixture"},
 	} {
 		for _, dryRun := range []bool{false, true} {

@@ -97,15 +97,12 @@ func Load(base catalog.Catalog, files []string) (catalog.Catalog, []string, erro
 			if !identifier.MatchString(id) || value.Description == "" || value.Size <= 0 || !digest.MatchString(value.SHA256) {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack %s has invalid artifact %s", file, id)
 			}
-			if value.Target != "models" && value.Target != "llama-models" && value.Target != "workflows" {
+			if value.Target != "llama-models" {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s has unsupported target", id)
 			}
 			clean := path.Clean(value.Destination)
 			if clean != value.Destination || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "../") || clean == "." {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s has unsafe destination", id)
-			}
-			if value.Target == "workflows" && !strings.HasSuffix(value.Destination, ".json") {
-				return catalog.Catalog{}, nil, fmt.Errorf("content pack workflow artifact %s must be JSON", id)
 			}
 			if value.License.SPDX != "NOASSERTION" || value.License.Status != "unverified" || value.License.Warning == "" || !httpsURL(value.License.URL) || value.License.UpstreamLicenseURL != "" && !httpsURL(value.License.UpstreamLicenseURL) {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack artifact %s must retain explicit NOASSERTION metadata", id)
@@ -134,10 +131,10 @@ func Load(base catalog.Catalog, files []string) (catalog.Catalog, []string, erro
 		sort.Strings(bundleIDs)
 		for _, id := range bundleIDs {
 			value := raw.Bundles[id]
-			if !identifier.MatchString(id) || value.Description == "" || value.Application != "comfyui" && value.Application != "llama-cpp" || len(value.Artifacts) == 0 {
+			if !identifier.MatchString(id) || value.Description == "" || value.Application != "llama-cpp" || len(value.Artifacts) == 0 {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack has invalid bundle %s", id)
 			}
-			if !exactGroups(value.Groups, "all", map[string]string{"comfyui": "comfyui", "llama-cpp": "llama"}[value.Application]) {
+			if !exactGroups(value.Groups, "all", "llama") {
 				return catalog.Catalog{}, nil, fmt.Errorf("content pack bundle %s has invalid selector groups", id)
 			}
 			seenArtifacts := make(map[string]bool)
@@ -149,8 +146,7 @@ func Load(base catalog.Catalog, files []string) (catalog.Catalog, []string, erro
 				if _, ok := raw.Artifacts[artifact]; !ok {
 					return catalog.Catalog{}, nil, fmt.Errorf("content pack bundle %s references external artifact", id)
 				}
-				target := raw.Artifacts[artifact].Target
-				if value.Application == "llama-cpp" && target != "llama-models" || value.Application == "comfyui" && target != "models" && target != "workflows" {
+				if raw.Artifacts[artifact].Target != "llama-models" {
 					return catalog.Catalog{}, nil, fmt.Errorf("content pack bundle %s has an artifact for another application", id)
 				}
 			}

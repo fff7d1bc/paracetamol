@@ -62,7 +62,6 @@ type Options struct {
 	ProjectRoot  string
 	Image        string
 	Target       string
-	BaseImage    string
 	RuntimeImage string
 	PipCache     string
 	VolumeSuffix string
@@ -115,13 +114,10 @@ func Plan(request Request) ([]Step, error) {
 	}
 	steps := make([]Step, 0, len(units))
 	for _, unit := range units {
-		baseImage, runtimeImage := "", ""
+		runtimeImage := ""
 		for _, prerequisite := range unit.Prerequisites {
-			switch prerequisite {
-			case application.BuildRuntime:
+			if prerequisite == application.BuildRuntime {
 				runtimeImage = images[prerequisite]
-			case application.BuildPyTorchBase:
-				baseImage = images[prerequisite]
 			}
 		}
 		cold := request.NoCache || request.NoLayerCache && selected[unit.ID]
@@ -131,7 +127,7 @@ func Plan(request Request) ([]Step, error) {
 		}
 		command, err := Command(Options{
 			ProjectRoot: request.ProjectRoot, Image: images[unit.ID], Target: unit.Target,
-			BaseImage: baseImage, RuntimeImage: runtimeImage, PipCache: pipCache,
+			RuntimeImage: runtimeImage, PipCache: pipCache,
 			VolumeSuffix: request.VolumeSuffix, NoLayerCache: cold,
 		})
 		if err != nil {
@@ -144,9 +140,6 @@ func Plan(request Request) ([]Step, error) {
 
 func Command(options Options) ([]string, error) {
 	arguments := []string{"podman", "build", "--tag", options.Image, "--file", filepath.Join(options.ProjectRoot, "Containerfile"), "--target", options.Target}
-	if options.BaseImage != "" {
-		arguments = append(arguments, "--build-arg", "ROCM_BASE_IMAGE="+options.BaseImage, "--pull=never")
-	}
 	if options.RuntimeImage != "" {
 		arguments = append(arguments, "--build-arg", "ROCM_RUNTIME_IMAGE="+options.RuntimeImage, "--pull=never")
 	}

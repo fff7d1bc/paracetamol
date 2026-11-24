@@ -252,28 +252,20 @@ func TestCleanupRetainsOwnershipThroughChecksConfirmationAndRemoval(t *testing.T
 }
 
 func TestUnrelatedCleanupDoesNotRequireGatewayOwnership(t *testing.T) {
-	for _, scope := range []string{"build-cache", "containers", "images"} {
-		t.Run(scope, func(t *testing.T) {
-			home := gatewayOwnershipHome(t)
-			environment := map[string]string{"HOME": home}
-			control, err := gateway.StartLocalControl(environment)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer control.Close()
-			defer control.Finish(nil)
-			app, _, _ := testApp(t, &commandRunner{run: gatewayOwnershipPodman})
-			app.Environment = environment
-			args := []string{scope, "--yes"}
-			if scope != "build-cache" {
-				args = append(args, "comfyui")
-			} else {
-				writeOwnershipSentinel(t, filepath.Join(home, ".cache", identity.StateNamespace, "build", "pip", "sentinel"))
-			}
-			if err := app.commandCleanup(args); err != nil {
-				t.Fatalf("unrelated cleanup rejected a live gateway: %v", err)
-			}
-		})
+	// The build cache is host package state, not gateway- or data-owned.
+	home := gatewayOwnershipHome(t)
+	environment := map[string]string{"HOME": home}
+	control, err := gateway.StartLocalControl(environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Close()
+	defer control.Finish(nil)
+	app, _, _ := testApp(t, &commandRunner{run: gatewayOwnershipPodman})
+	app.Environment = environment
+	writeOwnershipSentinel(t, filepath.Join(home, ".cache", identity.StateNamespace, "build", "pip", "sentinel"))
+	if err := app.commandCleanup([]string{"build-cache", "--yes"}); err != nil {
+		t.Fatalf("unrelated cleanup rejected a live gateway: %v", err)
 	}
 }
 

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -28,11 +27,10 @@ import (
 func (app *App) commandContent(args []string) error {
 	writeHelp := func() {
 		app.writeGroupHelp(usage("content", "COMMAND", "[OPTIONS]"),
-			[2]string{"list [VIEW]", "list recipes, bundles, families, or models"},
+			[2]string{"list [VIEW]", "list recipes, bundles, or models"},
 			[2]string{"status", "inspect managed-content readiness"},
 			[2]string{"install", "install verified managed content"},
-			[2]string{"import", "resolve a reviewed remote file into a local pack"},
-			[2]string{"workflows", "list, inspect, or install curated workflows"})
+			[2]string{"import", "resolve a reviewed remote file into a local pack"})
 	}
 	if groupHelpRequested(args) {
 		writeHelp()
@@ -40,7 +38,7 @@ func (app *App) commandContent(args []string) error {
 	}
 	if len(args) == 0 {
 		writeHelp()
-		return controlerr.Usage("choose content list, status, install, import, or workflows")
+		return controlerr.Usage("choose content list, status, install, or import")
 	}
 	switch args[0] {
 	case "list":
@@ -51,8 +49,6 @@ func (app *App) commandContent(args []string) error {
 		return app.contentInstall(args[1:])
 	case "import":
 		return app.contentImport(args[1:])
-	case "workflows":
-		return app.contentWorkflows(args[1:])
 	default:
 		writeHelp()
 		return controlerr.Usage("unknown content command %q", args[0])
@@ -60,8 +56,8 @@ func (app *App) commandContent(args []string) error {
 }
 
 func (app *App) contentList(args []string) error {
-	set := app.flags("content list", usage("content", "list", "[recipes|bundles|families|models]", "[OPTIONS]"))
-	set.Argument("VIEW", "recipes (default), bundles, families, or runnable models")
+	set := app.flags("content list", usage("content", "list", "[recipes|bundles|models]", "[OPTIONS]"))
+	set.Argument("VIEW", "recipes (default), bundles, or runnable models")
 	application := set.String("application", "", "filter bundles or models by consuming application")
 	details := set.Bool("details", false, "show complete managed model runtime policy")
 	dataFlag := set.String("data-dir", "", "persistent data directory")
@@ -81,7 +77,7 @@ func (app *App) contentList(args []string) error {
 	if view == "" {
 		view = "recipes"
 	}
-	if err := requireChoice(view, "content list view", "recipes", "bundles", "families", "models"); err != nil {
+	if err := requireChoice(view, "content list view", "recipes", "bundles", "models"); err != nil {
 		return err
 	}
 	if (*details || *dataFlag != "" || len(scans) > 0) && view != "models" {
@@ -125,16 +121,9 @@ func (app *App) contentList(args []string) error {
 				continue
 			}
 			licenseState := "verified"
-			if len(managed.BundleAgreements(bundle)) > 0 {
-				licenseState = "TERMS"
-			}
 			for _, artifactID := range bundle.Artifacts {
 				if managed.Artifacts[artifactID].License.Status != "verified" {
-					if licenseState == "TERMS" {
-						licenseState += "+UNVERIFIED"
-					} else {
-						licenseState = "UNVERIFIED"
-					}
+					licenseState = "UNVERIFIED"
 					break
 				}
 			}
@@ -146,53 +135,32 @@ func (app *App) contentList(args []string) error {
 		}
 		return nil
 	}
-	if view == "families" {
-		terminal := app.terminal(app.Stdout)
-		fmt.Fprintln(app.Stdout, terminal.Heading("Model families:"))
-		var rows [][]string
-		for _, family := range []string{"qwen", "wan"} {
-			selected, _ := selectBundles(managed, "family", family)
-			rows = append(rows, []string{terminal.Command("family " + family), fmt.Sprintf("%d bundles", len(selected))})
-		}
-		lines, _ := ui.ColumnLines(rows, []ui.Column{{}, {Right: true}}, "  ")
-		for _, line := range lines {
-			fmt.Fprintln(app.Stdout, line)
-		}
-		fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Heading("Global:"))
-		lines, _ = ui.ColumnLines([][]string{{terminal.Command("all"), fmt.Sprintf("%d bundles", len(managed.Bundles))}}, []ui.Column{{}, {Right: true}}, "  ")
-		fmt.Fprintln(app.Stdout, lines[0])
-		return nil
-	}
 	terminal := app.terminal(app.Stdout)
 	fmt.Fprintln(app.Stdout, terminal.Heading("Applications:"))
-	for applicationIndex, applicationID := range []string{"comfyui", "llama-cpp"} {
-		values, _ := recipes.ForApplication(applicationID)
-		if applicationIndex > 0 {
-			fmt.Fprintln(app.Stdout)
+	applicationID := "llama-cpp"
+	values, _ := recipes.ForApplication(applicationID)
+	spec, _ := config.ApplicationByID(applicationID)
+	fmt.Fprintf(app.Stdout, "  %s\n", terminal.Label(spec.DisplayName))
+	rows := make([][]string, 0, len(values))
+	for _, recipe := range values {
+		count := fmt.Sprintf("%d bundles", len(recipe.Bundles))
+		if len(recipe.Bundles) == 1 {
+			count = "1 bundle"
 		}
-		spec, _ := config.ApplicationByID(applicationID)
-		fmt.Fprintf(app.Stdout, "  %s\n", terminal.Label(spec.DisplayName))
-		rows := make([][]string, 0, len(values))
-		for _, recipe := range values {
-			count := fmt.Sprintf("%d bundles", len(recipe.Bundles))
-			if len(recipe.Bundles) == 1 {
-				count = "1 bundle"
-			}
-			rows = append(rows, []string{terminal.Command(applicationID + " " + recipe.ID), count, recipe.Description})
-		}
-		lines, _ := ui.ColumnLines(rows, []ui.Column{{}, {Right: true}, {}}, "    ")
-		for _, line := range lines {
-			fmt.Fprintln(app.Stdout, line)
-		}
+		rows = append(rows, []string{terminal.Command(applicationID + " " + recipe.ID), count, recipe.Description})
 	}
-	fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Muted("Use 'content list models' for runnable models, 'bundles' for exact content, or 'families' for aggregates."))
+	lines, _ := ui.ColumnLines(rows, []ui.Column{{}, {Right: true}, {}}, "    ")
+	for _, line := range lines {
+		fmt.Fprintln(app.Stdout, line)
+	}
+	fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Muted("Use 'content list models' for runnable models or 'bundles' for exact content."))
 	return nil
 }
 
 func (app *App) contentStatus(args []string) error {
 	set := app.flags("content status", usage("content", "status", "[TARGET [SELECTION]]", "[--details]", "[--verify]", "[--data-dir PATH]"))
-	set.Argument("TARGET", "application, family, exact bundle, or all (default)")
-	set.Argument("SELECTION", "recipe or family identifier required by an application or family target")
+	set.Argument("TARGET", "application, exact bundle, or all (default)")
+	set.Argument("SELECTION", "recipe identifier required by an application target")
 	details := set.Bool("details", false, "show every artifact")
 	verifyHash := set.Bool("verify", false, "hash installed artifacts")
 	dataFlag := set.String("data-dir", "", "persistent data directory")
@@ -254,7 +222,7 @@ func (app *App) contentStatus(args []string) error {
 			}
 		}
 		summary := "partial"
-		if ready == len(statuses) && (bundle.Workflow == "" || workflowReady(dataRoot, managed.Workflows[bundle.Workflow])) {
+		if ready == len(statuses) {
 			summary = "ready"
 		} else if ready == 0 && allMissing(statuses) {
 			summary = "missing"
@@ -266,26 +234,12 @@ func (app *App) contentStatus(args []string) error {
 			for _, status := range statuses {
 				detailRows = append(detailRows, []string{terminal.State(string(status.State)), status.Artifact.Destination})
 			}
-			if bundle.Workflow != "" {
-				state := "missing"
-				if workflowReady(dataRoot, managed.Workflows[bundle.Workflow]) {
-					state = "installed"
-				}
-				detailRows = append(detailRows, []string{terminal.State(state), "workflow/" + managed.Workflows[bundle.Workflow].Destination})
-			}
 			lines, _ := ui.ColumnLines(detailRows, nil, "  ")
 			for _, line := range lines {
 				fmt.Fprintln(app.Stdout, line)
 			}
 		} else {
-			itemCount := len(statuses)
-			if bundle.Workflow != "" {
-				itemCount++
-				if workflowReady(dataRoot, managed.Workflows[bundle.Workflow]) {
-					ready++
-				}
-			}
-			summaryRows = append(summaryRows, []string{terminal.State(summary), terminal.Command(bundle.ID), fmt.Sprintf("%d/%d items", ready, itemCount)})
+			summaryRows = append(summaryRows, []string{terminal.State(summary), terminal.Command(bundle.ID), fmt.Sprintf("%d/%d items", ready, len(statuses))})
 		}
 	}
 	if len(summaryRows) > 0 {
@@ -340,16 +294,14 @@ func (app *App) contentInstall(args []string) error {
 		identity.Command("content", "install"),
 		identity.Command("content", "install", "llama-cpp", "qwen3.8"),
 		identity.Command("content", "install", "llama-cpp", "all", "--dry-run"),
-		identity.Command("content", "install", "llama-cpp", "all", "--local-mirror", "/path/to/old-data", "--local-mirror-move", "--accept-license"),
+		identity.Command("content", "install", "llama-cpp", "all", "--local-mirror", "/path/to/old-data", "--local-mirror-move", "--acknowledge-license-risk"),
 	})
-	set.Argument("TARGET", "application, family, exact bundle, or all; omit for the guided installer")
-	set.Argument("SELECTION", "recipe, application aggregate 'all', or family identifier")
+	set.Argument("TARGET", "application, exact bundle, or all; omit for the guided installer")
+	set.Argument("SELECTION", "recipe or application aggregate 'all'")
 	dataFlag := set.String("data-dir", "", "persistent data directory")
 	imageFlag := set.String("image", "", "content-tools image")
 	dryRun := set.Bool("dry-run", false, "print the validated plan")
-	acceptLicense := set.Bool("accept-license", false, "accept named model agreements")
 	acknowledgeRisk := set.Bool("acknowledge-license-risk", false, "acknowledge NOASSERTION content")
-	forceWorkflow := set.Bool("force-workflow", false, "replace a differing curated workflow")
 	localMirror := set.String("local-mirror", "", "reuse exact verified files")
 	localMirrorMove := set.Bool("local-mirror-move", false, "move reused mirror files")
 	nonInteractive := set.Bool("non-interactive", false, "refuse interactive choices")
@@ -403,7 +355,6 @@ func (app *App) contentInstall(args []string) error {
 			return err
 		}
 	}
-	agreements := uniqueAgreements(managed, bundles)
 	dataRoot, err := app.resolveManagedDataRoot(*dataFlag)
 	if err != nil {
 		return err
@@ -419,18 +370,6 @@ func (app *App) contentInstall(args []string) error {
 	if err := plan.Validate(); err != nil {
 		return err
 	}
-	workflowIDs := selectedWorkflowIDs(bundles)
-	validateWorkflows := func() error {
-		for _, workflowID := range workflowIDs {
-			if _, err := app.planWorkflowInstall(managed.Workflows[workflowID], dataRoot, *forceWorkflow); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	if err := validateWorkflows(); err != nil {
-		return err
-	}
 	terminal := app.terminal(app.Stdout)
 	fmt.Fprintln(app.Stdout, terminal.Heading("Content installation"))
 	fmt.Fprintf(app.Stdout, "  %s %d bundles, %d unique artifacts\n", terminal.Label("Selected:"), len(bundles), len(artifacts))
@@ -442,7 +381,6 @@ func (app *App) contentInstall(args []string) error {
 	for _, bundle := range bundles {
 		fmt.Fprintf(app.Stdout, "  %s — %s\n", terminal.Command(bundle.ID), bundle.Description)
 	}
-	app.printContentAgreements(agreements)
 	for _, artifact := range plan.Risky {
 		warningTerminal := app.terminal(app.Stderr)
 		fmt.Fprintf(app.Stderr, "%s %s has NOASSERTION licensing: %s\n", warningTerminal.Warning("WARNING:"), artifact.ID, artifact.License.Warning)
@@ -451,7 +389,7 @@ func (app *App) contentInstall(args []string) error {
 		fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Muted("Dry run: no data directory was created and no content was downloaded, moved, or verified."))
 		return nil
 	}
-	acknowledged, err := app.confirmContentApprovals(agreements, plan.Risky, *acceptLicense, *acknowledgeRisk, *nonInteractive)
+	acknowledged, err := app.confirmLicenseRisk(plan.Risky, *acknowledgeRisk, *nonInteractive)
 	if err != nil {
 		return err
 	}
@@ -460,16 +398,7 @@ func (app *App) contentInstall(args []string) error {
 		Context: app.Context, DataRoot: dataRoot, Artifacts: artifacts, Image: image,
 		AcceptRisk: acknowledged, LocalMirror: *localMirror, MoveFromMirror: *localMirrorMove,
 		Environment: app.Environment, Runner: app.Runner, Output: app.Stdout,
-		BeforeMutation: validateWorkflows,
 		AfterInstall: func() error {
-			if err := validateWorkflows(); err != nil {
-				return err
-			}
-			for _, workflowID := range workflowIDs {
-				if err := app.publishWorkflow(managed.Workflows[workflowID], dataRoot, *forceWorkflow); err != nil {
-					return err
-				}
-			}
 			if app.Context != nil {
 				if err := app.Context.Err(); err != nil {
 					return err
@@ -486,51 +415,21 @@ func (app *App) contentInstall(args []string) error {
 	})
 }
 
-func (app *App) confirmContentApprovals(agreements []catalog.Agreement, risky []catalog.Artifact, accepted, acknowledged, nonInteractive bool) (bool, error) {
-	interactive := !nonInteractive && terminalReader(app.Stdin)
-	if len(agreements) > 0 && !accepted {
-		var names []string
-		for _, agreement := range agreements {
-			names = append(names, agreement.Name)
-		}
-		if !interactive {
-			return acknowledged, controlerr.New("selection is governed by %s; review the URLs in the plan and repeat with --accept-license", strings.Join(names, ", "))
-		}
-		warningTerminal := app.terminal(app.Stderr)
-		fmt.Fprintf(app.Stderr, "\n%s The selected content is governed by %s.\n", warningTerminal.Warning("Terms:"), strings.Join(names, ", "))
-		answer, err := app.promptLine("Confirm that you accept these terms and are permitted to use the models in your location? [y/N] ", true)
-		if err != nil {
-			return acknowledged, err
-		}
-		if normalized := strings.ToLower(answer); normalized != "y" && normalized != "yes" {
-			return acknowledged, controlerr.New("model license acceptance declined")
-		}
+func (app *App) confirmLicenseRisk(risky []catalog.Artifact, acknowledged, nonInteractive bool) (bool, error) {
+	if len(risky) == 0 || acknowledged {
+		return acknowledged, nil
 	}
-	if len(risky) > 0 && !acknowledged {
-		if !interactive {
-			return false, controlerr.New("selected missing content has unverified licensing; review the warnings in the plan and repeat with --acknowledge-license-risk")
-		}
-		answer, err := app.promptLine("Acknowledge the unresolved licensing and continue with these downloads? [y/N] ", true)
-		if err != nil {
-			return false, err
-		}
-		if normalized := strings.ToLower(answer); normalized != "y" && normalized != "yes" {
-			return false, controlerr.New("unverified-license acknowledgment declined")
-		}
-		acknowledged = true
+	if nonInteractive || !terminalReader(app.Stdin) {
+		return false, controlerr.New("selected missing content has unverified licensing; review the warnings in the plan and repeat with --acknowledge-license-risk")
 	}
-	return acknowledged, nil
-}
-
-func (app *App) printContentAgreements(agreements []catalog.Agreement) {
-	if len(agreements) == 0 {
-		return
+	answer, err := app.promptLine("Acknowledge the unresolved licensing and continue with these downloads? [y/N] ", true)
+	if err != nil {
+		return false, err
 	}
-	terminal := app.terminal(app.Stdout)
-	fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Warning("License agreements:"))
-	for _, agreement := range agreements {
-		fmt.Fprintf(app.Stdout, "  %s — %s\n    %s\n", terminal.Label(agreement.Name), agreement.Summary, terminal.Command(agreement.URL))
+	if normalized := strings.ToLower(answer); normalized != "y" && normalized != "yes" {
+		return false, controlerr.New("unverified-license acknowledgment declined")
 	}
+	return true, nil
 }
 
 func (app *App) guidedContentSelection(managed catalog.Catalog, application string) (string, string, error) {
@@ -547,11 +446,9 @@ func (app *App) guidedContentSelection(managed catalog.Catalog, application stri
 	var choices []topChoice
 	var rows [][]string
 	terminal := app.terminal(app.Stdout)
-	for _, application := range []string{"comfyui", "llama-cpp"} {
-		spec, _ := config.ApplicationByID(application)
-		choices = append(choices, topChoice{application: application})
-		rows = append(rows, []string{terminal.Command(application), spec.DisplayName + " reviewed recipes"})
-	}
+	spec, _ := config.ApplicationByID("llama-cpp")
+	choices = append(choices, topChoice{application: "llama-cpp"})
+	rows = append(rows, []string{terminal.Command("llama-cpp"), spec.DisplayName + " reviewed recipes"})
 	choices = append(choices, topChoice{exact: true})
 	rows = append(rows, []string{terminal.Command("exact bundles"), "browse every advanced bundle by category"})
 	index, err := app.promptMenu("Install content for:", rows, "content selection")
@@ -629,19 +526,6 @@ func selectBundles(managed catalog.Catalog, target, selection string) ([]catalog
 		}
 		return result, nil
 	}
-	if target == "family" {
-		if selection != "qwen" && selection != "wan" {
-			return nil, controlerr.Usage("family requires qwen or wan")
-		}
-		var result []catalog.Bundle
-		for _, id := range ids {
-			bundle := managed.Bundles[id]
-			if stringSliceContains(bundle.Groups, selection) {
-				result = append(result, bundle)
-			}
-		}
-		return result, nil
-	}
 	if recipes.IsApplication(target) {
 		if selection == "" {
 			return nil, controlerr.Usage("%s requires a recipe or all", target)
@@ -688,63 +572,6 @@ func sortedBundleIDs(managed catalog.Catalog) []string {
 	return result
 }
 
-func uniqueAgreements(managed catalog.Catalog, bundles []catalog.Bundle) []catalog.Agreement {
-	seen := make(map[string]bool)
-	var result []catalog.Agreement
-	for _, bundle := range bundles {
-		for _, agreement := range managed.BundleAgreements(bundle) {
-			if !seen[agreement.ID] {
-				seen[agreement.ID] = true
-				result = append(result, agreement)
-			}
-		}
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
-	return result
-}
-
-func selectedWorkflowIDs(bundles []catalog.Bundle) []string {
-	seen := make(map[string]bool)
-	var result []string
-	for _, bundle := range bundles {
-		if bundle.Workflow != "" && !seen[bundle.Workflow] {
-			seen[bundle.Workflow] = true
-			result = append(result, bundle.Workflow)
-		}
-	}
-	return result
-}
-
-func workflowPath(dataRoot string, workflow catalog.Workflow) string {
-	return filepath.Join((storage.Layout{Root: dataRoot}).CuratedWorkflows(), workflow.Destination)
-}
-
-func workflowReady(dataRoot string, workflow catalog.Workflow) bool {
-	if workflow.ID == "" {
-		return true
-	}
-	path := workflowPath(dataRoot, workflow)
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	digest, err := sha256Regular(path)
-	return err == nil && digest == workflow.RenderedSHA256
-}
-
-func sha256Regular(path string) (string, error) {
-	handle, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer handle.Close()
-	digest := sha256.New()
-	if _, err := io.Copy(digest, handle); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%x", digest.Sum(nil)), nil
-}
-
 func allMissing(statuses []content.ArtifactStatus) bool {
 	for _, status := range statuses {
 		if status.State != content.Missing {
@@ -752,15 +579,6 @@ func allMissing(statuses []content.ArtifactStatus) bool {
 		}
 	}
 	return true
-}
-
-func stringSliceContains(values []string, wanted string) bool {
-	for _, value := range values {
-		if value == wanted {
-			return true
-		}
-	}
-	return false
 }
 
 func (app *App) printModelInventory(managed catalog.Catalog, dataRoot string, scans []string, details bool) error {
@@ -968,141 +786,9 @@ func llamaProfilePolicy(policy map[string]string) string {
 	return strings.Join(values, ", ") + "; otherwise llama.cpp default"
 }
 
-func (app *App) contentWorkflows(args []string) error {
-	writeHelp := func() {
-		app.writeGroupHelp(usage("content", "workflows", "COMMAND", "[OPTIONS]"),
-			[2]string{"list", "list curated workflows"},
-			[2]string{"status", "inspect installed curated workflows"},
-			[2]string{"install", "install one exact curated workflow"})
-	}
-	if groupHelpRequested(args) {
-		writeHelp()
-		return nil
-	}
-	if len(args) == 0 {
-		writeHelp()
-		return controlerr.Usage("choose content workflows list, status, or install")
-	}
-	managed, err := app.managedCatalog()
-	if err != nil {
-		return err
-	}
-	ids := make([]string, 0, len(managed.Workflows))
-	for id := range managed.Workflows {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	terminal := app.terminal(app.Stdout)
-	switch args[0] {
-	case "list":
-		set := app.flags("content workflows list", usage("content", "workflows", "list"))
-		if err := parseFlags(set, args[1:]); err != nil {
-			return err
-		}
-		if len(set.Args()) > 0 {
-			return controlerr.Usage("content workflows list accepts no positional arguments")
-		}
-		fmt.Fprintln(app.Stdout, terminal.Heading("Curated workflows:"))
-		var rows [][]string
-		for _, id := range ids {
-			workflow := managed.Workflows[id]
-			rows = append(rows, []string{terminal.Command(id), workflow.Description})
-		}
-		lines, _ := ui.ColumnLines(rows, nil, "  ")
-		for _, line := range lines {
-			fmt.Fprintln(app.Stdout, line)
-		}
-		return nil
-	case "status":
-		set := app.flags("content workflows status", usage("content", "workflows", "status", "[WORKFLOW]", "[--data-dir PATH]"))
-		set.Argument("WORKFLOW", "exact curated workflow; omit to inspect all")
-		dataFlag := set.String("data-dir", "", "persistent data directory")
-		id, remaining := leadingPositional(args[1:])
-		if err := parseFlags(set, remaining); err != nil {
-			return err
-		}
-		if id == "" && len(set.Args()) > 0 {
-			id = set.Args()[0]
-			if len(set.Args()) > 1 {
-				return controlerr.Usage("workflow status accepts at most one workflow")
-			}
-		} else if len(set.Args()) > 0 {
-			return controlerr.Usage("workflow status accepts at most one workflow")
-		}
-		if id != "" {
-			if _, ok := managed.Workflows[id]; !ok {
-				return controlerr.Usage("unknown workflow %q", id)
-			}
-			ids = []string{id}
-		}
-		dataRoot, err := app.resolveManagedDataRoot(*dataFlag)
-		if err != nil {
-			return err
-		}
-		allReady := true
-		rows := [][]string{{terminal.Label("Status"), terminal.Label("Workflow"), terminal.Label("Path")}}
-		for _, id := range ids {
-			state := "missing"
-			path := workflowPath(dataRoot, managed.Workflows[id])
-			if info, statErr := os.Lstat(path); statErr == nil {
-				if !info.Mode().IsRegular() {
-					state = "unexpected"
-				} else if workflowReady(dataRoot, managed.Workflows[id]) {
-					state = "installed"
-				} else {
-					state = "modified"
-				}
-			}
-			allReady = allReady && state == "installed"
-			rows = append(rows, []string{terminal.State(state), terminal.Command(id), path})
-		}
-		lines, _ := ui.ColumnLines(rows, nil, "  ")
-		for _, line := range lines {
-			fmt.Fprintln(app.Stdout, line)
-		}
-		if !allReady {
-			return &controlerr.Error{Message: "some workflows are not installed", Status: 1}
-		}
-		return nil
-	case "install":
-		set := app.flags("content workflows install", usage("content", "workflows", "install", "WORKFLOW", "[--force]", "[--data-dir PATH]"))
-		set.Argument("WORKFLOW", "exact curated workflow identifier")
-		dataFlag := set.String("data-dir", "", "persistent data directory")
-		force := set.Bool("force", false, "replace a differing workflow")
-		id, remaining := leadingPositional(args[1:])
-		if err := parseFlags(set, remaining); err != nil {
-			return err
-		}
-		if id == "" && len(set.Args()) > 0 {
-			id = set.Args()[0]
-			if len(set.Args()) > 1 {
-				return controlerr.Usage("workflow install accepts exactly one workflow")
-			}
-		} else if len(set.Args()) > 0 {
-			return controlerr.Usage("workflow install accepts exactly one workflow")
-		}
-		workflow, ok := managed.Workflows[id]
-		if id == "" || !ok {
-			if id == "" {
-				set.renderHelp(app.Stdout)
-			}
-			return controlerr.Usage("choose an exact workflow")
-		}
-		dataRoot, err := app.resolveManagedDataRoot(*dataFlag)
-		if err != nil {
-			return err
-		}
-		return app.installWorkflow(workflow, dataRoot, *force)
-	default:
-		writeHelp()
-		return controlerr.Usage("unknown workflows command %q", args[0])
-	}
-}
-
 func (app *App) contentImport(args []string) error {
 	set := app.flags("content import", usage("content", "import", "[URL]", "[OPTIONS]"))
-	set.Argument("URL", "allowlisted Hugging Face or Civitai file or model URL; omit for a prompt")
-	version := set.Int64("version", 0, "exact Civitai model-version ID")
+	set.Argument("URL", "allowlisted Hugging Face model or file URL; omit for a prompt")
 	fileSelector := set.String("file", "", "provider file ID, name, or path")
 	kindSelector := set.String("as", "", "explicit destination type")
 	savePack := set.String("save-pack", "", "local content pack path")
@@ -1123,14 +809,11 @@ func (app *App) contentImport(args []string) error {
 	} else if len(set.Args()) > 0 {
 		return controlerr.Usage("content import accepts exactly one URL")
 	}
-	if setWasSet(set, "version") && *version <= 0 {
-		return controlerr.Usage("--version must be positive")
-	}
 	if rawURL == "" {
 		if *nonInteractive || !terminalReader(app.Stdin) {
 			return set.usageError("content import requires URL in noninteractive use")
 		}
-		entered, promptErr := app.promptLine("Civitai or Hugging Face URL: ", true)
+		entered, promptErr := app.promptLine("Hugging Face URL: ", true)
 		if promptErr != nil {
 			return promptErr
 		}
@@ -1139,42 +822,10 @@ func (app *App) contentImport(args []string) error {
 			return controlerr.Usage("remote content URL is required")
 		}
 	}
-	provider, err := remoteimport.Provider(rawURL)
-	if err != nil {
+	if _, err := remoteimport.Provider(rawURL); err != nil {
 		return err
 	}
-	if provider != "civitai" && *version != 0 {
-		return controlerr.Usage("--version is only valid for Civitai URLs")
-	}
-	if provider == "civitai" && *version == 0 {
-		choices, err := remoteimport.CivitaiVersions(app.Context, rawURL, app.Environment["CIVITAI_TOKEN"])
-		if err != nil {
-			return err
-		}
-		if len(choices) == 1 {
-			fmt.Sscan(choices[0][0], version)
-		} else if len(choices) > 1 {
-			if *nonInteractive || !terminalReader(app.Stdin) {
-				return controlerr.New("Civitai page has several versions; repeat with --version ID")
-			}
-			terminal := app.terminal(app.Stdout)
-			fmt.Fprintln(app.Stdout, terminal.Heading("Choose a Civitai model version:"))
-			rows := make([][]string, 0, len(choices))
-			for _, choice := range choices {
-				rows = append(rows, []string{terminal.Command(choice[0]), choice[1]})
-			}
-			lines, _ := ui.NumberedLines(rows, nil)
-			for _, line := range lines {
-				fmt.Fprintln(app.Stdout, line)
-			}
-			selected, err := promptIndex(app, "Civitai model version", len(choices))
-			if err != nil {
-				return err
-			}
-			fmt.Sscan(choices[selected][0], version)
-		}
-	}
-	discovery, err := remoteimport.Discover(app.Context, rawURL, *version, app.Environment["HF_TOKEN"], app.Environment["CIVITAI_TOKEN"])
+	discovery, err := remoteimport.Discover(app.Context, rawURL, app.Environment["HF_TOKEN"])
 	if err != nil {
 		return err
 	}
@@ -1214,7 +865,7 @@ func (app *App) contentImport(args []string) error {
 	if *kindSelector != "" {
 		kind, err = remoteimport.SelectKind(*kindSelector, selected)
 	} else {
-		candidates := remoteimport.CandidateKinds(discovery, selected)
+		candidates := remoteimport.CandidateKinds(selected)
 		if len(candidates) == 1 {
 			kind = candidates[0]
 		} else {
@@ -1293,7 +944,7 @@ func (app *App) contentImport(args []string) error {
 	}
 	// The generated pack itself carries unresolved licensing, including when
 	// the target bytes already exist. Use the ordinary interactive approval.
-	acknowledged, err := app.confirmContentApprovals(nil, []catalog.Artifact{plan.Artifact}, false, *acknowledge, *nonInteractive)
+	acknowledged, err := app.confirmLicenseRisk([]catalog.Artifact{plan.Artifact}, *acknowledge, *nonInteractive)
 	if err != nil {
 		return err
 	}
@@ -1315,11 +966,7 @@ func (app *App) contentImport(args []string) error {
 	}); err != nil {
 		return err
 	}
-	if kind.Application == "llama-cpp" {
-		terminal.Next(identity.Command("run", "llama-cpp", "server", "--model", content.ArtifactPath(dataRoot, plan.Artifact)))
-	} else {
-		terminal.Next(identity.Command("run", kind.Application))
-	}
+	terminal.Next(identity.Command("run", "llama-cpp", "server", "--model", content.ArtifactPath(dataRoot, plan.Artifact)))
 	return nil
 }
 

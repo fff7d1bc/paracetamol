@@ -15,17 +15,8 @@ type Layout struct{ Root string }
 func (layout Layout) Application(name string) string {
 	return filepath.Join(layout.Root, "apps", name)
 }
-func (layout Layout) ComfyModels() string {
-	return filepath.Join(layout.Root, "content", "comfyui", "models")
-}
 func (layout Layout) LlamaModels() string {
 	return filepath.Join(layout.Root, "content", "llama-cpp", "models")
-}
-func (layout Layout) CuratedWorkflows() string {
-	return filepath.Join(layout.Application("comfyui"), "user", "default", "workflows", "curated")
-}
-func (layout Layout) ImportedWorkflows() string {
-	return filepath.Join(layout.Application("comfyui"), "user", "default", "workflows", "imported")
 }
 func (layout Layout) VerificationReceipt() string {
 	return filepath.Join(layout.Root, "content", "."+identity.StateNamespace, "verification.json")
@@ -34,19 +25,13 @@ func (layout Layout) Staging() string { return filepath.Join(layout.Root, "stagi
 func (layout Layout) LlamaBenchmarks() string {
 	return filepath.Join(layout.Application("llama-cpp"), "benchmarks")
 }
-func (layout Layout) ComfyBenchmarks() string {
-	return filepath.Join(layout.Application("comfyui"), "benchmarks")
-}
 func (layout Layout) AcceptanceResults() string {
 	return filepath.Join(layout.Application("acceptance"), "results")
 }
 
 func (layout Layout) PrepareRuntime(application string) error {
 	paths := []string{layout.Application(application)}
-	switch application {
-	case "comfyui":
-		paths = append(paths, layout.ComfyModels())
-	case "llama-cpp":
+	if application == "llama-cpp" {
 		paths = append(paths, layout.LlamaModels())
 	}
 	for _, path := range paths {

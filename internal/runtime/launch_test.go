@@ -116,7 +116,7 @@ func admissionOptions(t *testing.T, flags ...string) LaunchOptions {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return LaunchOptions{DataRoot: t.TempDir(), Application: "comfyui", Role: "application", Image: "fixture-image", Command: command, LaunchID: token}
+	return LaunchOptions{DataRoot: t.TempDir(), Application: "llama-cpp", Role: "application", Image: "fixture-image", Command: command, LaunchID: token}
 }
 
 func TestLaunchOwnedReturnsIdentityCapturedBeforeStart(t *testing.T) {

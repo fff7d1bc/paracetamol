@@ -61,7 +61,10 @@ func TestDwarfStarRecipesAreRetired(t *testing.T) {
 			t.Fatalf("retired recipe remains selectable: %s", id)
 		}
 	}
-	if got := Applications(); !reflect.DeepEqual(got, []string{"comfyui", "llama-cpp"}) {
+	if got := Applications(); !reflect.DeepEqual(got, []string{"llama-cpp"}) {
 		t.Fatalf("unexpected content applications: %v", got)
+	}
+	if IsApplication("comfyui") {
+		t.Fatal("retired ComfyUI content recipes remain selectable")
 	}
 }

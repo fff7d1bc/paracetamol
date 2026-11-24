@@ -1,9 +1,7 @@
 package catalog
 
 import (
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -22,8 +20,8 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Agreements) != 4 || len(loaded.Artifacts) != 70 || len(loaded.Bundles) != 47 || len(loaded.Workflows) != 28 || len(loaded.Benchmarks) != 28 || len(loaded.SamplingPolicies) != 2 || len(loaded.LlamaPresets) != 12 {
-		t.Fatalf("unexpected catalog counts: agreements=%d artifacts=%d bundles=%d workflows=%d benchmarks=%d policies=%d llama_presets=%d", len(loaded.Agreements), len(loaded.Artifacts), len(loaded.Bundles), len(loaded.Workflows), len(loaded.Benchmarks), len(loaded.SamplingPolicies), len(loaded.LlamaPresets))
+	if len(loaded.Artifacts) != 21 || len(loaded.Bundles) != 11 || len(loaded.SamplingPolicies) != 2 || len(loaded.LlamaPresets) != 12 {
+		t.Fatalf("unexpected catalog counts: artifacts=%d bundles=%d policies=%d llama_presets=%d", len(loaded.Artifacts), len(loaded.Bundles), len(loaded.SamplingPolicies), len(loaded.LlamaPresets))
 	}
 	preset := loaded.LlamaPresets["unsloth-qwen3.8-27b-ud-q8-k-xl"]
 	if preset.ReasoningControl != "effort" || preset.ReasoningDefault != "medium" || preset.SamplingPolicy != "qwen3.8-27b" {
@@ -419,45 +417,6 @@ func TestStreamingEmbeddingDFlashRequiresTheAcceptedRuntimeTuple(t *testing.T) {
 	}
 }
 
-func TestEveryCuratedWorkflowResourceMatchesCatalog(t *testing.T) {
-	root, err := project.Root()
-	if err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := Load(filepath.Join(root, "catalog", "catalog.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for identifier, workflow := range loaded.Workflows {
-		t.Run(identifier, func(t *testing.T) {
-			contents, err := os.ReadFile(filepath.Join(root, "catalog", "workflows", identifier+".json"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if digest := fmt.Sprintf("%x", sha256.Sum256(contents)); digest != workflow.RenderedSHA256 {
-				t.Fatalf("rendered hash = %s, want %s", digest, workflow.RenderedSHA256)
-			}
-			var document any
-			if err := json.Unmarshal(contents, &document); err != nil {
-				t.Fatalf("invalid workflow JSON: %v", err)
-			}
-		})
-	}
-	entries, err := os.ReadDir(filepath.Join(root, "catalog", "workflows"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != len(loaded.Workflows) {
-		t.Fatalf("workflow resource count = %d, want %d", len(entries), len(loaded.Workflows))
-	}
-	for _, entry := range entries {
-		identifier := strings.TrimSuffix(entry.Name(), ".json")
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" || loaded.Workflows[identifier].ID == "" {
-			t.Fatalf("unexpected workflow resource: %s", entry.Name())
-		}
-	}
-}
-
 func TestSafeRelativeRejectsTraversal(t *testing.T) {
 	for _, value := range []string{"", "/absolute", "../outside", "models/../outside", "."} {
 		if _, err := safeRelative(value, "fixture"); err == nil {
@@ -467,7 +426,7 @@ func TestSafeRelativeRejectsTraversal(t *testing.T) {
 }
 
 func TestBundleRequiresSelectorGroupsAndAllMembership(t *testing.T) {
-	for _, groups := range []string{`[]`, `["llama"]`, `["all", "all"]`, `["all", "unknown"]`, `["all", "dwarfstar"]`} {
+	for _, groups := range []string{`[]`, `["llama"]`, `["all", "all"]`, `["all", "unknown"]`, `["all", "dwarfstar"]`, `["all", "comfyui"]`} {
 		raw := json.RawMessage(`{"description":"fixture","application":"llama-cpp","artifacts":["artifact"],"groups":` + groups + `}`)
 		if _, err := loadBundle("fixture", raw); err == nil {
 			t.Fatalf("accepted invalid bundle groups %s", groups)

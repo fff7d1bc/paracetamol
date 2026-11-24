@@ -2,8 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +16,7 @@ import (
 
 func TestManagedDataRootAliasesAgreeAcrossInventoryStatusAndDryRun(t *testing.T) {
 	for _, shape := range []string{"root-alias", "ancestor-alias"} {
-		for _, operation := range []string{"inventory", "content-status", "workflow-status", "application-status", "direct-dry-run"} {
+		for _, operation := range []string{"inventory", "content-status", "direct-dry-run"} {
 			t.Run(shape+"/"+operation, func(t *testing.T) {
 				root, selected, managed := managedAliasFixture(t, shape)
 				receipt := (storage.Layout{Root: root}).VerificationReceipt()
@@ -30,22 +28,17 @@ func TestManagedDataRootAliasesAgreeAcrossInventoryStatusAndDryRun(t *testing.T)
 				app, stdout, _ := testApp(t, runner)
 				app.catalog = &managed
 				args := map[string][]string{
-					"inventory":          {"content", "list", "models"},
-					"content-status":     {"content", "status", "bundle"},
-					"workflow-status":    {"content", "workflows", "status", "graph"},
-					"application-status": {"status", "comfyui"},
-					"direct-dry-run":     {"run", "llama-cpp", "server", "--preset", "fixture", "--profile", "cpu", "--dry-run"},
+					"inventory":      {"content", "list", "models"},
+					"content-status": {"content", "status", "bundle"},
+					"host-status":    {"status"},
+					"direct-dry-run": {"run", "llama-cpp", "server", "--preset", "fixture", "--profile", "cpu", "--dry-run"},
 				}[operation]
 				if err := app.Dispatch(append(args, "--data-dir", selected)); err != nil {
 					t.Fatal(err)
 				}
 				output := stdout.String()
 				want := "ready"
-				if operation == "workflow-status" {
-					want = "installed"
-				} else if operation == "application-status" {
-					want = "1/1 bundles ready"
-				} else if operation == "direct-dry-run" {
+				if operation == "direct-dry-run" {
 					want = (storage.Layout{Root: root}).LlamaModels() + ":/content/models:ro"
 				}
 				if !strings.Contains(output, want) || !strings.Contains(output, root) || strings.Contains(output, selected) {
@@ -113,7 +106,7 @@ func TestGatewayRootAliasesReachFakePreflightWithoutStartingService(t *testing.T
 }
 
 func TestManagedDataRootReadOnlyCommandsKeepMissingAliasSuffixAbsent(t *testing.T) {
-	for _, operation := range []string{"inventory", "content-status", "workflow-status", "application-status", "gateway"} {
+	for _, operation := range []string{"inventory", "content-status", "gateway"} {
 		t.Run(operation, func(t *testing.T) {
 			root, selected, managed := managedAliasFixture(t, "ancestor-alias")
 			root, selected = filepath.Join(root, "absent", "data"), filepath.Join(selected, "absent", "data")
@@ -121,14 +114,13 @@ func TestManagedDataRootReadOnlyCommandsKeepMissingAliasSuffixAbsent(t *testing.
 			app, stdout, _ := testApp(t, runner)
 			app.catalog = &managed
 			args := map[string][]string{
-				"inventory":          {"content", "list", "models"},
-				"content-status":     {"content", "status", "bundle"},
-				"workflow-status":    {"content", "workflows", "status", "graph"},
-				"application-status": {"status", "comfyui"},
-				"gateway":            {"run", "gateway", "--application", "llama-cpp", "--profile", "cpu"},
+				"inventory":      {"content", "list", "models"},
+				"content-status": {"content", "status", "bundle"},
+				"host-status":    {"status"},
+				"gateway":        {"run", "gateway", "--application", "llama-cpp", "--profile", "cpu"},
 			}[operation]
 			err := app.Dispatch(append(args, "--data-dir", selected))
-			wantError := operation == "content-status" || operation == "workflow-status" || operation == "gateway"
+			wantError := operation == "content-status" || operation == "gateway"
 			if (err != nil) != wantError || err != nil && strings.Contains(err.Error(), "symlink") {
 				t.Fatalf("missing suffix error = %v", err)
 			}
@@ -172,10 +164,7 @@ func managedAliasFixture(t *testing.T, shape string) (string, string, catalog.Ca
 	physical := filepath.Join(base, "physical")
 	root := filepath.Join(physical, "data")
 	managed := gatewayOwnershipCatalog(t, root)
-	comfy := catalog.Artifact{ID: "comfy", Target: "models", Destination: "fixture/model.safetensors", Size: 1, SHA256: strings.Repeat("0", 64)}
-	managed.Artifacts[comfy.ID] = comfy
-	managed.Bundles["comfy"] = catalog.Bundle{ID: "comfy", Application: "comfyui", Artifacts: []string{comfy.ID}}
-	file := content.ArtifactPath(root, comfy)
+	file := content.ArtifactPath(root, managed.Artifacts["model"])
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -186,21 +175,11 @@ func managedAliasFixture(t *testing.T, shape string) (string, string, catalog.Ca
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Record(file, comfy.Size, comfy.SHA256); err != nil {
+	artifact := managed.Artifacts["model"]
+	if err := store.Record(file, artifact.Size, artifact.SHA256); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Save(); err != nil {
-		t.Fatal(err)
-	}
-	graph := []byte("{}\n")
-	digest := sha256.Sum256(graph)
-	workflow := catalog.Workflow{ID: "graph", Destination: "fixture.json", RenderedSHA256: fmt.Sprintf("%x", digest)}
-	managed.Workflows = map[string]catalog.Workflow{workflow.ID: workflow}
-	file = workflowPath(root, workflow)
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, graph, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	alias, target, selected := filepath.Join(base, "alias"), root, filepath.Join(base, "alias")

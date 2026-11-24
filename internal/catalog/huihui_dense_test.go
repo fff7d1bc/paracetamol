@@ -70,9 +70,4 @@ func TestRetiredTextModelsAreAbsent(t *testing.T) {
 			t.Errorf("retired artifact %s remains", id)
 		}
 	}
-	for _, id := range []string{"llama-3.3-community-license", "tencent-hy-community-license"} {
-		if _, ok := loaded.Agreements[id]; ok {
-			t.Errorf("unused retired agreement %s remains", id)
-		}
-	}
 }

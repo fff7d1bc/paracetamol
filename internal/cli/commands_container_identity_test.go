@@ -62,8 +62,8 @@ func fixtureContainerJSON(t *testing.T, id, name string, labels map[string]strin
 }
 
 func TestStopRefusesForeignAndMismatchedCanonicalContainers(t *testing.T) {
-	spec, _ := config.ApplicationByID("comfyui")
-	for _, labels := range []map[string]string{nil, fixtureContainerLabels("llama-cpp", "application", ""), fixtureContainerLabels("comfyui", "benchmark", "")} {
+	spec, _ := config.ApplicationByID("llama-cpp")
+	for _, labels := range []map[string]string{nil, fixtureContainerLabels("comfyui", "application", ""), fixtureContainerLabels("llama-cpp", "benchmark", "")} {
 		runner := &commandRunner{run: func(command process.Command) process.Result {
 			switch command.Args[0] {
 			case "info":
@@ -79,14 +79,19 @@ func TestStopRefusesForeignAndMismatchedCanonicalContainers(t *testing.T) {
 			return process.Result{}
 		}}
 		app, _, _ := testApp(t, runner)
-		if err := app.commandStop([]string{"comfyui"}); err == nil {
+		if err := app.commandStop([]string{"llama-cpp"}); err == nil {
 			t.Fatalf("foreign labels accepted: %v", labels)
 		}
 	}
 }
 
-func TestStopAllValidatesCompletePlanBeforeRemovingAnyContainer(t *testing.T) {
-	appSpecs := config.Applications()
+func TestStopAllValidatesPlanBeforeRemovingAnyContainer(t *testing.T) {
+	// Exactly one managed application remains, so "all" still validates every
+	// discovered target before removing the first one.
+	spec, ok := config.ApplicationByID("llama-cpp")
+	if !ok {
+		t.Fatal("missing llama.cpp application")
+	}
 	runner := &commandRunner{run: func(command process.Command) process.Result {
 		switch command.Args[0] {
 		case "info":
@@ -94,11 +99,7 @@ func TestStopAllValidatesCompletePlanBeforeRemovingAnyContainer(t *testing.T) {
 		case "container":
 			if command.Args[1] == "inspect" {
 				name := command.Args[len(command.Args)-1]
-				labels := fixtureContainerLabels(appSpecs[0].ID, "application", "")
-				if name == appSpecs[1].ContainerName {
-					labels = nil
-				}
-				return process.Result{Stdout: fixtureContainerJSON(t, fixtureContainerID, name, labels)}
+				return process.Result{Stdout: fixtureContainerJSON(t, fixtureContainerID, name, nil)}
 			}
 			return process.Result{}
 		case "rm":
@@ -108,8 +109,8 @@ func TestStopAllValidatesCompletePlanBeforeRemovingAnyContainer(t *testing.T) {
 	}}
 	app, _, _ := testApp(t, runner)
 	app.Environment["HOME"] = gatewayOwnershipHome(t)
-	if err := app.commandStop([]string{"all"}); err == nil {
-		t.Fatal("stop all accepted foreign second target")
+	if err := app.commandStop([]string{"all"}); err == nil || !strings.Contains(err.Error(), spec.ContainerName) {
+		t.Fatalf("stop all accepted a foreign target: %v", err)
 	}
 }
 
@@ -126,7 +127,7 @@ func TestCleanupNeverDiscoversContainersFromLegacyNames(t *testing.T) {
 		return process.Result{}
 	}}
 	app, stdout, _ := testApp(t, runner)
-	if err := app.commandCleanup([]string{"containers", "comfyui", "--yes"}); err != nil {
+	if err := app.commandCleanup([]string{"containers", "llama-cpp", "--yes"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(stdout.String(), "No managed containers") {
@@ -144,7 +145,7 @@ func TestCleanupValidatesAllDiscoveredOwnersBeforeMutation(t *testing.T) {
 		case "container":
 			if command.Args[1] == "inspect" {
 				name := command.Args[len(command.Args)-1]
-				labels := fixtureContainerLabels("comfyui", "application", "")
+				labels := fixtureContainerLabels("llama-cpp", "application", "")
 				if name == "second" {
 					labels[podman.ManagedRoleLabel] = "unknown"
 				}
@@ -157,7 +158,7 @@ func TestCleanupValidatesAllDiscoveredOwnersBeforeMutation(t *testing.T) {
 		return process.Result{}
 	}}
 	app, stdout, _ := testApp(t, runner)
-	if err := app.commandCleanup([]string{"containers", "comfyui", "--yes"}); err == nil {
+	if err := app.commandCleanup([]string{"containers", "llama-cpp", "--yes"}); err == nil {
 		t.Fatal("unreviewed role accepted")
 	}
 	if strings.Contains(stdout.String(), "Cleanup plan:") {
@@ -166,7 +167,7 @@ func TestCleanupValidatesAllDiscoveredOwnersBeforeMutation(t *testing.T) {
 }
 
 func TestCleanupAndStopRemoveCapturedIDAfterNameReuse(t *testing.T) {
-	spec, _ := config.ApplicationByID("comfyui")
+	spec, _ := config.ApplicationByID("llama-cpp")
 	for _, cleanup := range []bool{false, true} {
 		t.Run(fmt.Sprint("cleanup=", cleanup), func(t *testing.T) {
 			removed := false
@@ -185,7 +186,7 @@ func TestCleanupAndStopRemoveCapturedIDAfterNameReuse(t *testing.T) {
 							// occupies the canonical name. ID lookup still finds ours.
 							name = "renamed-original"
 						}
-						return process.Result{Stdout: fixtureContainerJSON(t, fixtureContainerID, name, fixtureContainerLabels("comfyui", "application", ""))}
+						return process.Result{Stdout: fixtureContainerJSON(t, fixtureContainerID, name, fixtureContainerLabels("llama-cpp", "application", ""))}
 					}
 					return process.Result{}
 				case "rm":
@@ -199,9 +200,9 @@ func TestCleanupAndStopRemoveCapturedIDAfterNameReuse(t *testing.T) {
 			app, _, _ := testApp(t, runner)
 			var err error
 			if cleanup {
-				err = app.commandCleanup([]string{"containers", "comfyui", "--yes"})
+				err = app.commandCleanup([]string{"containers", "llama-cpp", "--yes"})
 			} else {
-				err = app.commandStop([]string{"comfyui"})
+				err = app.commandStop([]string{"llama-cpp"})
 			}
 			if err != nil || !removed {
 				t.Fatalf("removed=%t err=%v", removed, err)
@@ -220,7 +221,7 @@ func (runner launchLifecycleRunner) Run(ctx context.Context, command process.Com
 func (launchLifecycleRunner) LookPath(string) (string, error) { return "podman", nil }
 
 func TestManagedLaunchFailureCleanupRequiresThisLaunchAndPreservesLifecycle(t *testing.T) {
-	spec, _ := config.ApplicationByID("comfyui")
+	spec, _ := config.ApplicationByID("llama-cpp")
 	for _, mode := range []string{"own failure", "interrupted", "different launch", "foreign occupant", "absent", "inspection failure", "detached failure", "attached success", "detached success"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -343,7 +344,7 @@ func (runner *concurrentLaunchRunner) Run(_ context.Context, command process.Com
 	case "ps":
 		runner.mu.Lock()
 		defer runner.mu.Unlock()
-		spec, _ := config.ApplicationByID("comfyui")
+		spec, _ := config.ApplicationByID("llama-cpp")
 		if runner.winner != nil {
 			return process.Result{Stdout: []byte(spec.ContainerName)}, nil
 		}
@@ -351,7 +352,7 @@ func (runner *concurrentLaunchRunner) Run(_ context.Context, command process.Com
 	case "container":
 		runner.mu.Lock()
 		if command.Args[1] == "inspect" {
-			spec, _ := config.ApplicationByID("comfyui")
+			spec, _ := config.ApplicationByID("llama-cpp")
 			data := fixtureContainerJSON(runner.t, fixtureContainerID, spec.ContainerName, runner.winner)
 			runner.mu.Unlock()
 			return process.Result{Stdout: data}, nil
@@ -379,7 +380,7 @@ func (runner *concurrentLaunchRunner) Run(_ context.Context, command process.Com
 			runner.mu.Unlock()
 			return process.Result{Status: 125, Stderr: []byte("name is already in use")}, nil
 		}
-		runner.winner = fixtureContainerLabels("comfyui", "application", launch)
+		runner.winner = fixtureContainerLabels("llama-cpp", "application", launch)
 		runner.mu.Unlock()
 		return process.Result{Stdout: []byte(fixtureContainerID)}, nil
 	case "start":
@@ -395,7 +396,7 @@ func (runner *concurrentLaunchRunner) Run(_ context.Context, command process.Com
 }
 
 func TestConcurrentAttachedLaunchLoserNeverRemovesWinner(t *testing.T) {
-	spec, _ := config.ApplicationByID("comfyui")
+	spec, _ := config.ApplicationByID("llama-cpp")
 	runner := &concurrentLaunchRunner{t: t, ready: make(chan struct{}), finish: make(chan struct{})}
 	var finishOnce sync.Once
 	finish := func() { finishOnce.Do(func() { close(runner.finish) }) }

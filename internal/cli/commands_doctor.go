@@ -9,20 +9,18 @@ import (
 	"strings"
 	"syscall"
 
-	"paracetamol/internal/config"
 	"paracetamol/internal/controlerr"
 	"paracetamol/internal/hostdoctor"
 	"paracetamol/internal/identity"
-	runtimeplan "paracetamol/internal/runtime"
+	"paracetamol/internal/platform"
 	"paracetamol/internal/ui"
 )
 
 func (app *App) commandDoctor(args []string) error {
-	set := app.flags("doctor", usage("doctor", "[--render-node PATH]", "[--data-dir PATH]", "[--image TAG]"))
+	set := app.flags("doctor", usage("doctor", "[--render-node PATH]", "[--data-dir PATH]"))
 	var nodes stringList
 	set.Var(&nodes, "render-node", "exact render node; repeatable")
 	dataFlag := set.String("data-dir", "", "persistent data directory")
-	imageFlag := set.String("image", "", "managed PyTorch diagnostic image")
 	if err := parseFlags(set, args); err != nil {
 		return err
 	}
@@ -63,75 +61,35 @@ func (app *App) commandDoctor(args []string) error {
 	} else if allowed != nil {
 		writeDoctorField(app.Stdout, terminal, "SELinux", terminal.State("allowed"))
 	}
-	ttmState := hostdoctor.ReadTTMState("/sys/module")
-	image := *imageFlag
-	if image == "" {
-		for _, candidate := range []string{config.ROCmBaseImage, mustApplication("comfyui").Image} {
-			present, inspectErr := app.podman().Exists(app.Context, "image", candidate)
-			if inspectErr != nil {
-				return inspectErr
-			}
-			if present {
-				image = candidate
-				break
-			}
-		}
-	}
-	if image == "" {
-		fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Heading("GPU probe"))
-		writeDoctorField(app.Stdout, terminal, "Image", terminal.State("not built"))
-		writeDoctorField(app.Stdout, terminal, "Operation", terminal.State("skipped"))
-		fmt.Fprintln(app.Stdout, "\nThe containerized GPU probe needs a managed PyTorch image.")
-		terminal.Next(identity.Command("build", "pytorch-base"))
-		return nil
-	}
-	present, err := app.podman().Exists(app.Context, "image", image)
-	if err != nil {
-		return err
-	}
-	if !present {
-		return controlerr.New("GPU diagnostic image is not built: %s", image)
-	}
+	// Device visibility and the exact host profile are host-side KFD reads. No
+	// managed image is probed here: container GPU execution is exercised by the
+	// llama.cpp acceptance case, not by an image-specific diagnostic probe.
 	selected, err := app.resolveDevices("auto", nodes, nodes != nil)
 	if err != nil {
-		return err
+		writeDoctorField(app.Stdout, terminal, "Profile", terminal.Warning("unavailable: "+err.Error()))
+		return nil
 	}
-	result, err := app.run(runtimeplan.GPUDiagnosticCommand(image, selected), true)
-	if err != nil {
-		return controlerr.New("GPU diagnostics failed: %v", err)
+	detected := platform.ModelProfile("auto", selected)
+	profile, ok := platform.LookupProfile(detected)
+	if !ok || len(profile.Architectures) == 0 {
+		writeDoctorField(app.Stdout, terminal, "Profile", terminal.Warning("unrecognized host GPU topology; pass an exact --render-node"))
+		return nil
 	}
-	fields, err := runtimeplan.ParseGPUDiagnostic(string(result.Stdout))
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Heading("GPU probe"))
-	writeDoctorField(app.Stdout, terminal, "Image", image)
-	writeDoctorField(app.Stdout, terminal, "Render nodes", strings.Join(selected, ", "))
-	for _, label := range []string{"PyTorch", "ROCm/HIP", "Device", "Architecture", "GPU operation", "GPU devices"} {
-		value := fields[label]
-		if label == "GPU operation" || label == "GPU devices" {
-			value = terminal.State(value)
-		}
-		writeDoctorField(app.Stdout, terminal, label, value)
-	}
-	if fields["Architecture"] == "gfx1151" {
+	writeDoctorField(app.Stdout, terminal, "Profile", string(profile.ID))
+	writeDoctorField(app.Stdout, terminal, "Architecture", profile.Architectures[0])
+	if detected == "strix-halo" {
 		if warning := hostdoctor.StrixHaloKFDWarning(kernelRelease); warning != "" {
 			writeDoctorField(app.Stdout, terminal, "KFD baseline", terminal.Warning(warning))
 		}
 	}
-	if fields["Architecture"] == "gfx1150" || fields["Architecture"] == "gfx1151" {
+	if detected == "strix-point" || detected == "strix-halo" {
 		name := "Strix Point"
-		if fields["Architecture"] == "gfx1151" {
+		if detected == "strix-halo" {
 			name = "Strix Halo"
 		}
-		reportTTMMemory(app.Stdout, terminal, selected[0], ttmState, name)
+		reportTTMMemory(app.Stdout, terminal, selected[0], hostdoctor.ReadTTMState("/sys/module"), name)
 	}
 	return nil
-}
-
-func mustApplication(id string) config.Application {
-	value, _ := config.ApplicationByID(id)
-	return value
 }
 
 func writableState(path string) string {

@@ -44,7 +44,6 @@ jobs:
       - name: Check shell syntax
         run: |
           bash -n paracetamol bin/paracetamol \
-            applications/comfyui/entrypoint.sh \
             applications/llama-cpp/entrypoint.sh
 
       - name: Validate catalog JSON
@@ -56,13 +55,11 @@ jobs:
         run: |
           ./paracetamol --version
           ./paracetamol content list
-          ./paracetamol content install comfyui image \
+          ./paracetamol content install llama-cpp all \
             --dry-run \
             --non-interactive \
-            --accept-license \
             --acknowledge-license-risk
           ./paracetamol content install all \
             --dry-run \
             --non-interactive \
-            --accept-license \
             --acknowledge-license-risk

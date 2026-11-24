@@ -156,7 +156,7 @@ func TestAcceptanceResumeAfterChildPublicationKeepsFirstAttempt(t *testing.T) {
 		if err := readAcceptanceResult(path, &durable); err != nil || durable.Cases[0].Attempts != 1 || durable.Cases[0].Status != "running" {
 			t.Fatalf("workload began without durable identity: %#v %v", durable, err)
 		}
-		paths, err := app.runAcceptanceCase(managed, candidate, root, "cpu", "/dev/dri/renderD128", 8190, attemptID, "balanced", "default")
+		paths, err := app.runAcceptanceCase(managed, candidate, root, "cpu", "/dev/dri/renderD128", attemptID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,7 +184,7 @@ func TestAcceptanceResumeAfterChildPublicationKeepsFirstAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := runAcceptanceAttempt(path, &result, 0, func(attemptID string) ([]string, error) {
-		return app.runAcceptanceCase(managed, candidate, root, "cpu", "/dev/dri/renderD128", 8190, attemptID, "balanced", "default")
+		return app.runAcceptanceCase(managed, candidate, root, "cpu", "/dev/dri/renderD128", attemptID)
 	}); err != nil {
 		t.Fatal(err)
 	}

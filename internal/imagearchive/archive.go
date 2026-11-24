@@ -52,7 +52,7 @@ type manifestEntry struct {
 }
 
 func ManagedReferences() []string {
-	result := []string{config.ContentToolsImage, config.ROCmRuntimeImage, config.ROCmBaseImage}
+	result := []string{config.ContentToolsImage, config.ROCmRuntimeImage}
 	for _, application := range config.Applications() {
 		result = append(result, application.Image)
 	}
@@ -62,7 +62,7 @@ func ManagedReferences() []string {
 func SelectedReferences(target string) ([]string, error) {
 	targets := []application.BuildID{application.BuildID(target)}
 	if target == "all" {
-		targets = []application.BuildID{application.BuildContentTools, application.BuildComfyUI, application.BuildLlamaCPP}
+		targets = []application.BuildID{application.BuildContentTools, application.BuildLlamaCPP}
 	}
 	units, err := application.BuildClosure(targets)
 	if err != nil {
@@ -212,13 +212,8 @@ func ValidateManaged(archive Archive, expected []string) error {
 	if len(actual) == 0 {
 		return fmt.Errorf("image archive is empty")
 	}
-	if (actual[config.ROCmBaseImage] || containsApplicationImage(actual)) && !actual[config.ROCmRuntimeImage] {
+	if containsApplicationImage(actual) && !actual[config.ROCmRuntimeImage] {
 		return fmt.Errorf("image archive is missing the managed ROCm runtime tag")
-	}
-	for _, application := range config.Applications() {
-		if application.PyTorchBase && actual[application.Image] && !actual[config.ROCmBaseImage] {
-			return fmt.Errorf("image archive is missing the managed ROCm/PyTorch base tag")
-		}
 	}
 	if len(expected) > 0 {
 		if len(expected) != len(actual) {

@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,11 +14,9 @@ import (
 
 	"paracetamol/internal/benchmark"
 	"paracetamol/internal/catalog"
-	"paracetamol/internal/content"
 	"paracetamol/internal/podman"
 	"paracetamol/internal/process"
 	"paracetamol/internal/runtime"
-	"paracetamol/internal/verification"
 )
 
 type benchmarkOwnershipRunner struct {
@@ -127,7 +123,7 @@ func (runner *benchmarkOwnershipRunner) labels() map[string]string {
 }
 
 func TestBenchmarkFailureCleanupIsLaunchSpecific(t *testing.T) {
-	for _, applicationPath := range []string{"throughput", "speculative", "comfyui"} {
+	for _, applicationPath := range []string{"throughput", "speculative"} {
 		for _, mode := range []string{"own failure", "different launch", "foreign occupant", "replacement during capture", "absent", "inspection failure", "wrong role", "interrupted"} {
 			t.Run(applicationPath+"/"+mode, func(t *testing.T) {
 				root := gatewayOwnershipHome(t)
@@ -151,16 +147,6 @@ func TestBenchmarkFailureCleanupIsLaunchSpecific(t *testing.T) {
 					// This is the production per-trial path below GPU validation.
 					// The fake launch fails before any health/inference HTTP.
 					_, err = app.executeSpeculativeTrial([]string{"podman", "run", "--name", runner.name, "fixture-image"}, 1, map[string]any{"fixture": true}, t.TempDir(), "fixture-image")
-				case "comfyui":
-					runner.name, runner.application = comfyBenchmarkContainer, "comfyui"
-					managed, bundle, source, data := comfyOwnershipFixture(t, root)
-					app.Root = source
-					options := comfyBenchmarkOptions{profile: "strix-halo", dataRoot: data, image: "fixture-image", renderNode: "/dev/dri/renderD999999", port: benchmarkOwnershipPort(t), runs: 1, seed: 42, memoryPolicy: "balanced", kernelPolicy: "default", cacheMode: "isolated"}
-					_, _, err = app.executeComfyBenchmark(managed, bundle, options, "20260820T010203Z-abcdef12")
-					cache := filepath.Join(data, "apps", "comfyui", "benchmarks", ".cache", "20260820T010203Z-abcdef12-fixture")
-					if _, statErr := os.Stat(cache); !os.IsNotExist(statErr) {
-						t.Fatalf("failure retained isolated cache: %v", statErr)
-					}
 				}
 				if err == nil || len(runner.launches) != 1 {
 					t.Fatalf("expected one failed fake launch: launches=%v err=%v", runner.launches, err)
@@ -181,44 +167,6 @@ func TestBenchmarkFailureCleanupIsLaunchSpecific(t *testing.T) {
 			})
 		}
 	}
-}
-
-func comfyOwnershipFixture(t *testing.T, root string) (catalog.Catalog, catalog.Bundle, string, string) {
-	t.Helper()
-	source, data := filepath.Join(root, "source"), filepath.Join(root, "data")
-	prompt := []byte(`{"1":{"class_type":"SaveImage","inputs":{"filename_prefix":"fixture"}}}`)
-	resource := "benchmarks/fixture.json"
-	path := filepath.Join(source, "catalog", resource)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, prompt, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	digest := sha256.Sum256(prompt)
-	payload := []byte("x")
-	artifactDigest := sha256.Sum256(payload)
-	artifact := catalog.Artifact{ID: "fixture", Target: "models", Destination: "fixture/model.bin", Size: 1, SHA256: hex.EncodeToString(artifactDigest[:])}
-	bundle := catalog.Bundle{ID: "fixture", Application: "comfyui", Artifacts: []string{artifact.ID}}
-	managed := catalog.Catalog{Artifacts: map[string]catalog.Artifact{artifact.ID: artifact}, Bundles: map[string]catalog.Bundle{bundle.ID: bundle}, Benchmarks: map[string]catalog.Benchmark{bundle.ID: {Bundle: bundle.ID, Resource: resource, SHA256: hex.EncodeToString(digest[:]), Renderer: "identity"}}}
-	artifactPath := content.ArtifactPath(data, artifact)
-	if err := os.MkdirAll(filepath.Dir(artifactPath), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(artifactPath, payload, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	store, err := verification.Load(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Record(artifactPath, artifact.Size, artifact.SHA256); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Save(); err != nil {
-		t.Fatal(err)
-	}
-	return managed, bundle, source, data
 }
 
 func benchmarkOwnershipPort(t *testing.T) int {
@@ -317,39 +265,23 @@ func TestSpeculativeTrialsAndRetriesReceiveFreshIdentityOutsideDefinition(t *tes
 }
 
 func TestBenchmarkDryRunIncludesLaunchIdentityWithoutStartingWork(t *testing.T) {
-	for _, applicationPath := range []string{"throughput", "comfyui"} {
-		t.Run(applicationPath, func(t *testing.T) {
-			root := gatewayOwnershipHome(t)
-			runner := &benchmarkOwnershipRunner{t: t}
-			app, stdout, _ := testApp(t, runner)
-			managed := catalog.Catalog{}
-			app.catalog = &managed
-			data := filepath.Join(root, "data")
-			if applicationPath == "throughput" {
-				model := filepath.Join(root, "fixture.gguf")
-				if err := os.WriteFile(model, []byte("fixture"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				if err := app.benchmarkLlama([]string{"--model", model, "--profile", "cpu", "--data-dir", data, "--dry-run"}); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := os.Stat(data); !os.IsNotExist(err) {
-					t.Fatalf("throughput dry run created data: %v", err)
-				}
-			} else {
-				managed, bundle, source, fixtureData := comfyOwnershipFixture(t, root)
-				app.Root = source
-				options := comfyBenchmarkOptions{profile: "strix-halo", dataRoot: fixtureData, image: "fixture-image", port: 8190, runs: 1, seed: 42, memoryPolicy: "balanced", kernelPolicy: "default", cacheMode: "isolated", dryRun: true}
-				if _, _, err := app.executeComfyBenchmark(managed, bundle, options, "20260820T010203Z-abcdef12"); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := os.Stat(filepath.Join(fixtureData, "apps")); !os.IsNotExist(err) {
-					t.Fatalf("ComfyUI dry run prepared runtime state: %v", err)
-				}
-			}
-			if !strings.Contains(stdout.String(), "--label "+podman.ManagedLaunchLabel+"=") || runner.ran || len(runner.removals) != 0 {
-				t.Fatalf("dishonest benchmark dry run: ran=%t removals=%v output=%s", runner.ran, runner.removals, stdout)
-			}
-		})
+	root := gatewayOwnershipHome(t)
+	runner := &benchmarkOwnershipRunner{t: t}
+	app, stdout, _ := testApp(t, runner)
+	managed := catalog.Catalog{}
+	app.catalog = &managed
+	data := filepath.Join(root, "data")
+	model := filepath.Join(root, "fixture.gguf")
+	if err := os.WriteFile(model, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.benchmarkLlama([]string{"--model", model, "--profile", "cpu", "--data-dir", data, "--dry-run"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(data); !os.IsNotExist(err) {
+		t.Fatalf("throughput dry run created data: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "--label "+podman.ManagedLaunchLabel+"=") || runner.ran || len(runner.removals) != 0 {
+		t.Fatalf("dishonest benchmark dry run: ran=%t removals=%v output=%s", runner.ran, runner.removals, stdout)
 	}
 }

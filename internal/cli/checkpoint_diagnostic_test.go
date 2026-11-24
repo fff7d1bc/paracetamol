@@ -9,7 +9,6 @@ import (
 	"unicode"
 
 	"paracetamol/internal/benchmark"
-	"paracetamol/internal/catalog"
 )
 
 func TestCheckpointDiagnosticPreservesPrintableSingleLineCauses(t *testing.T) {
@@ -91,72 +90,6 @@ func TestAcceptanceAttemptDiagnosticsRoundTripAndRetry(t *testing.T) {
 	}
 }
 
-func TestComfySuiteAttemptDiagnosticsRoundTripAndRetry(t *testing.T) {
-	for name, failure := range checkpointDiagnosticFailures() {
-		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			path := filepath.Join(root, "suite.json")
-			bundle := catalog.Bundle{ID: "bundle"}
-			managed := catalog.Catalog{Bundles: map[string]catalog.Bundle{bundle.ID: bundle}}
-			suite := benchmark.ComfySuite{Schema: benchmark.ComfySuiteSchema, SuiteID: "20260820T010203Z-abcdef12", CreatedAt: "now", Status: "running"}
-			if err := benchmark.WriteNewCheckpoint(path, suite); err != nil {
-				t.Fatal(err)
-			}
-			var attemptIDs []string
-			for attempt := range 2 {
-				runErr, writeErr := runComfySuiteAttempt(path, &suite, bundle.ID, root, func(id string) (string, comfySummary, error) {
-					attemptIDs = append(attemptIDs, id)
-					return "", comfySummary{}, failure
-				})
-				if runErr != failure || writeErr != nil {
-					t.Fatalf("original workload error changed or checkpoint failed: %v, %v", runErr, writeErr)
-				}
-				if err := benchmark.ReadJSON(path, &suite, true); err != nil {
-					t.Fatal(err)
-				}
-				if err := validateComfySuiteResume(suite, managed, []catalog.Bundle{bundle}, root); err != nil {
-					t.Fatalf("attempt %d cannot resume: %v", attempt+1, err)
-				}
-				entry := suite.Entries[0]
-				if entry.Status != "fail" || entry.Attempts != attempt+1 || len(entry.PreviousAttempts) != attempt {
-					t.Fatalf("unexpected failed attempt: %#v", entry)
-				}
-				assertCheckpointDiagnostic(t, entry.Error, failure)
-				for _, previous := range entry.PreviousAttempts {
-					assertCheckpointDiagnostic(t, previous.Error, failure)
-				}
-			}
-			if attemptIDs[0] == attemptIDs[1] {
-				t.Fatal("retry reused failed attempt identity")
-			}
-			runErr, writeErr := runComfySuiteAttempt(path, &suite, bundle.ID, root, func(id string) (string, comfySummary, error) {
-				child := comfySuiteAttemptResult(root, id, bundle.ID)
-				result := benchmark.ComfyResult{
-					Schema: benchmark.ComfyResultSchema, RunID: id, Bundle: bundle.ID, Status: "complete",
-					StartedAt: "start", FinishedAt: "finish", Artifacts: comfyArtifactEvidence(managed, bundle),
-				}
-				return child, comfySummary{}, benchmark.WriteJSON(child, result)
-			})
-			if runErr != nil || writeErr != nil {
-				t.Fatalf("passed retry failed: %v, %v", runErr, writeErr)
-			}
-			if err := benchmark.ReadJSON(path, &suite, true); err != nil {
-				t.Fatal(err)
-			}
-			if err := validateComfySuiteResume(suite, managed, []catalog.Bundle{bundle}, root); err != nil {
-				t.Fatalf("passed retry has invalid history: %v", err)
-			}
-			if entry := suite.Entries[0]; entry.Status != "pass" || entry.Attempts != 3 || len(entry.PreviousAttempts) != 2 {
-				t.Fatalf("unexpected passed retry: %#v", entry)
-			}
-			suite.Entries[0].Status, suite.Entries[0].Error = "fail", failure.Error()
-			if err := validateComfySuiteResume(suite, managed, []catalog.Bundle{bundle}, root); err == nil {
-				t.Fatal("raw multiline diagnostic was accepted")
-			}
-		})
-	}
-}
-
 func TestAcceptanceAttemptDiagnosticRetainsEvidenceFailure(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "suite.json")
@@ -183,9 +116,9 @@ func TestAcceptanceAttemptDiagnosticRetainsEvidenceFailure(t *testing.T) {
 
 func checkpointDiagnosticFailures() map[string]error {
 	return map[string]error{
-		"joined-workload-cleanup": withCleanupFailure(errors.New("fixture workload failed"), "clean up ComfyUI benchmark container", errors.New("fixture removal failure")),
-		"stderr-controls":         withCleanupFailure(errors.New("fixture stderr:\r\n\t\x1b[31mfailed\x1b[0m\nfile \\\"quoted\\\"\x7f\u0085\u2028\xff"), "clean up ComfyUI benchmark container", errors.New("fixture removal failure\r\nsecond cause")),
-		"long-all-causes":         withCleanupFailure(errors.New(strings.Repeat("workload context ", 4096)), "clean up ComfyUI benchmark container", errors.New("final cleanup cause")),
+		"joined-workload-cleanup": withCleanupFailure(errors.New("fixture workload failed"), "clean up llama.cpp benchmark container", errors.New("fixture removal failure")),
+		"stderr-controls":         withCleanupFailure(errors.New("fixture stderr:\r\n\t\x1b[31mfailed\x1b[0m\nfile \\\"quoted\\\"\x7f\u0085\u2028\xff"), "clean up llama.cpp benchmark container", errors.New("fixture removal failure\r\nsecond cause")),
+		"long-all-causes":         withCleanupFailure(errors.New(strings.Repeat("workload context ", 4096)), "clean up llama.cpp benchmark container", errors.New("final cleanup cause")),
 	}
 }
 

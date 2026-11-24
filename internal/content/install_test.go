@@ -195,27 +195,13 @@ func TestInstallRejectsOverlappingArtifactDestinationsBeforeMutation(t *testing.
 	}
 }
 
-func TestPlanAllowsSameDestinationInDifferentTargets(t *testing.T) {
-	for _, destinations := range [][]string{
-		{"imported/fixture.json", "imported/fixture.json", "imported/fixture.json"},
-		{"imported/fixture.json", "imported/fixture.json/nested/child.json", "imported"},
-	} {
-		t.Run(strings.Join(destinations, ","), func(t *testing.T) {
-			var artifacts []catalog.Artifact
-			for index, target := range []string{"models", "llama-models", "workflows"} {
-				artifact := testArtifact([]byte("fixture"))
-				artifact.ID, artifact.Target, artifact.Destination = target, target, destinations[index]
-				artifacts = append(artifacts, artifact)
-			}
-			plan, err := Plan(filepath.Join(t.TempDir(), "data"), artifacts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := plan.Validate(); err != nil {
-				t.Fatal(err)
-			}
-			if len(plan.Statuses) != len(artifacts) {
-				t.Fatalf("planned %d independent destinations", len(plan.Statuses))
+func TestPlanRejectsRetiredContentTargets(t *testing.T) {
+	for _, target := range []string{"models", "workflows", ""} {
+		t.Run(target, func(t *testing.T) {
+			artifact := testArtifact([]byte("fixture"))
+			artifact.Target = target
+			if _, err := Plan(filepath.Join(t.TempDir(), "data"), []catalog.Artifact{artifact}); err == nil {
+				t.Fatal("planning accepted a content target without a managed root")
 			}
 		})
 	}

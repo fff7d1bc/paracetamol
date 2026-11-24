@@ -89,8 +89,7 @@ func TestSelectedReferencesUseBuildClosure(t *testing.T) {
 
 func TestAllReferencesContainOnlyCurrentBuildUnits(t *testing.T) {
 	want := []string{
-		config.ContentToolsImage, config.ROCmRuntimeImage, config.ROCmBaseImage,
-		mustApplicationImage(t, "comfyui"), mustApplicationImage(t, "llama-cpp"),
+		config.ContentToolsImage, config.ROCmRuntimeImage, mustApplicationImage(t, "llama-cpp"),
 	}
 	references, err := SelectedReferences("all")
 	if err != nil {

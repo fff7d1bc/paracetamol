@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"paracetamol/internal/catalog"
-	"paracetamol/internal/config"
 	"paracetamol/internal/gateway"
 	"paracetamol/internal/identity"
 	"paracetamol/internal/process"
@@ -145,7 +144,7 @@ func TestBuildAllContinuesAfterIndependentFailure(t *testing.T) {
 		t.Fatal("failed independent build returned success")
 	}
 	output := stdout.String()
-	if !strings.Contains(output, "failed  content-tools") || !strings.Contains(output, "built   llama-cpp") || !strings.Contains(output, "built   comfyui") {
+	if !strings.Contains(output, "failed  content-tools") || !strings.Contains(output, "built   llama-cpp") {
 		t.Fatalf("incomplete partial-success summary:\n%s", output)
 	}
 }
@@ -182,25 +181,6 @@ func TestExplicitRuntimeSentinelsAreRejectedAsUserValues(t *testing.T) {
 				t.Fatal("explicit internal sentinel succeeded")
 			}
 		})
-	}
-}
-
-func TestMissingManagedComfyUIImageOffersCompleteSetupCommands(t *testing.T) {
-	runner := &commandRunner{run: func(command process.Command) process.Result {
-		if len(command.Args) > 0 && command.Args[0] == "info" {
-			return process.Result{Stdout: []byte("true\n")}
-		}
-		return process.Result{Status: 1}
-	}}
-	app, _, _ := testApp(t, runner)
-	application, _ := config.ApplicationByID("comfyui")
-	err := app.startManaged(application, application.Image, nil, nil, "", t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), identity.Command("build", "comfyui")) || !strings.Contains(err.Error(), identity.Command("content", "install", "comfyui", "image")) {
-		t.Fatalf("missing-image guidance = %v", err)
-	}
-	err = app.startManaged(application, "localhost/custom:test", nil, nil, "", t.TempDir())
-	if err == nil || strings.Contains(err.Error(), "Install content:") {
-		t.Fatalf("custom-image guidance = %v", err)
 	}
 }
 
@@ -343,7 +323,7 @@ func TestRequireNoOtherTextEngine(t *testing.T) {
 	}
 	runner = &commandRunner{}
 	app, _, _ = testApp(t, runner)
-	if err := app.requireNoOtherTextEngine("comfyui"); err != nil {
+	if err := app.requireNoOtherTextEngine("content-tools"); err != nil {
 		t.Fatal(err)
 	}
 	if len(runner.commands) != 0 {

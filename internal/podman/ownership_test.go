@@ -24,7 +24,7 @@ func (runner *ownershipRunner) Run(ctx context.Context, command process.Command)
 func (*ownershipRunner) LookPath(string) (string, error) { return "podman", nil }
 
 func ownedLabels() map[string]string {
-	return map[string]string{ManagedContainerLabel: "true", ManagedApplicationLabel: "comfyui", ManagedRoleLabel: "application", ManagedLaunchLabel: strings.Repeat("b", 32)}
+	return map[string]string{ManagedContainerLabel: "true", ManagedApplicationLabel: "llama-cpp", ManagedRoleLabel: "application", ManagedLaunchLabel: strings.Repeat("b", 32)}
 }
 
 func ownershipJSON(t *testing.T, id, name string, labels map[string]string) []byte {
@@ -57,13 +57,13 @@ func TestInspectOwnedContainerRejectsUnreviewedIdentity(t *testing.T) {
 				}
 				return process.Result{Stdout: test.data}, nil
 			}}
-			if target, err := (Client{Runner: runner}).InspectOwnedContainer(context.Background(), "owned", "comfyui", "application"); err == nil || target != nil {
+			if target, err := (Client{Runner: runner}).InspectOwnedContainer(context.Background(), "owned", "llama-cpp", "application"); err == nil || target != nil {
 				t.Fatalf("target=%v err=%v", target, err)
 			}
 		})
 	}
 	for _, change := range []map[string]string{
-		{ManagedContainerLabel: "false"}, {ManagedApplicationLabel: "foreign"}, {ManagedRoleLabel: "unknown"}, {ManagedRoleLabel: "gateway-backend"},
+		{ManagedContainerLabel: "false"}, {ManagedApplicationLabel: "foreign"}, {ManagedApplicationLabel: "comfyui"}, {ManagedRoleLabel: "unknown"}, {ManagedRoleLabel: "gateway-backend"},
 	} {
 		labels := ownedLabels()
 		maps.Copy(labels, change)
@@ -73,7 +73,7 @@ func TestInspectOwnedContainerRejectsUnreviewedIdentity(t *testing.T) {
 			}
 			return process.Result{Stdout: ownershipJSON(t, id, "owned", labels)}, nil
 		}}
-		if _, err := (Client{Runner: runner}).InspectOwnedContainer(context.Background(), "owned", "comfyui", "application"); err == nil {
+		if _, err := (Client{Runner: runner}).InspectOwnedContainer(context.Background(), "owned", "llama-cpp", "application"); err == nil {
 			t.Fatalf("accepted labels %v", labels)
 		}
 	}
@@ -173,7 +173,7 @@ func TestFailedLaunchCleanupPreservesReplacementAfterMatchingLabelProbe(t *testi
 		}
 		return process.Result{Stdout: ownershipJSON(t, strings.Repeat("d", 64), "owned", labels)}, nil
 	}}
-	if err := (Client{Runner: runner}).RemoveLaunchContainer(context.Background(), "owned", "comfyui", "application", token, 1); err != nil {
+	if err := (Client{Runner: runner}).RemoveLaunchContainer(context.Background(), "owned", "llama-cpp", "application", token, 1); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"paracetamol/internal/catalog"
 	"paracetamol/internal/config"
 	"paracetamol/internal/content"
 	"paracetamol/internal/podman"
@@ -20,6 +21,10 @@ func TestRuntimeCannotMutateDuringCleanupApproval(t *testing.T) {
 			base := gatewayOwnershipHome(t)
 			root := filepath.Join(base, "data")
 			writeOwnershipSentinel(t, filepath.Join(cleanupInstallTarget(root, scope), "sentinel"))
+			model := filepath.Join(base, "fixture.gguf")
+			if err := os.WriteFile(model, []byte("fixture"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			cleanup, _, _ := testApp(t, &commandRunner{run: gatewayOwnershipPodman})
 			cleanup.Environment = map[string]string{"HOME": base}
 			cleanup.Stdin = preflightTerminalReader{Reader: strings.NewReader("yes\n")}
@@ -36,16 +41,24 @@ func TestRuntimeCannotMutateDuringCleanupApproval(t *testing.T) {
 			waitCleanupInstallPause(t, writer)
 			for _, shape := range []string{"real", "root-alias", "ancestor-alias"} {
 				selected := cleanupInstallSelection(t, base, root, shape)
-				for _, mode := range []string{"comfyui", "shell-comfyui", "shell-llama-cpp"} {
+				for _, mode := range []string{"llama-cpp", "shell-llama-cpp"} {
 					runner := &commandRunner{run: gatewayOwnershipPodman}
 					app, _, _ := testApp(t, runner)
 					app.Environment = cleanup.Environment
-					args := []string{"run", "comfyui", "--profile", "cpu", "--detach", "--data-dir", selected}
+					app.catalog = &catalog.Catalog{}
+					args := []string{"run", "llama-cpp", "server", "--model", model, "--profile", "cpu", "--detach", "--data-dir", selected}
 					if strings.HasPrefix(mode, "shell-") {
 						args = []string{"shell", strings.TrimPrefix(mode, "shell-"), "--data-dir", selected}
 					}
-					if err := app.Dispatch(args); !errors.Is(err, storage.ErrMutationBusy) {
-						t.Fatalf("%s through %s crossed cleanup admission: %v", mode, shape, err)
+					err := app.Dispatch(args)
+					if mode == "shell-llama-cpp" {
+						if !errors.Is(err, storage.ErrMutationBusy) {
+							t.Fatalf("%s through %s crossed cleanup admission: %v", mode, shape, err)
+						}
+					} else if err == nil || !strings.Contains(err.Error(), "already running") {
+						// A direct server also needs the local-operation lease,
+						// which the approved cleanup retains.
+						t.Fatalf("%s through %s crossed operation admission: %v", mode, shape, err)
 					}
 					for _, command := range runner.commands {
 						if len(command.Args) > 0 && (command.Args[0] == "run" || command.Args[0] == "create" || command.Args[0] == "start") {
@@ -59,7 +72,7 @@ func TestRuntimeCannotMutateDuringCleanupApproval(t *testing.T) {
 					}
 				}
 			}
-			if _, err := os.Stat((storage.Layout{Root: root}).Application("comfyui")); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join((storage.Layout{Root: root}).Application("llama-cpp"), "home")); !os.IsNotExist(err) {
 				t.Fatalf("blocked runtime prepared application data: %v", err)
 			}
 		})
@@ -67,11 +80,11 @@ func TestRuntimeCannotMutateDuringCleanupApproval(t *testing.T) {
 }
 
 func TestPublishedRuntimeRemainsVisibleToCleanupWithoutBlockingContent(t *testing.T) {
-	for _, mode := range []string{"comfyui", "shell-comfyui", "shell-llama-cpp"} {
+	for _, mode := range []string{"llama-cpp", "shell-llama-cpp"} {
 		t.Run(mode, func(t *testing.T) {
 			base := gatewayOwnershipHome(t)
 			root := filepath.Join(base, "data")
-			application, role := "comfyui", "application"
+			application, role := "llama-cpp", "application"
 			if strings.HasPrefix(mode, "shell-") {
 				application, role = strings.TrimPrefix(mode, "shell-"), "shell"
 			}
@@ -79,6 +92,9 @@ func TestPublishedRuntimeRemainsVisibleToCleanupWithoutBlockingContent(t *testin
 			registered, launch := false, ""
 			var app *App
 			runner := &commandRunner{run: func(command process.Command) process.Result {
+				if command.Name == "git" {
+					return process.Result{Status: 1}
+				}
 				switch command.Args[0] {
 				case "info":
 					return process.Result{Stdout: []byte("true")}
@@ -115,7 +131,9 @@ func TestPublishedRuntimeRemainsVisibleToCleanupWithoutBlockingContent(t *testin
 					for _, scope := range []string{"data", "caches", "downloads"} {
 						cleanup, _, _ := testApp(t, app.Runner)
 						cleanup.Environment = app.Environment
-						if err := cleanup.commandCleanup([]string{scope, "--data-dir", root, "--yes"}); err == nil || !strings.Contains(err.Error(), "managed containers are still present") {
+						// The in-flight launch still holds the operation lease;
+						// either admission layer must refuse persistence cleanup.
+						if err := cleanup.commandCleanup([]string{scope, "--data-dir", root, "--yes"}); err == nil || !strings.Contains(err.Error(), "already running") && !strings.Contains(err.Error(), "managed containers are still present") {
 							t.Fatalf("published runtime invisible to %s: %v", scope, err)
 						}
 					}
@@ -127,7 +145,12 @@ func TestPublishedRuntimeRemainsVisibleToCleanupWithoutBlockingContent(t *testin
 			}}
 			app, _, _ = testApp(t, runner)
 			app.Environment = map[string]string{"HOME": base}
-			args := []string{"run", "comfyui", "--profile", "cpu", "--detach", "--data-dir", root}
+			app.catalog = &catalog.Catalog{}
+			model := filepath.Join(base, "fixture.gguf")
+			if err := os.WriteFile(model, []byte("fixture"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"run", "llama-cpp", "server", "--model", model, "--profile", "cpu", "--detach", "--data-dir", root}
 			if role == "shell" {
 				args = []string{"shell", application, "--data-dir", root}
 			}
@@ -136,6 +159,15 @@ func TestPublishedRuntimeRemainsVisibleToCleanupWithoutBlockingContent(t *testin
 			}
 			if !registered {
 				t.Fatal("fixture never published runtime")
+			}
+			// Once the owning command released the lease, the published
+			// container still blocks persistence cleanup.
+			for _, scope := range []string{"data", "caches", "downloads"} {
+				cleanup, _, _ := testApp(t, runner)
+				cleanup.Environment = app.Environment
+				if err := cleanup.commandCleanup([]string{scope, "--data-dir", root, "--yes"}); err == nil || !strings.Contains(err.Error(), "managed containers are still present") {
+					t.Fatalf("published runtime invisible to %s: %v", scope, err)
+				}
 			}
 		})
 	}

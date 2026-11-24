@@ -14,7 +14,6 @@ func TestContainerfilePrerequisiteImagesMatchRegistry(t *testing.T) {
 	}
 	for argument, identifier := range map[string]BuildID{
 		"ROCM_RUNTIME_IMAGE": BuildRuntime,
-		"ROCM_BASE_IMAGE":    BuildPyTorchBase,
 	} {
 		unit, ok := BuildUnitByID(string(identifier))
 		if !ok || !strings.Contains(string(containerfile), "\nARG "+argument+"="+unit.Image+"\n") {
@@ -38,7 +37,7 @@ func TestLlamaGuideActionsUseRecommendedSelection(t *testing.T) {
 }
 
 func TestManagedApplicationSet(t *testing.T) {
-	want := []string{"comfyui", "llama-cpp"}
+	want := []string{"llama-cpp"}
 	got := All()
 	if len(got) != len(want) {
 		t.Fatalf("applications=%v", got)
@@ -48,7 +47,7 @@ func TestManagedApplicationSet(t *testing.T) {
 			t.Fatalf("application[%d]=%s, want %s", i, got[i].ID, id)
 		}
 	}
-	for _, retired := range []string{"dwarfstar"} {
+	for _, retired := range []string{"dwarfstar", "comfyui"} {
 		if _, ok := ByID(retired); ok {
 			t.Fatalf("retired application %s is still registered", retired)
 		}
@@ -65,11 +64,11 @@ func TestRegistryAndBuildClosure(t *testing.T) {
 	if err := Validate(); err != nil {
 		t.Fatal(err)
 	}
-	closure, err := BuildClosure([]BuildID{BuildComfyUI, BuildLlamaCPP, BuildContentTools})
+	closure, err := BuildClosure([]BuildID{BuildLlamaCPP, BuildContentTools})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []BuildID{BuildRuntime, BuildPyTorchBase, BuildComfyUI, BuildLlamaCPP, BuildContentTools}
+	want := []BuildID{BuildRuntime, BuildLlamaCPP, BuildContentTools}
 	if len(closure) != len(want) {
 		t.Fatalf("closure length = %d, want %d", len(closure), len(want))
 	}
@@ -85,10 +84,10 @@ func TestRegistryReturnsDefensiveCopies(t *testing.T) {
 	applications[0].Modes[0] = "mutated"
 	applications[0].AfterBuild[0].Arguments[0] = "mutated"
 	units := BuildUnits()
-	units[1].Prerequisites[0] = BuildContentTools
+	units[2].Prerequisites[0] = BuildContentTools
 
-	spec, _ := ByID(string(ComfyUI))
-	unit, _ := BuildUnitByID(string(BuildPyTorchBase))
+	spec, _ := ByID(string(LlamaCPP))
+	unit, _ := BuildUnitByID(string(BuildLlamaCPP))
 	if spec.Modes[0] == "mutated" || spec.AfterBuild[0].Arguments[0] == "mutated" || unit.Prerequisites[0] != BuildRuntime {
 		t.Fatal("caller mutation escaped the registry boundary")
 	}

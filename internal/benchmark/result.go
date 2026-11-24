@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -22,6 +23,17 @@ func Identifier() string {
 		return fmt.Sprintf("%08x", time.Now().UTC().UnixNano())
 	}
 	return hex.EncodeToString(bytes[:])
+}
+
+// PortAvailable reserves the loopback port for the caller's own server. The
+// probe is inherently racy, but it keeps an ordinary port collision from
+// becoming a failed benchmark launch.
+func PortAvailable(port int) error {
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return fmt.Errorf("benchmark port %d is unavailable: %w", port, err)
+	}
+	return listener.Close()
 }
 
 func DefaultPath(directory, suffix string) string {

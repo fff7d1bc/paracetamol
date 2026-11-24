@@ -2,7 +2,6 @@ package cli
 
 import (
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,11 +28,13 @@ import (
 	"paracetamol/internal/ui"
 )
 
-const acceptanceSchema = "paracetamol.hardware-acceptance.v3"
+const acceptanceSchema = "paracetamol.hardware-acceptance.v4"
 
 type acceptanceCase struct {
 	id, description, application, bundle string
-	visual                               bool
+	// reason is recorded on a passing case whose check is deferred to another
+	// command, so the report never implies a containerized GPU probe ran.
+	reason string
 }
 
 type acceptanceImageIdentity struct {
@@ -44,7 +46,6 @@ type acceptanceImageIdentity struct {
 type acceptanceBundleIdentity struct {
 	ID        string            `json:"id"`
 	Artifacts map[string]string `json:"artifacts"`
-	Workflow  string            `json:"workflow,omitempty"`
 }
 
 type acceptanceDefinition struct {
@@ -53,7 +54,6 @@ type acceptanceDefinition struct {
 	RenderNode      string                     `json:"render_node"`
 	MemoryPolicy    string                     `json:"memory_policy"`
 	KernelPolicy    string                     `json:"kernel_policy"`
-	Port            int                        `json:"port"`
 	ProjectRevision string                     `json:"project_revision"`
 	Images          []acceptanceImageIdentity  `json:"images"`
 	Bundles         []acceptanceBundleIdentity `json:"bundles"`
@@ -65,7 +65,6 @@ type acceptanceEntry struct {
 	Description      string               `json:"description"`
 	Application      string               `json:"application,omitempty"`
 	Bundle           string               `json:"bundle,omitempty"`
-	Visual           bool                 `json:"visual"`
 	Status           string               `json:"status"`
 	Attempts         int                  `json:"attempts"`
 	StartedAt        string               `json:"started_at,omitempty"`
@@ -118,13 +117,10 @@ func (app *App) commandAcceptance(args []string) error {
 	set.Var(&nodes, "render-node", "exact GPU render node")
 	set.Var(&applications, "application", "limit application workload; repeatable")
 	dataFlag := set.String("data-dir", "", "persistent data directory")
-	portText := set.String("port", "8190", "private ComfyUI smoke port")
 	output := set.String("output", "", "new acceptance checkpoint with a .json extension")
 	resume := set.String("resume", "", "resume a compatible .json acceptance checkpoint")
 	prepare := set.Bool("prepare", false, "build missing images and install smoke content")
 	dryRun := set.Bool("dry-run", false, "show preparation and smoke cases")
-	nonInteractive := set.Bool("non-interactive", false, "do not prompt for visual review")
-	acceptLicense := set.Bool("accept-license", false, "accept model agreements")
 	acknowledgeRisk := set.Bool("acknowledge-license-risk", false, "allow NOASSERTION smoke content")
 	memory := set.String("memory-policy", "balanced", "balanced or conservative")
 	kernel := set.String("kernel-policy", "default", "default or experimental")
@@ -170,7 +166,7 @@ func (app *App) commandAcceptance(args []string) error {
 		return err
 	}
 	for _, application := range applications {
-		if err := requireChoice(application, "application", "comfyui", "llama-cpp"); err != nil {
+		if err := requireChoice(application, "application", "llama-cpp"); err != nil {
 			return err
 		}
 	}
@@ -187,12 +183,8 @@ func (app *App) commandAcceptance(args []string) error {
 	if len(selectedNodes) != 1 {
 		return controlerr.Usage("acceptance requires exactly one render node")
 	}
-	port, err := config.ValidatePort(*portText)
-	if err != nil {
-		return err
-	}
 	if *resume != "" {
-		if result.Definition.RenderNode != selectedNodes[0] || result.Definition.MemoryPolicy != *memory || result.Definition.KernelPolicy != *kernel || result.Definition.Port != port {
+		if result.Definition.RenderNode != selectedNodes[0] || result.Definition.MemoryPolicy != *memory || result.Definition.KernelPolicy != *kernel {
 			return controlerr.New("acceptance checkpoint does not match the requested render node or runtime policy")
 		}
 		if *profileFlag != "auto" && result.Definition.Profile != *profileFlag {
@@ -210,9 +202,6 @@ func (app *App) commandAcceptance(args []string) error {
 	cases := selectedAcceptanceCases(applications)
 	if *dryRun {
 		requiredBundles := acceptanceBundles(managed, cases)
-		if err := app.requireBenchmarkAgreements(managed, requiredBundles, *acceptLicense, true, *nonInteractive); err != nil {
-			return err
-		}
 		terminal := app.terminal(app.Stdout)
 		fmt.Fprintln(app.Stdout, terminal.Heading("Hardware acceptance"))
 		writeDetailRows(app.Stdout, terminal, [][2]string{{"Profile", *profileFlag}, {"Render node", selectedNodes[0]}, {"Data", dataRoot}})
@@ -248,8 +237,8 @@ func (app *App) commandAcceptance(args []string) error {
 		}
 		return nil
 	}
-	// Retain exclusion through preparation, inter-case gaps, visual review
-	// and final reports, not only while a workload container exists.
+	// Retain exclusion through preparation, inter-case gaps and final reports,
+	// not only while a workload container exists.
 	operation, err := gateway.AcquireLocalOperation(app.Environment, "hardware acceptance")
 	if err != nil {
 		return err
@@ -258,49 +247,18 @@ func (app *App) commandAcceptance(args []string) error {
 	if err := app.podman().RequireRootless(app.Context); err != nil {
 		return err
 	}
-	basePresent, err := app.podman().Exists(app.Context, "image", config.ROCmBaseImage)
+	detected, architecture, err := acceptanceProfile(selectedNodes)
 	if err != nil {
 		return err
-	}
-	if !basePresent && *prepare {
-		if err := app.commandBuild([]string{"pytorch-base"}); err != nil {
-			return err
-		}
-	} else if !basePresent {
-		return controlerr.New("acceptance image is missing: %s (repeat with --prepare)", config.ROCmBaseImage)
-	}
-	baseImageID, err := app.podman().Capture(app.Context, []string{"image", "inspect", "--format", "{{.Id}}", config.ROCmBaseImage}, "inspect acceptance base image")
-	if err != nil {
-		return err
-	}
-	gpuResult, err := app.run(runtime.GPUDiagnosticCommand(config.ROCmBaseImage, selectedNodes), true)
-	if err != nil {
-		return err
-	}
-	hardware, err := runtime.ParseGPUDiagnostic(string(gpuResult.Stdout))
-	if err != nil {
-		return err
-	}
-	detected, ok := platform.ProfileForArchitecture(hardware["Architecture"])
-	if !ok {
-		return controlerr.New("acceptance does not support architecture %s", hardware["Architecture"])
 	}
 	if *profileFlag != "auto" && detected.ID != *profileFlag {
 		return controlerr.New("detected profile %s does not match requested %s", detected.ID, *profileFlag)
 	}
-	if result, err := app.run(runtime.CPUIsolationDiagnosticCommand(config.ROCmBaseImage), true); err != nil || !strings.Contains(string(result.Stdout), "CPU device isolation: passed") {
-		if err != nil {
-			return err
-		}
-		return controlerr.New("CPU device-isolation probe returned incomplete output")
-	}
+	hardware := map[string]string{"Architecture": architecture, "Profile": detected.ID}
 	requiredBundles := acceptanceBundles(managed, cases)
-	if err := app.requireBenchmarkAgreements(managed, requiredBundles, *acceptLicense, false, *nonInteractive); err != nil {
-		return err
-	}
 	images := acceptanceImages(cases)
 	if *prepare {
-		for _, image := range images[1:] {
+		for _, image := range images {
 			present, err := app.podman().Exists(app.Context, "image", image.image)
 			if err != nil {
 				return err
@@ -316,9 +274,6 @@ func (app *App) commandAcceptance(args []string) error {
 				continue
 			}
 			arguments := []string{bundle.ID, "--data-dir", dataRoot, "--non-interactive"}
-			if *acceptLicense {
-				arguments = append(arguments, "--accept-license")
-			}
 			if *acknowledgeRisk {
 				arguments = append(arguments, "--acknowledge-license-risk")
 			}
@@ -349,12 +304,9 @@ func (app *App) commandAcceptance(args []string) error {
 		}
 		imageIdentities = append(imageIdentities, acceptanceImageIdentity{Target: image.target, Reference: image.image, ID: identifier})
 	}
-	if len(imageIdentities) == 0 || imageIdentities[0].ID != baseImageID {
-		return controlerr.New("acceptance base image identity changed during preparation")
-	}
 	bundleIdentities := make([]acceptanceBundleIdentity, 0, len(requiredBundles))
 	for _, bundle := range requiredBundles {
-		identity := acceptanceBundleIdentity{ID: bundle.ID, Artifacts: make(map[string]string), Workflow: bundle.Workflow}
+		identity := acceptanceBundleIdentity{ID: bundle.ID, Artifacts: make(map[string]string)}
 		for _, artifactID := range bundle.Artifacts {
 			identity.Artifacts[artifactID] = managed.Artifacts[artifactID].SHA256
 		}
@@ -362,7 +314,7 @@ func (app *App) commandAcceptance(args []string) error {
 	}
 	definition := acceptanceDefinition{
 		Profile: detected.ID, Architecture: hardware["Architecture"], RenderNode: selectedNodes[0],
-		MemoryPolicy: *memory, KernelPolicy: *kernel, Port: port, ProjectRevision: sourceIdentity,
+		MemoryPolicy: *memory, KernelPolicy: *kernel, ProjectRevision: sourceIdentity,
 		Images: imageIdentities, Bundles: bundleIdentities, Cases: acceptanceCaseIDs(cases),
 	}
 	fingerprint, err := jsonDigest(definition)
@@ -385,7 +337,7 @@ func (app *App) commandAcceptance(args []string) error {
 	} else {
 		entries := make([]acceptanceEntry, 0, len(cases))
 		for _, candidate := range cases {
-			entries = append(entries, acceptanceEntry{Identifier: candidate.id, Description: candidate.description, Application: candidate.application, Bundle: candidate.bundle, Visual: candidate.visual, Status: "pending", Artifacts: []acceptanceArtifact{}})
+			entries = append(entries, acceptanceEntry{Identifier: candidate.id, Description: candidate.description, Application: candidate.application, Bundle: candidate.bundle, Status: "pending", Artifacts: []acceptanceArtifact{}})
 		}
 		result = acceptanceResult{Schema: acceptanceSchema, SuiteID: time.Now().UTC().Format("20060102T150405Z") + "-" + benchmark.Identifier(), Fingerprint: fingerprint, Definition: definition, Status: "running", StartedAt: benchmark.Timestamp(), Hardware: hardware, Cases: entries}
 		if err := benchmark.WriteNewCheckpoint(resultPath, result); err != nil {
@@ -398,39 +350,21 @@ func (app *App) commandAcceptance(args []string) error {
 		if !ok {
 			return controlerr.New("acceptance checkpoint contains unknown case %q", entry.Identifier)
 		}
-		if entry.Status == "blocked" && candidate.visual && artifactsAvailable(entry.Artifacts) {
-			entry.Status = "review"
-		}
-		if entry.Status == "pass" || entry.Status == "review" {
+		if entry.Status == "pass" {
+			// Reapply a deferred-check explanation lost by an interrupted
+			// post-attempt checkpoint; the final write persists it.
+			if candidate.reason != "" {
+				entry.Reason = candidate.reason
+			}
 			continue
 		}
 		if err := runAcceptanceAttempt(resultPath, &result, index, func(attemptID string) ([]string, error) {
-			return app.runAcceptanceCase(managed, candidate, dataRoot, detected.ID, selectedNodes[0], port, attemptID, *memory, *kernel)
+			return app.runAcceptanceCase(managed, candidate, dataRoot, detected.ID, selectedNodes[0], attemptID)
 		}); err != nil {
 			return err
 		}
-	}
-	for index := range result.Cases {
-		entry := &result.Cases[index]
-		if entry.Status != "review" {
-			continue
-		}
-		candidate, _ := findAcceptanceCase(cases, entry.Identifier)
-		accepted := false
-		if !*nonInteractive {
-			var promptErr error
-			accepted, promptErr = app.confirmVisual(candidate, entry.Artifacts)
-			if promptErr != nil {
-				return checkpointThenReturn(resultPath, result, promptErr)
-			}
-		}
-		if !accepted {
-			entry.Status, entry.Reason = "blocked", "generated artifact requires successful visual review"
-		} else {
-			entry.Status, entry.Reason = "pass", ""
-		}
-		if err := benchmark.WriteCheckpoint(resultPath, result); err != nil {
-			return err
+		if candidate.reason != "" && result.Cases[index].Status == "pass" {
+			result.Cases[index].Reason = candidate.reason
 		}
 	}
 	result.Status, result.FinishedAt = "pass", benchmark.Timestamp()
@@ -488,8 +422,6 @@ func runAcceptanceAttempt(path string, result *acceptanceResult, index int, run 
 	entry.WallSeconds, entry.FinishedAt, entry.Artifacts = time.Since(started).Seconds(), benchmark.Timestamp(), artifacts
 	if caseErr != nil {
 		entry.Status, entry.Reason = "fail", checkpointDiagnostic(caseErr)
-	} else if entry.Visual {
-		entry.Status = "review"
 	} else {
 		entry.Status = "pass"
 	}
@@ -508,11 +440,11 @@ func validateAcceptanceResult(result acceptanceResult, cases []acceptanceCase) e
 	}
 	for index, entry := range result.Cases {
 		candidate := cases[index]
-		if entry.Identifier != candidate.id || entry.Description != candidate.description || entry.Application != candidate.application || entry.Bundle != candidate.bundle || entry.Visual != candidate.visual {
+		if entry.Identifier != candidate.id || entry.Description != candidate.description || entry.Application != candidate.application || entry.Bundle != candidate.bundle {
 			return controlerr.New("acceptance checkpoint case %d has invalid metadata", index+1)
 		}
-		if entry.Status == "pass" || entry.Status == "review" || entry.Status == "blocked" {
-			needsEvidence := candidate.id == "comfyui-image" || candidate.id == "comfyui-video" || candidate.id == "llama-cpp"
+		if entry.Status == "pass" || entry.Status == "blocked" {
+			needsEvidence := candidate.id == "llama-cpp"
 			if needsEvidence && len(entry.Artifacts) == 0 {
 				return controlerr.New("acceptance checkpoint case %q lacks result evidence", entry.Identifier)
 			}
@@ -535,7 +467,7 @@ func validateAcceptanceEnvelope(result acceptanceResult) error {
 	if err != nil || digest != result.Fingerprint {
 		return controlerr.New("acceptance checkpoint definition does not match its fingerprint")
 	}
-	allowedStatus := map[string]bool{"pending": true, "running": true, "pass": true, "fail": true, "review": true, "blocked": true}
+	allowedStatus := map[string]bool{"pending": true, "running": true, "pass": true, "fail": true, "blocked": true}
 	seen := make(map[string]bool, len(result.Cases))
 	for _, entry := range result.Cases {
 		if entry.Identifier == "" || seen[entry.Identifier] || !allowedStatus[entry.Status] || entry.Attempts < 0 || unsafeCheckpointText(entry.Reason) {
@@ -626,22 +558,40 @@ func captureAcceptanceArtifact(path string) (acceptanceArtifact, error) {
 }
 
 func selectedAcceptanceCases(applications []string) []acceptanceCase {
-	all := []acceptanceCase{{"host-gpu", "GPU operation and exact device isolation", "", "", false}, {"comfyui-image", "ComfyUI Qwen Image FP8 Lightning generation", "comfyui", "qwen-image-2512-fp8-lightning", true}, {"comfyui-video", "ComfyUI Wan 2.2 FP8 Lightning five-frame generation", "comfyui", "wan-2.2-t2v-14b-fp8-lightning", true}, {"llama-cpp", "llama.cpp Qwen3 0.6B GPU offload benchmark", "llama-cpp", "llama-qwen-qwen3-0.6b-q8-0", false}}
+	all := []acceptanceCase{
+		{
+			id: "host-gpu", description: "Host device access and GPU profile detection",
+			reason: "Host render-node access and profile identity were verified directly; container GPU execution is covered by the llama-cpp case and doctor",
+		},
+		{id: "llama-cpp", description: "llama.cpp Qwen3 0.6B GPU offload benchmark", application: "llama-cpp", bundle: "llama-qwen-qwen3-0.6b-q8-0"},
+	}
 	if len(applications) == 0 {
 		return all
 	}
 	selected := []acceptanceCase{all[0]}
 	for _, candidate := range all[1:] {
-		if containsString(applications, candidate.application) {
+		if slices.Contains(applications, candidate.application) {
 			selected = append(selected, candidate)
 		}
 	}
 	return selected
 }
 
+// acceptanceProfile derives the hardware identity from host KFD topology. No
+// managed image is required, so a host without a built application image still
+// fails here on the real device set rather than on an image probe.
+func acceptanceProfile(renderNodes []string) (platform.Profile, string, error) {
+	detected := platform.ModelProfile("auto", renderNodes)
+	profile, ok := platform.LookupProfile(detected)
+	if !ok || len(profile.Architectures) == 0 {
+		return platform.Profile{}, "", controlerr.New("cannot detect a supported GPU profile for %s; run %q", renderNodes[0], identity.Command("doctor", "--render-node", renderNodes[0]))
+	}
+	return profile, profile.Architectures[0], nil
+}
+
 func acceptanceImages(cases []acceptanceCase) []struct{ target, image string } {
-	images := []struct{ target, image string }{{"pytorch-base", config.ROCmBaseImage}}
-	seen := map[string]bool{config.ROCmBaseImage: true}
+	var images []struct{ target, image string }
+	seen := make(map[string]bool)
 	for _, candidate := range cases {
 		if candidate.application == "" {
 			continue
@@ -684,39 +634,17 @@ func findAcceptanceCase(cases []acceptanceCase, identifier string) (acceptanceCa
 	return acceptanceCase{}, false
 }
 
-func (app *App) runAcceptanceCase(managed catalog.Catalog, candidate acceptanceCase, dataRoot, profile, renderNode string, port int, attemptID, memory, kernel string) ([]string, error) {
+func (app *App) runAcceptanceCase(managed catalog.Catalog, candidate acceptanceCase, dataRoot, profile, renderNode, attemptID string) ([]string, error) {
 	switch candidate.id {
 	case "host-gpu":
-		return []string{}, nil
-	case "comfyui-image", "comfyui-video":
-		transform := benchmark.SmokeImagePrompt
-		extension := ".png"
-		if candidate.id == "comfyui-video" {
-			transform, extension = benchmark.SmokeVideoPrompt, ".mp4"
-		}
-		runID := "acceptance-" + attemptID + "-" + candidate.id
-		path, _, err := app.executeComfyBenchmark(managed, managed.Bundles[candidate.bundle], comfyBenchmarkOptions{profile: profile, dataRoot: dataRoot, image: configApplicationImage("comfyui"), renderNode: renderNode, port: port, runs: 1, seed: 10, memoryPolicy: memory, kernelPolicy: kernel, cacheMode: "persistent", acceptLicense: true, transform: transform}, runID)
-		if err != nil {
-			if path != "" {
-				return []string{path}, err
-			}
+		// The host device set was resolved for the whole suite; repeat the exact
+		// access check so this case fails independently. It deliberately has no
+		// containerized probe: container GPU execution is covered by the
+		// llama-cpp case and doctor, which the case reason records.
+		if err := platform.CheckAMDDeviceAccess([]string{renderNode}); err != nil {
 			return nil, err
 		}
-		outputRoot := filepath.Join((storage.Layout{Root: dataRoot}).Application("comfyui"), "output", identity.StateNamespace+"-benchmarks", runID)
-		var outputs []string
-		_ = filepath.WalkDir(outputRoot, func(path string, entry os.DirEntry, walkErr error) error {
-			if walkErr == nil && !entry.IsDir() && strings.EqualFold(filepath.Ext(path), extension) {
-				outputs = append(outputs, path)
-			}
-			return walkErr
-		})
-		if len(outputs) != 1 {
-			return append(outputs, path), fmt.Errorf("%s expected one %s output, found %d", candidate.id, extension, len(outputs))
-		}
-		if err := validateMedia(outputs[0], extension); err != nil {
-			return []string{outputs[0], path}, err
-		}
-		return []string{outputs[0], path}, nil
+		return []string{}, nil
 	case "llama-cpp":
 		preset := managed.LlamaPresets["qwen-qwen3-0.6b-q8-0"]
 		artifact := managed.Artifacts[preset.Artifact]
@@ -744,42 +672,6 @@ func (app *App) runAcceptanceCase(managed catalog.Catalog, candidate acceptanceC
 	default:
 		return nil, fmt.Errorf("unknown acceptance case %q", candidate.id)
 	}
-}
-
-func validateMedia(path, extension string) error {
-	handle, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer handle.Close()
-	header := make([]byte, 64)
-	read, _ := handle.Read(header)
-	status, err := handle.Stat()
-	if err != nil || status.Size() < 1024 {
-		return fmt.Errorf("generated media is unexpectedly small: %s", path)
-	}
-	if extension == ".png" {
-		if read < 24 || string(header[:8]) != "\x89PNG\r\n\x1a\n" || binary.BigEndian.Uint32(header[16:20]) < 64 || binary.BigEndian.Uint32(header[20:24]) < 64 {
-			return fmt.Errorf("generated output is not a valid PNG: %s", path)
-		}
-	} else if !strings.Contains(string(header[:read]), "ftyp") {
-		return fmt.Errorf("generated output is not a valid MP4: %s", path)
-	}
-	return nil
-}
-
-func (app *App) confirmVisual(candidate acceptanceCase, artifacts []acceptanceArtifact) (bool, error) {
-	terminal := app.terminal(app.Stdout)
-	fmt.Fprintf(app.Stdout, "%s\n", terminal.Heading("Visual review required for "+candidate.id+":"))
-	for _, artifact := range artifacts {
-		fmt.Fprintf(app.Stdout, "  %s\n", artifact.Path)
-	}
-	answer, err := app.promptLine("Does the generated artifact pass the documented smoke criteria? [y/N] ", true)
-	if err != nil {
-		return false, err
-	}
-	answer = strings.ToLower(answer)
-	return answer == "y" || answer == "yes", nil
 }
 
 func readAcceptanceResult(path string, result *acceptanceResult) error {

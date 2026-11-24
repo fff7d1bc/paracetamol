@@ -14,13 +14,10 @@ type ID string
 type BuildID string
 
 const (
-	ComfyUI  ID = "comfyui"
 	LlamaCPP ID = "llama-cpp"
 
 	BuildRuntime      BuildID = "runtime"
-	BuildPyTorchBase  BuildID = "pytorch-base"
 	BuildContentTools BuildID = "content-tools"
-	BuildComfyUI      BuildID = "comfyui"
 	BuildLlamaCPP     BuildID = "llama-cpp"
 )
 
@@ -44,7 +41,6 @@ type Spec struct {
 	Shell         bool
 	Logs          bool
 	MultiGPU      bool
-	PyTorchBase   bool
 	AfterBuild    []Action
 	AfterContent  []Action
 }
@@ -59,15 +55,6 @@ type BuildUnit struct {
 }
 
 var specs = []Spec{
-	{
-		ID: string(ComfyUI), DisplayName: "ComfyUI",
-		Summary:       "image and video generation with curated workflows",
-		Image:         identity.Image("comfyui-ubuntu26.04-rocm10.1-0.28.0-r16"),
-		ContainerName: identity.Container("comfyui"), Build: BuildComfyUI, Port: 8188,
-		RuntimeFamily: platform.RuntimeROCm, Modes: []string{"server"}, Shell: true, Logs: true, MultiGPU: true, PyTorchBase: true,
-		AfterBuild:   []Action{{Arguments: []string{"content", "install", "comfyui"}, Description: "choose a reviewed ComfyUI recipe"}},
-		AfterContent: []Action{{Arguments: []string{"run", "comfyui"}, Description: "start the private web application"}},
-	},
 	{
 		ID: string(LlamaCPP), DisplayName: "llama.cpp",
 		Summary:       "local GGUF inference, routing, and native throughput tests",
@@ -84,10 +71,8 @@ var specs = []Spec{
 
 var units = []BuildUnit{
 	{ID: BuildRuntime, DisplayName: "minimal ROCm runtime", Target: "rocm-runtime", Image: identity.Image("runtime-ubuntu26.04-rocm10.1-r6")},
-	{ID: BuildPyTorchBase, DisplayName: "ROCm/PyTorch base", Target: "rocm-base", Image: identity.Image("base-ubuntu26.04-rocm10.1-torch2.14-r10"), Prerequisites: []BuildID{BuildRuntime}},
 	{ID: BuildContentTools, DisplayName: "content tools", Target: "content-tools", Image: identity.Image("content-ubuntu26.04-huggingface2.4-r4")},
-	{ID: BuildComfyUI, DisplayName: "ComfyUI", Target: "comfyui", Image: specs[0].Image, Prerequisites: []BuildID{BuildPyTorchBase}, Application: string(ComfyUI)},
-	{ID: BuildLlamaCPP, DisplayName: "llama.cpp", Target: "llama-cpp", Image: specs[1].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(LlamaCPP)},
+	{ID: BuildLlamaCPP, DisplayName: "llama.cpp", Target: "llama-cpp", Image: specs[0].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(LlamaCPP)},
 }
 
 func All() []Spec {
@@ -235,9 +220,6 @@ func Validate() error {
 		if unit.Application != spec.ID || unit.Image != spec.Image {
 			return fmt.Errorf("application %q and build unit %q disagree", spec.ID, spec.Build)
 		}
-		if spec.PyTorchBase && !containsBuildID(unit.Prerequisites, BuildPyTorchBase) {
-			return fmt.Errorf("application %q declares PyTorch without the PyTorch base prerequisite", spec.ID)
-		}
 	}
 	allBuilds := make([]BuildID, 0, len(units))
 	for _, unit := range units {
@@ -245,13 +227,4 @@ func Validate() error {
 	}
 	_, err := BuildClosure(allBuilds)
 	return err
-}
-
-func containsBuildID(values []BuildID, expected BuildID) bool {
-	for _, value := range values {
-		if value == expected {
-			return true
-		}
-	}
-	return false
 }

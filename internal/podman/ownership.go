@@ -83,12 +83,10 @@ func reviewedOwnership(labels map[string]string) bool {
 		return false
 	}
 	switch labels[ManagedApplicationLabel] {
-	case "comfyui", "llama-cpp":
+	case "llama-cpp":
 		switch labels[ManagedRoleLabel] {
-		case "application", "benchmark", "shell":
+		case "application", "benchmark", "shell", "gateway-backend":
 			return true
-		case "gateway-backend":
-			return labels[ManagedApplicationLabel] == "llama-cpp"
 		}
 	case "":
 		return labels[ManagedRoleLabel] == "download" || labels[ManagedRoleLabel] == "diagnostic"

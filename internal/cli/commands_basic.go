@@ -33,7 +33,7 @@ import (
 
 func (app *App) commandBuild(args []string) error {
 	set := app.flags("build", "Usage: "+identity.Command("build", "[TARGET]", "[--no-layer-cache | --no-cache]", "[--image TAG]"))
-	set.Argument("TARGET", "all, runtime, pytorch-base, content-tools, comfyui, llama-cpp")
+	set.Argument("TARGET", "all, runtime, content-tools, llama-cpp")
 	noLayerCache := set.Bool("no-layer-cache", false, "rebuild selected image layers")
 	noCache := set.Bool("no-cache", false, "cold-build selected images and prerequisites")
 	image := set.String("image", "", "override the selected image tag")
@@ -62,7 +62,6 @@ func (app *App) commandBuild(args []string) error {
 	if target == "all" {
 		targets = []application.BuildID{
 			application.BuildContentTools,
-			application.BuildComfyUI,
 			application.BuildLlamaCPP,
 		}
 	}
@@ -183,7 +182,7 @@ func (app *App) guidedBuildTarget() (string, error) {
 
 func (app *App) commandGuide(args []string) error {
 	set := app.flags("guide", usage("guide", "[APPLICATION]"))
-	set.Argument("APPLICATION", "comfyui, llama-cpp; omit to list all")
+	set.Argument("APPLICATION", "llama-cpp; omit to list all")
 	application, args := leadingPositional(args)
 	if err := parseFlags(set, args); err != nil {
 		return err
@@ -236,7 +235,7 @@ func (app *App) commandGuide(args []string) error {
 
 func (app *App) commandStatus(args []string) error {
 	set := app.flags("status", usage("status", "[APPLICATION]", "[OPTIONS]"))
-	set.Argument("APPLICATION", "comfyui, llama-cpp, or gateway; omit for the host dashboard")
+	set.Argument("APPLICATION", "llama-cpp or gateway; omit for the host dashboard")
 	dataFlag := set.String("data-dir", "", "persistent data directory")
 	model := set.String("model", "", "managed llama.cpp preset")
 	gatewayURL := set.String("gateway-url", "", "gateway OpenAI-compatible base URL")
@@ -335,7 +334,7 @@ func (app *App) commandStatus(args []string) error {
 		fmt.Fprintln(app.Stdout, line)
 	}
 	fmt.Fprintf(app.Stdout, "\n%s\n", terminal.Heading("Images"))
-	images := []struct{ label, image string }{{"content", config.ContentToolsImage}, {"runtime", config.ROCmRuntimeImage}, {"base", config.ROCmBaseImage}}
+	images := []struct{ label, image string }{{"content", config.ContentToolsImage}, {"runtime", config.ROCmRuntimeImage}}
 	for _, application := range config.Applications() {
 		images = append(images, struct{ label, image string }{application.ID, application.Image})
 	}
@@ -449,8 +448,6 @@ func (app *App) commandRun(args []string) error {
 	switch application {
 	case "gateway":
 		return app.runGateway(args[1:])
-	case "comfyui":
-		return app.runComfyUI(args[1:])
 	case "llama-cpp":
 		if groupHelpRequested(args[1:]) {
 			app.writeGroupHelp(usage("run", "llama-cpp", "MODE", "[OPTIONS]"), [2]string{"server", "start the OpenAI-compatible server"}, [2]string{"cli", "run an interactive or one-prompt conversation"})
@@ -469,82 +466,6 @@ func (app *App) commandRun(args []string) error {
 		writeHelp()
 		return controlerr.Usage("unknown application %q", application)
 	}
-}
-
-func (app *App) runComfyUI(args []string) error {
-	set := app.flags("run comfyui", usage("run", "comfyui", "[OPTIONS]", "[-- COMFYUI-ARGS]"))
-	profile := set.String("profile", "", "auto, cpu, rdna4, strix-halo, or strix-point (default: auto)")
-	listen := set.String("listen", "", "host IP on which to publish ComfyUI (default: 127.0.0.1)")
-	portText := set.String("port", "", "host port (default: 8188)")
-	dataFlag := set.String("data-dir", "", "persistent data directory")
-	var nodes stringList
-	set.Var(&nodes, "render-node", "exact GPU render node; repeatable")
-	detach := set.Bool("detach", false, "run in background")
-	dryRun := set.Bool("dry-run", false, "print resolved command")
-	unconfined := set.Bool("unconfined", false, "disable seccomp")
-	disableExtensions := set.Bool("disable-bundled-extensions", false, "disable bundled extensions")
-	memoryPolicy := set.String("memory-policy", "", "balanced or conservative (default: balanced)")
-	image := set.String("image", "", "override image")
-	kernelPolicy := set.String("kernel-policy", "", "default or experimental (default: default)")
-	upstreamArgs, err := parseFlagsWithPassthrough(set, args)
-	if err != nil {
-		return err
-	}
-	if len(set.Args()) > 0 {
-		return controlerr.Usage("ComfyUI arguments must follow --")
-	}
-	profileValue := firstNonEmpty(*profile, config.EnvironmentValue(app.Environment, "PROFILE", "auto"))
-	if err := platform.ValidateProfile(profileValue); err != nil {
-		return controlerr.Usage("%v", err)
-	}
-	listenValue := firstNonEmpty(*listen, config.EnvironmentValue(app.Environment, "LISTEN", config.DefaultListen))
-	if err := config.ValidateListenAddress(listenValue); err != nil {
-		return err
-	}
-	application, _ := config.ApplicationByID("comfyui")
-	portValue, err := config.ValidatePort(firstNonEmpty(*portText, config.EnvironmentValue(app.Environment, "PORT", fmt.Sprint(application.Port))))
-	if err != nil {
-		return err
-	}
-	memoryValue := firstNonEmpty(*memoryPolicy, config.EnvironmentValue(app.Environment, "MEMORY_POLICY", "balanced"))
-	if err := requireChoice(memoryValue, "memory policy", "balanced", "conservative"); err != nil {
-		return err
-	}
-	kernelValue := firstNonEmpty(*kernelPolicy, config.EnvironmentValue(app.Environment, "KERNEL_POLICY", "default"))
-	if err := requireChoice(kernelValue, "kernel policy", "default", "experimental"); err != nil {
-		return err
-	}
-	selected, err := app.resolveDevices(profileValue, nodes, nodes != nil)
-	if err != nil {
-		return err
-	}
-	dataRoot, err := app.resolveManagedDataRoot(*dataFlag)
-	if err != nil {
-		return err
-	}
-	for _, argument := range upstreamArgs {
-		for _, managed := range []string{"--listen", "--port", "--base-directory", "--models-directory", "--input-directory", "--output-directory", "--temp-directory", "--user-directory", "--database-url", "--cpu"} {
-			if argument == managed || strings.HasPrefix(argument, managed+"=") {
-				return controlerr.Usage("ComfyUI argument %s is managed by the launcher", managed)
-			}
-		}
-	}
-	imageValue := firstNonEmpty(*image, config.EnvironmentValue(app.Environment, "IMAGE", application.Image))
-	command := runtime.WebCommand(runtime.WebOptions{Image: imageValue, Profile: profileValue, Listen: listenValue, Port: portValue, DataDir: dataRoot, RenderNodes: selected, Detach: *detach, Unconfined: *unconfined, DisableBundledExtensions: *disableExtensions, Arguments: upstreamArgs, ContainerName: application.ContainerName, Application: "comfyui", MemoryPolicy: memoryValue, KernelPolicy: kernelValue, Publish: true}, app.podman().SELinuxVolumeSuffix(app.Context))
-	command, launchID, err := podman.WithLaunchIdentity(command)
-	if err != nil {
-		return err
-	}
-	if !isLoopback(listenValue) {
-		fmt.Fprintf(app.Stderr, "%s ComfyUI is published on %s:%d without authentication.\n", app.terminal(app.Stderr).Warning("WARNING:"), listenValue, portValue)
-	}
-	terminal := app.terminal(app.Stdout)
-	fmt.Fprintf(app.Stdout, "%s %s\n", terminal.Label("Application data:"), (storage.Layout{Root: dataRoot}).Application("comfyui"))
-	if *dryRun {
-		fmt.Fprintf(app.Stdout, "%s\n  %s\n", terminal.Heading("Resolved command:"), terminal.Command(shellJoin(command)))
-		return nil
-	}
-	return app.startManaged(application, imageValue, command, nil, launchID, dataRoot)
 }
 
 func (app *App) runLlama(mode string, args []string) error {
@@ -967,11 +888,7 @@ func (app *App) startManaged(application config.Application, image string, comma
 		return err
 	}
 	if !present {
-		message := fmt.Sprintf("image not found: %s\n  Build image: %s", image, identity.Command("build", application.ID))
-		if application.ID == "comfyui" && image == application.Image {
-			message += "\n  Install content: " + identity.Command("content", "install", "comfyui", "image")
-		}
-		return controlerr.New("%s", message)
+		return controlerr.New("image not found: %s\n  Build image: %s", image, identity.Command("build", application.ID))
 	}
 	managed, err := app.podman().ManagedContainerNames(app.Context, application.ID)
 	if err != nil {

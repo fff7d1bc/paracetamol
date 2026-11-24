@@ -61,3 +61,10 @@ func gpuDeviceArguments(renderNodes []string) []string {
 func env(arguments []string, name string, value any) []string {
 	return append(arguments, "--env", fmt.Sprintf("%s=%v", name, value))
 }
+
+func boolInt(value bool) string {
+	if value {
+		return "1"
+	}
+	return "0"
+}

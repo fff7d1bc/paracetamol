@@ -20,7 +20,7 @@ func TestDocumentationLocalLinksAndAnchors(t *testing.T) {
 	}
 	paths := []string{
 		"AGENTS.md", "CONTRIBUTING.md", "README.md", "SECURITY.md",
-		"THIRD_PARTY_NOTICES.md", "catalog/README.md", "catalog/benchmarks/README.md",
+		"THIRD_PARTY_NOTICES.md", "catalog/README.md",
 	}
 	// Developer procedures and frozen-evaluation notes link into the same
 	// documentation tree. Check them too when moving an archived record.

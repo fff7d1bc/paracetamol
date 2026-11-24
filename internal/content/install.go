@@ -178,8 +178,9 @@ func Install(options InstallOptions) error {
 // WithMutation reserves a data root for one complete content mutation,
 // including caller-owned publication and reporting. Callers must validate
 // their plan and obtain approvals first: this prepares an absent root.
-// Workflow-only callers need no downloader/container checks; artifact installs
-// retain those checks in installArtifacts under this same reservation.
+// Callers whose selected paths are already installed need no downloader or
+// container checks; artifact installs retain those checks in installArtifacts
+// under this same reservation.
 func WithMutation(ctx context.Context, dataRoot string, mutate func() error) error {
 	if ctx == nil {
 		ctx = context.Background()
@@ -325,13 +326,13 @@ func requireNoDownloaders(ctx context.Context, client podman.Client) error {
 func installMissing(options InstallOptions, client podman.Client, store *verification.Store, mirror localMirror, candidate mirrorCandidate, artifact catalog.Artifact, index int) error {
 	payload := payloadPath(options.DataRoot, artifact)
 	download := downloadPath(options.DataRoot, artifact)
-	if err := storage.ValidateManagedParent(payload, stagingPartition(options.DataRoot, artifact), options.DataRoot, "staging"); err != nil {
+	if err := storage.ValidateManagedParent(payload, stagingPartition(options.DataRoot), options.DataRoot, "staging"); err != nil {
 		return err
 	}
 	if artifact.Source.ArchiveMember != "" {
 		// Archive transport and extracted payload have different parents. Check
 		// the transport path before a downloader can truncate an aliased ZIP.
-		if err := storage.ValidateManagedParent(download, stagingPartition(options.DataRoot, artifact), options.DataRoot, "archive staging"); err != nil {
+		if err := storage.ValidateManagedParent(download, stagingPartition(options.DataRoot), options.DataRoot, "archive staging"); err != nil {
 			return err
 		}
 		if info, err := os.Lstat(download); err == nil && !singleRegular(info) {
@@ -673,29 +674,18 @@ func prepareArtifactLabeling(ctx context.Context, client podman.Client, dataRoot
 }
 
 func artifactRoot(dataRoot string, artifact catalog.Artifact) string {
-	layout := storage.Layout{Root: dataRoot}
-	switch artifact.Target {
-	case "models":
-		return layout.ComfyModels()
-	case "llama-models":
-		return layout.LlamaModels()
-	case "workflows":
-		return filepath.Join(layout.Application("comfyui"), "user", "default", "workflows", "imported")
-	default:
+	if artifact.Target != "llama-models" {
 		return ""
 	}
+	return (storage.Layout{Root: dataRoot}).LlamaModels()
 }
 
-func stagingPartition(dataRoot string, artifact catalog.Artifact) string {
-	application := "comfyui"
-	if artifact.Target == "llama-models" {
-		application = "llama-cpp"
-	}
-	return filepath.Join((storage.Layout{Root: dataRoot}).Staging(), application)
+func stagingPartition(dataRoot string) string {
+	return filepath.Join((storage.Layout{Root: dataRoot}).Staging(), "llama-cpp")
 }
 
 func stagingRoot(dataRoot string, artifact catalog.Artifact) string {
-	root := stagingPartition(dataRoot, artifact)
+	root := stagingPartition(dataRoot)
 	if artifact.Source.ArchiveMember == "" {
 		return filepath.Join(root, artifact.ID)
 	}

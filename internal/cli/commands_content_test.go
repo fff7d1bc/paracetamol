@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -176,11 +175,10 @@ func TestContentInstallValidatesMirrorBeforeApprovalAndDryRun(t *testing.T) {
 					}
 					data = filepath.Join(mirror, "new", "data")
 				}
-				artifact := catalog.Artifact{ID: "model", Destination: "model.gguf", Target: "llama-models", Size: 1, SHA256: "0", License: catalog.License{Status: "unverified"}, Agreements: []string{"terms"}}
+				artifact := catalog.Artifact{ID: "model", Destination: "model.gguf", Target: "llama-models", Size: 1, SHA256: "0", License: catalog.License{Status: "unverified"}}
 				managed := catalog.Catalog{
-					Artifacts:  map[string]catalog.Artifact{"model": artifact},
-					Bundles:    map[string]catalog.Bundle{"bundle": {ID: "bundle", Application: "llama-cpp", Artifacts: []string{"model"}}},
-					Agreements: map[string]catalog.Agreement{"terms": {Name: "Example terms"}},
+					Artifacts: map[string]catalog.Artifact{"model": artifact},
+					Bundles:   map[string]catalog.Bundle{"bundle": {ID: "bundle", Application: "llama-cpp", Artifacts: []string{"model"}}},
 				}
 				runner := &commandRunner{}
 				app, stdout, _ := testApp(t, runner)
@@ -248,16 +246,12 @@ func TestContentInstallMirrorDryRunKeepsWorstCaseDownloadPlan(t *testing.T) {
 }
 
 func TestContentInstallApprovalFailureLeavesDataRootAbsent(t *testing.T) {
-	for _, name := range []string{"terms", "risk", "declined", "cancelled"} {
+	for _, name := range []string{"risk", "declined", "cancelled"} {
 		t.Run(name, func(t *testing.T) {
 			artifact := catalog.Artifact{ID: "model", Destination: "model.gguf", Target: "llama-models", Size: 1, SHA256: "0", License: catalog.License{Status: "unverified"}}
-			if name == "terms" {
-				artifact.Agreements = []string{"terms"}
-			}
 			managed := catalog.Catalog{
-				Artifacts:  map[string]catalog.Artifact{"model": artifact},
-				Bundles:    map[string]catalog.Bundle{"bundle": {ID: "bundle", Application: "llama-cpp", Artifacts: []string{"model"}}},
-				Agreements: map[string]catalog.Agreement{"terms": {Name: "Example terms"}},
+				Artifacts: map[string]catalog.Artifact{"model": artifact},
+				Bundles:   map[string]catalog.Bundle{"bundle": {ID: "bundle", Application: "llama-cpp", Artifacts: []string{"model"}}},
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -567,52 +561,5 @@ func TestContentImportApprovalPreflightAndPackPublication(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestInstallWorkflowPreservesAndReplacesUserChangesExplicitly(t *testing.T) {
-	root, err := project.Root()
-	if err != nil {
-		t.Fatal(err)
-	}
-	managed, err := catalog.Load(filepath.Join(root, "catalog", "catalog.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	identifiers := make([]string, 0, len(managed.Workflows))
-	for identifier := range managed.Workflows {
-		identifiers = append(identifiers, identifier)
-	}
-	sort.Strings(identifiers)
-	workflow := managed.Workflows[identifiers[0]]
-	dataRoot := t.TempDir()
-	var output bytes.Buffer
-	app := App{Root: root, Stdout: &output}
-
-	if err := app.installWorkflow(workflow, dataRoot, false); err != nil {
-		t.Fatal(err)
-	}
-	if !workflowReady(dataRoot, workflow) {
-		t.Fatal("freshly installed workflow is not ready")
-	}
-	destination := workflowPath(dataRoot, workflow)
-	if err := os.WriteFile(destination, []byte("user modification\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := app.installWorkflow(workflow, dataRoot, false); err == nil {
-		t.Fatal("differing user workflow was replaced without --force")
-	}
-	contents, err := os.ReadFile(destination)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(contents) != "user modification\n" {
-		t.Fatalf("user workflow changed after refused install: %q", contents)
-	}
-	if err := app.installWorkflow(workflow, dataRoot, true); err != nil {
-		t.Fatal(err)
-	}
-	if !workflowReady(dataRoot, workflow) {
-		t.Fatal("forced workflow replacement is not ready")
 	}
 }

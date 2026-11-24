@@ -44,7 +44,7 @@ func (app *App) commandCleanup(args []string) error {
 	}
 	set := app.flags("cleanup "+scope, synopsis)
 	if scope == "containers" || scope == "images" {
-		set.Argument("APPLICATION", "comfyui, llama-cpp, or all (default)")
+		set.Argument("APPLICATION", "llama-cpp or all (default)")
 	}
 	yes := set.Bool("yes", false, "confirm the complete plan")
 	nonInteractive := set.Bool("non-interactive", false, "never prompt; require --yes for a non-empty plan")
@@ -126,7 +126,7 @@ func (app *App) commandCleanup(args []string) error {
 	}
 	var paths []string
 	if scope == "downloads" {
-		paths = []string{filepath.Join(dataRoot, "staging"), filepath.Join(dataRoot, "apps", "comfyui", "benchmarks", ".cache")}
+		paths = []string{filepath.Join(dataRoot, "staging")}
 	} else {
 		for _, spec := range config.Applications() {
 			base := filepath.Join(dataRoot, "apps", spec.ID)
@@ -241,7 +241,7 @@ func (app *App) cleanupImages(application, exact string, yes, nonInteractive boo
 			}
 		}
 		if application == "all" {
-			images = append(images, config.ROCmBaseImage, config.ROCmRuntimeImage, config.ContentToolsImage)
+			images = append(images, config.ROCmRuntimeImage, config.ContentToolsImage)
 		}
 	}
 	var present []string

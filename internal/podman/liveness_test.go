@@ -27,7 +27,7 @@ func TestOwnedContainerLivenessUsesOneBoundedIdentitySnapshot(t *testing.T) {
 			case "wrong nonce":
 				labels[ManagedLaunchLabel] = strings.Repeat("d", 32)
 			case "wrong application":
-				labels[ManagedApplicationLabel] = "llama-cpp"
+				labels[ManagedApplicationLabel] = "comfyui"
 			case "wrong role":
 				labels[ManagedRoleLabel] = "benchmark"
 			}

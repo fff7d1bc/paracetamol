@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -280,7 +281,7 @@ func (app *App) benchmarkSpeculative(args []string) error {
 	if level == "" {
 		level = textmodel.ReasoningDefault(modelCapabilities)
 	}
-	if !containsString(textmodel.ReasoningLevels(modelCapabilities), level) {
+	if !slices.Contains(textmodel.ReasoningLevels(modelCapabilities), level) {
 		return controlerr.Usage("thinking level %q is not supported by %s", level, *presetID)
 	}
 	nativeReasoning := level

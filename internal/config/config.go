@@ -20,7 +20,6 @@ type Application = application.Spec
 
 var (
 	ROCmRuntimeImage  = mustBuildUnit(application.BuildRuntime).Image
-	ROCmBaseImage     = mustBuildUnit(application.BuildPyTorchBase).Image
 	ContentToolsImage = mustBuildUnit(application.BuildContentTools).Image
 )
 

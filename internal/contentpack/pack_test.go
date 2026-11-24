@@ -151,28 +151,6 @@ func TestLoadRejectsDestinationCollisions(t *testing.T) {
 	}
 }
 
-func TestLoadAllowsSameDestinationInDifferentTargets(t *testing.T) {
-	for _, destination := range []string{"imported/fixture.json", "imported", "imported/fixture.json/nested/child.json"} {
-		t.Run(destination, func(t *testing.T) {
-			pack := fixturePack(t)
-			artifact := pack.Artifacts["import-model"]
-			artifact.Destination = "imported/fixture.json"
-			pack.Artifacts["import-model"] = artifact
-			base := emptyCatalog()
-			for _, target := range []string{"models", "workflows"} {
-				base.Artifacts[target] = catalog.Artifact{ID: target, Target: target, Destination: destination}
-			}
-			loaded, selected, err := Load(base, []string{writePack(t, pack)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(loaded.Artifacts) != 3 || len(selected) != 1 {
-				t.Fatalf("unexpected merged catalog: %#v, %v", loaded, selected)
-			}
-		})
-	}
-}
-
 func TestLoadRejectsExternalArtifactReferences(t *testing.T) {
 	for _, scope := range []string{"base", "cross-pack"} {
 		t.Run(scope, func(t *testing.T) {
@@ -203,32 +181,37 @@ func TestLoadRejectsExternalArtifactReferences(t *testing.T) {
 }
 
 func TestLoadApplicationTargetBoundary(t *testing.T) {
-	for application, group := range map[string]string{"llama-cpp": "llama", "comfyui": "comfyui"} {
-		for target, owner := range map[string]string{"llama-models": "llama-cpp", "models": "comfyui", "workflows": "comfyui", "unknown": ""} {
-			t.Run(application+"/"+target, func(t *testing.T) {
-				contents := strings.NewReplacer(
-					`"application": "llama-cpp"`, `"application": "`+application+`"`,
-					`["all", "llama"]`, `["all", "`+group+`"]`,
-					`"target": "llama-models"`, `"target": "`+target+`"`,
-				).Replace(validPack)
-				if target == "workflows" {
-					contents = strings.ReplaceAll(contents, "model.gguf", "workflow.json")
+	for _, test := range []struct {
+		name, application, group, target string
+		valid                            bool
+	}{
+		{name: "managed llama content", application: "llama-cpp", group: "llama", target: "llama-models", valid: true},
+		{name: "retired application", application: "comfyui", group: "llama", target: "llama-models"},
+		{name: "retired ComfyUI target", application: "llama-cpp", group: "llama", target: "models"},
+		{name: "retired workflow target", application: "llama-cpp", group: "llama", target: "workflows"},
+		{name: "unknown target", application: "llama-cpp", group: "llama", target: "unknown"},
+		{name: "retired selector group", application: "llama-cpp", group: "comfyui", target: "llama-models"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			contents := strings.NewReplacer(
+				`"application": "llama-cpp"`, `"application": "`+test.application+`"`,
+				`["all", "llama"]`, `["all", "`+test.group+`"]`,
+				`"target": "llama-models"`, `"target": "`+test.target+`"`,
+			).Replace(validPack)
+			loaded, err := loadText(t, emptyCatalog(), contents)
+			if !test.valid {
+				if err == nil {
+					t.Fatal("accepted content outside the remaining application boundary")
 				}
-				loaded, err := loadText(t, emptyCatalog(), contents)
-				if application != owner {
-					if err == nil {
-						t.Fatal("accepted an artifact outside the bundle's application partition")
-					}
-					return
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				if loaded.Artifacts["import-model"].Target != target || loaded.Bundles["import-model"].Application != application {
-					t.Fatal("application or target changed during load")
-				}
-			})
-		}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loaded.Artifacts["import-model"].Target != test.target || loaded.Bundles["import-model"].Application != test.application {
+				t.Fatal("application or target changed during load")
+			}
+		})
 	}
 }
 
