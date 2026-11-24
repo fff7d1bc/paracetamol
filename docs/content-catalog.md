@@ -195,8 +195,11 @@ instead of overwriting managed content. Never follow a floating branch such as
 Runtime readiness also requires a current entry in
 `content/.paracetamol/verification.json`. The installer creates that receipt only
 after preparing the shared runtime SELinux label, where applicable, and hashing
-the complete file. Labeling before hashing prevents the first container mount
-from invalidating the receipt through a ctime-only change. The receipt's
+the complete file. It labels the managed root, the intermediate directories and
+the file itself: a directory left with a per-container category blocks
+container traversal and reports a correct file as missing. Labeling before
+hashing prevents the first container mount from invalidating the receipt
+through a ctime-only change. The receipt's
 filesystem identity fields still invalidate it after replacement or mutation,
 including a same-size change. Existing same-sized content without a receipt is
 prepared, hashed in place, and recorded by `content install`; dry runs report

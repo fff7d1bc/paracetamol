@@ -295,6 +295,12 @@ Container root filesystems are read-only. Persistent mounts use Podman's
 making them world-readable and container-created files belong to the invoking
 host user. Paracetamol passes the launcher's umask into managed containers.
 
+On an enforcing SELinux host, managed content carries the shared
+`container_file_t` label and application state carries a private per-container
+category. Never mount the content tree with `:Z` from another tool: that
+relabels its directories for one container category and later Paracetamol
+containers cannot traverse them, even though the bytes are unchanged.
+
 ## Status, logs, and stop
 
 `status` is a read-only human dashboard:
@@ -394,6 +400,7 @@ Use these checks for common first-run failures:
 | GPU permission, queue or memory-capacity error | Run `doctor` and follow [host GPU access](tuning.md#host-gpu-access) or [APU memory guidance](tuning.md#rdna-35-apus-gfx1150-and-gfx1151). A successful build is not a GPU check. |
 | Required managed image is missing after changing source | Build the selected application from this checkout. Use [source and image identity](#source-and-image-identity) to distinguish its current tag from old local images. |
 | Managed model exists on disk but is marked unverified | Inspect `content list models --details`, then rerun its normal installer to refresh missing or stale [verification receipts](content.md#terms-and-verification). Do not delete matching model bytes to force a download. |
+| Application reports a model or projector as missing although the file exists | A content directory may carry a per-container SELinux label from a manual `:Z` mount. Relabel only the managed tree with `chcon -R --no-dereference system_u:object_r:container_file_t:s0 <data>/content/<target>`, then rerun the normal installer so receipts describe the relabeled files. Never relabel `apps/` or unrelated host paths. |
 | Gateway reports no verified schedulable model | Inspect `content list models --details` and the startup diagnostics. A model needs its required verified companions and a compatible backend/profile. Check [model selection](applications.md#choosing-a-managed-qwen-preset) before changing the runtime. |
 | Newly installed model or projector does not appear in Maki | Restart the gateway to refresh its frozen inventory, then [download and merge client configuration again](remote-maki.md#refreshes-and-alternative-addresses). |
 | Interrupted download cannot resume because a downloader container remains | Follow the exact stale-container recovery in [download handling](content.md#what-happens-during-a-download). Preserve staging and remove only the confirmed stale named container. |

@@ -111,11 +111,11 @@ if [[ "$speculative_type" == draft-dflash && -z "$draft_model" ]]; then
 fi
 if [[ -n "$draft_model" ]]; then
     [[ -f "$draft_model" ]] ||
-        die "draft model is not a regular file: $draft_model"
+        die "draft model is missing or unreadable by the container: $draft_model (check its content label)"
 fi
 if [[ -n "$mmproj" ]]; then
     [[ -f "$mmproj" ]] ||
-        die "multimodal projector is not a regular file: $mmproj"
+        die "multimodal projector is missing or unreadable by the container: $mmproj (check its content label)"
 fi
 if [[ -n "$context_override" ]]; then
     [[ "$context_override" =~ ^[a-z0-9][a-z0-9_-]*\.context_length=int:[1-9][0-9]*(,[a-z0-9][a-z0-9_-]*\.context_length=int:[1-9][0-9]*)*$ ]] ||
@@ -156,7 +156,7 @@ esac
 case "$router" in
     0)
         [[ -n "$model" ]] || die "no GGUF model was selected"
-        [[ -f "$model" ]] || die "GGUF model is not a regular file: $model"
+        [[ -f "$model" ]] || die "GGUF model is missing or unreadable by the container: $model (check its content label)"
         ;;
     1)
         [[ "$mode" == server ]] || die "router mode requires the server"
@@ -475,11 +475,11 @@ if [[ "$mode" == server ]]; then
         while IFS= read -r preset_line; do
             if [[ "$preset_line" == 'model-draft = '* ]]; then
                 [[ -f "${preset_line#model-draft = }" ]] ||
-                    die "router draft model is not a regular file"
+                    die "router draft model is missing or unreadable by the container (check content labels)"
             fi
             if [[ "$preset_line" == 'mmproj = '* ]]; then
                 [[ -f "${preset_line#mmproj = }" ]] ||
-                    die "router multimodal projector is not a regular file"
+                    die "router multimodal projector is missing or unreadable by the container (check content labels)"
             fi
         done < /run/paracetamol/models.ini
         stream_ini=""

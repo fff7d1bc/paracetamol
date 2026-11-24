@@ -105,7 +105,7 @@ func TestLlamaEntrypointProjectorValidation(t *testing.T) {
 				}
 				output, err := runLlamaPolicyEntrypoint(t, "rocm", "cpu", env, ini)
 				if state == "missing" || state == "directory" {
-					if err == nil || !strings.Contains(output, "projector is not a regular file") || strings.Contains(output, "ARG=<") {
+					if err == nil || !strings.Contains(output, "projector is missing or unreadable by the container") || strings.Contains(output, "ARG=<") {
 						t.Fatalf("unsafe projector accepted: err=%v output=%s", err, output)
 					}
 					return

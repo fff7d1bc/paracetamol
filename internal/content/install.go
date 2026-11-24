@@ -259,10 +259,10 @@ func installArtifacts(options InstallOptions) error {
 		if status.State == Unverified {
 			terminal := ui.New(options.Output, options.Environment)
 			fmt.Fprintf(options.Output, "\n%s SHA-256 for existing %s (%s)\n", terminal.Heading("Verifying"), artifact.Destination, humanBytes(artifact.Size))
-			// Relabel before hashing. On enforcing SELinux hosts chcon changes
-			// filesystem identity, and a newly written receipt must describe the
-			// post-label file that application containers will actually mount.
-			if err := client.PrepareSharedContentLabel(options.Context, status.Path); err != nil {
+			// Relabel the file and its managed directory chain before hashing.
+			// chcon changes filesystem identity, so a newly written receipt must
+			// describe the post-label file that containers actually mount.
+			if err := prepareArtifactLabeling(options.Context, client, options.DataRoot, artifact, status.Path, true); err != nil {
 				return err
 			}
 			progress := ui.NewProgress(options.Output, options.Environment, artifact.Size)
@@ -498,6 +498,11 @@ func installMissing(options InstallOptions, client podman.Client, store *verific
 	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 		return err
 	}
+	// A freshly created directory inherits its parent's label, so repair the
+	// whole managed chain before publishing. The staged file is already labeled.
+	if err := prepareArtifactLabeling(options.Context, client, options.DataRoot, artifact, destination, false); err != nil {
+		return err
+	}
 	if err := storage.ValidateManagedParent(destination, root, options.DataRoot, "content"); err != nil {
 		return err
 	}
@@ -629,6 +634,42 @@ func downloadCommand(options InstallOptions, client podman.Client, artifact cata
 		return command, nil
 	}
 	return append(command, "--entrypoint", "/opt/venv/bin/hf", options.Image, "download", artifact.Source.Repository, artifact.Source.Path, "--revision", artifact.Source.Revision, "--local-dir", local, "--max-workers", "4"), nil
+}
+
+// prepareArtifactLabeling applies the shared content label to the artifact's
+// managed root, every intermediate directory and, when asked, the file itself.
+// A directory left with a per-container MCS category by another tool blocks all
+// managed containers from traversing it, and the container-side check then
+// reports a missing file. Ancestors above the managed root are container mount
+// points, never traversed inside the container, and are left alone.
+func prepareArtifactLabeling(ctx context.Context, client podman.Client, dataRoot string, artifact catalog.Artifact, destination string, includeFile bool) error {
+	root := artifactRoot(dataRoot, artifact)
+	if root == "" {
+		return fmt.Errorf("unknown managed content target: %s", artifact.Target)
+	}
+	relative, err := filepath.Rel(root, destination)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(os.PathSeparator)) {
+		return fmt.Errorf("managed content path %s escapes its root %s", destination, root)
+	}
+	paths := make([]string, 0, 4)
+	for directory := filepath.Dir(destination); ; directory = filepath.Dir(directory) {
+		paths = append(paths, directory)
+		if directory == root {
+			break
+		}
+		if parent := filepath.Dir(directory); parent == directory {
+			return fmt.Errorf("managed content path %s escapes its root %s", destination, root)
+		}
+	}
+	if includeFile {
+		paths = append([]string{destination}, paths...)
+	}
+	for _, path := range paths {
+		if err := client.PrepareSharedContentLabel(ctx, path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func artifactRoot(dataRoot string, artifact catalog.Artifact) string {

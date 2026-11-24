@@ -247,9 +247,11 @@ func (client Client) SharedSELinuxVolumeSuffix(ctx context.Context) string {
 	return strings.Replace(client.SELinuxVolumeSuffix(ctx), ",Z", ",z", 1)
 }
 
-// PrepareSharedContentLabel makes newly materialized model bytes readable by
-// later containers with independent MCS categories. It is a no-op away from
-// enforcing SELinux hosts.
+// PrepareSharedContentLabel applies the shared content context to one managed
+// path. Directories matter as much as files: a parent directory left with a
+// per-container MCS category cannot be traversed by a later container, which
+// then reports the file as missing. It is a no-op away from enforcing SELinux
+// hosts.
 func (client Client) PrepareSharedContentLabel(ctx context.Context, path string) error {
 	if client.SELinuxVolumeSuffix(ctx) != ":rw,Z" {
 		return nil

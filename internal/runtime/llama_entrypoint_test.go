@@ -105,7 +105,7 @@ func TestLlamaEntrypointDFlashProposalPolicyAndStreamGuard(t *testing.T) {
 		{name: "stream Vulkan DFlash rejected", backend: "vulkan", arch: "gfx1151", spec: "draft-dflash", depth: "3", load: "stream-token-embedding", failure: "speculation requires ROCm Strix Halo DFlash at depth 3"},
 		{name: "stream other depth rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: "4", load: "stream-token-embedding", failure: "speculation requires ROCm Strix Halo DFlash at depth 3"},
 		{name: "stream missing draft rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: "3", load: "stream-token-embedding", missingDraft: true, failure: "DFlash requires a draft model"},
-		{name: "stream nonexistent draft rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: "3", load: "stream-token-embedding", nonexistentDraft: true, failure: "draft model is not a regular file"},
+		{name: "stream nonexistent draft rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: "3", load: "stream-token-embedding", nonexistentDraft: true, failure: "draft model is missing or unreadable by the container"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := []string{"PARACETAMOL_LLAMA_SPECULATIVE_TYPE=" + tc.spec, "PARACETAMOL_LLAMA_DRAFT_TOKENS=" + tc.depth, "PARACETAMOL_LLAMA_MODEL_LOAD_STRIX_HALO=" + tc.load}
@@ -187,7 +187,7 @@ func TestLlamaEntrypointRouterStreamSpeculation(t *testing.T) {
 		{name: "Vulkan DFlash rejected", backend: "vulkan", arch: "gfx1151", spec: "draft-dflash", depth: 3, failure: "speculation requires"},
 		{name: "wrong depth rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: 4, failure: "speculation requires"},
 		{name: "missing draft rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: 3, missing: true, failure: "speculation requires"},
-		{name: "nonexistent draft rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: 3, nonexistent: true, failure: "draft model is not a regular file"},
+		{name: "nonexistent draft rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: 3, nonexistent: true, failure: "draft model is missing or unreadable by the container"},
 		{name: "wrong profile rejected", backend: "rocm", arch: "gfx1150", spec: "draft-dflash", depth: 3, failure: "does not support profile"},
 		{name: "probabilistic stream rejected", backend: "rocm", arch: "gfx1151", spec: "draft-dflash", depth: 3, proposalSampling: "probabilistic", failure: "speculation requires"},
 		{name: "last section validated", backend: "rocm", arch: "gfx1151", spec: "draft-mtp", depth: 3, lastSection: true, failure: "speculation requires"},

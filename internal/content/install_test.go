@@ -35,7 +35,13 @@ func (relabelRunner) Run(_ context.Context, command process.Command) (process.Re
 		return process.Result{Stdout: []byte("Enforcing\n")}, nil
 	case "chcon":
 		path := command.Args[len(command.Args)-1]
-		if err := os.Chmod(path, 0o600); err != nil { // changes ctime like a real relabel
+		// chmod changes ctime like a real relabel. Directories keep their
+		// execute bits so later inspection can still traverse them.
+		mode := os.FileMode(0o600)
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			mode = 0o700
+		}
+		if err := os.Chmod(path, mode); err != nil {
 			return process.Result{}, err
 		}
 		return process.Result{}, nil

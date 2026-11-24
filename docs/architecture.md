@@ -206,8 +206,10 @@ the receipt-backed model partition.
 Enforcing SELinux hosts require `container_use_devices` for GPU runs;
 the launcher reports a remedy instead of disabling labels. Shared read-only
 content and resumable downloader storage use shared `z` labels; private
-application state uses `Z`. Label content before hashing so runtime access
-does not invalidate receipts through ctime changes. Doctor reports device and
+application state uses `Z`. Label content before hashing, including every
+directory below the managed content root, so runtime access cannot invalidate
+receipts through ctime changes and a directory relabeled by another tool cannot
+hide otherwise correct bytes from the container. Doctor reports device and
 memory-policy remediation without host mutation; system-wide security
 relaxations remain labelled as such. AppArmor's unprivileged-user-namespace
 restriction is informational: its sysctl value alone does not establish a
