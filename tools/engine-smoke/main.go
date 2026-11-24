@@ -32,10 +32,12 @@ Run options:
                             (required unless the case is listed)
   --api-key-file PATH       gateway Bearer key file
   --podman PATH             podman executable (default "podman")
-  --timeout DURATION        whole-suite budget (default 3m)
+  --timeout DURATION        whole-suite budget after warmup (default 3m)
+  --warmup DURATION         lazy backend readiness budget (default 20m; 0
+                            disables the warmup request)
   --allow-unobservable-speculation
                             accept a route whose draft counters the gateway
-                            does not expose, for example Gufo MTP
+                            does not expose at all
   --list                    print the cases and exit without any request
 
 The tool is read-only: it never starts, stops, installs, or verifies content.
@@ -106,9 +108,14 @@ func runCommand(args []string, stdout, stderr io.Writer) (int, error) {
 	set.StringVar(&options.apiKeyFile, "api-key-file", "", "gateway Bearer key file")
 	set.StringVar(&options.podman, "podman", "podman", "podman executable")
 	set.DurationVar(&options.timeout, "timeout", 3*time.Minute, "whole-suite budget")
+	set.DurationVar(&options.warmup, "warmup", 20*time.Minute, "backend readiness budget before the cases; 0 disables")
 	set.BoolVar(&options.allowUnobservable, "allow-unobservable-speculation", false, "accept a route without draft counters")
 	list := set.Bool("list", false, "print the cases and exit")
 	if err := set.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, helpText)
+			return exitPass, nil
+		}
 		return exitUsage, fmt.Errorf("%w: %v", errUsage, err)
 	}
 	if set.NArg() != 0 {

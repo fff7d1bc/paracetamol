@@ -45,8 +45,11 @@ make engine-smoke
 
 `--route` is `mtp`, `dflash2`, or `off` and must match how the model was
 started. `--api-key-file` supplies a Bearer key when the gateway enables
-authentication. `--timeout` bounds the whole screen (default three minutes);
-every case also carries its own budget. `engine-smoke list` prints the cases
+authentication. `--timeout` bounds the measured cases (default three minutes)
+and every case also carries its own budget. `--warmup` (default twenty
+minutes) sends one tiny request first, because a gateway starts its backend
+lazily and loading a 100 GiB target should not be charged to the identity
+case; `--warmup 0` disables that request. `engine-smoke list` prints the cases
 without any request.
 
 Exit status is 0 only when every case passes, 1 on a case failure, and 2 on
@@ -56,12 +59,17 @@ usage error. There are no retries.
 
 | Case | What it proves | Budget |
 | --- | --- | ---: |
-| identity | `/v1/models` advertises exactly the requested model | 5 s |
+| identity | the requested model is advertised once and the gateway reports a single engine for it | 5 s |
 | retrieval-4k | six exact values from a synthetic 300-record table | 30 s |
 | literal-xml | one exact literal, with no tool call | 20 s |
 | tool-once | exactly one `read` call, then the exact literal | 30 s |
 | stream | SSE content, `finish_reason=stop`, and `[DONE]` | 20 s |
 | coding-short | one JSON `code` object that compiles and passes a tracked oracle | 90 s |
+
+The gateway lists every verified preset of the selected application, so the
+identity case proves "one engine" from the authenticated status application
+map, not from the length of `/v1/models`. A `dflash2` route additionally
+requires the llama.cpp engine.
 
 Requests are greedy (`temperature: 0`) so repeat runs are comparable. Thinking
 is disabled only where speed matters and the answer is a literal; the literal,
@@ -75,11 +83,11 @@ gateway retains a closed subset of upstream timings and publishes them at
 response header. `mtp` and `dflash2` require non-zero drafted and accepted
 tokens; `off` requires them absent or zero.
 
-Gufo does not emit llama.cpp timings, so the counters are unobservable on a
-Gufo route. The screen reports that state and fails unless
+Both managed engines report the counters: llama.cpp through its timings block
+and Gufo through the same retained timing report. If an engine exposes no
+counters at all, the screen reports `unobservable` and fails unless
 `--allow-unobservable-speculation` is passed, which records the limitation in
-`result.json` instead of implying a verified counter check. Confirm the managed
-MTP declaration from the backend startup banner before relying on that opt-in.
+`result.json` instead of implying a verified counter check.
 
 ## Evidence
 

@@ -20,18 +20,19 @@ const testImage = "sha256:000000000000000000000000000000000000000000000000000000
 // fakeGateway answers the screen deterministically and can misbehave on request
 // so every failure path is exercised without inference hardware.
 type fakeGateway struct {
-	model         string
-	literal       string
-	emptyLiteral  bool
-	toolCalls     int
-	streamProblem bool
-	unobservable  bool
-	draftTokens   int64
-	accepted      int64
-	application   string
-	codingCode    string
-	streamFinish  string
-	models        []string
+	model            string
+	literal          string
+	emptyLiteral     bool
+	toolCalls        int
+	streamProblem    bool
+	unobservable     bool
+	draftTokens      int64
+	accepted         int64
+	application      string
+	otherApplication string
+	codingCode       string
+	streamFinish     string
+	models           []string
 
 	mu     sync.Mutex
 	seq    int
@@ -78,6 +79,20 @@ func (g *fakeGateway) handle(writer http.ResponseWriter, request *http.Request) 
 		}
 		payload["data"] = entries
 		writeTestJSON(writer, payload)
+	case request.Method == http.MethodGet && request.URL.Path == "/paracetamol/v1/status":
+		data := g.models
+		if len(data) == 0 {
+			data = []string{g.model}
+		}
+		models := make([]map[string]any, 0, len(data))
+		for _, id := range data {
+			application := g.application
+			if id != g.model && g.otherApplication != "" {
+				application = g.otherApplication
+			}
+			models = append(models, map[string]any{"id": id, "application": application})
+		}
+		writeTestJSON(writer, map[string]any{"models": models, "applications": []string{g.application}})
 	case request.Method == http.MethodGet && strings.HasPrefix(request.URL.Path, "/paracetamol/v1/requests/"):
 		record := map[string]any{"model": g.model, "application": g.application, "stream": false}
 		if !g.unobservable {
@@ -374,14 +389,26 @@ func TestSuiteFailsOnNonCompilingCode(t *testing.T) {
 }
 
 func TestSuiteRejectsUnexpectedModel(t *testing.T) {
-	gateway := newFakeGateway(t, &fakeGateway{models: []string{"test/model", "other/model"}, draftTokens: 1, accepted: 1})
+	gateway := newFakeGateway(t, &fakeGateway{models: []string{"test/model", "other/model"}, otherApplication: "gufo", draftTokens: 1, accepted: 1})
 	opts := testOptions(t, gateway, routeDFlash2)
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
 		t.Fatalf("suite failed to run: %v", err)
 	}
 	if report.Status != "fail" || !strings.Contains(report.Cases[0].Detail, "other/model") {
-		t.Fatalf("unexpected model was not rejected: %+v", report.Cases[0])
+		t.Fatalf("mixed-engine gateway was not rejected: %+v", report.Cases[0])
+	}
+}
+
+func TestSuiteRejectsWrongEngineForDFlash2(t *testing.T) {
+	gateway := newFakeGateway(t, &fakeGateway{application: "gufo", draftTokens: 1, accepted: 1})
+	opts := testOptions(t, gateway, routeDFlash2)
+	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+	if err != nil {
+		t.Fatalf("suite failed to run: %v", err)
+	}
+	if report.Status != "fail" || !strings.Contains(report.Cases[0].Detail, "llama.cpp engine") {
+		t.Fatalf("dflash2 on gufo was not rejected: %+v", report.Cases[0])
 	}
 }
 
@@ -433,4 +460,28 @@ func lastCase(t *testing.T, report suiteReport) caseResult {
 	}
 	t.Fatal("report has no measured case")
 	return caseResult{}
+}
+
+func TestWarmupFailureStopsTheScreen(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		http.Error(writer, `{"error":{"message":"loading"}}`, http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	opts := options{
+		gateway: server.URL + "/v1", model: "test/model", route: routeDFlash2,
+		out: filepath.Join(t.TempDir(), "smoke"), graderImage: testImage,
+		timeout: 5 * time.Second, warmup: 2 * time.Second,
+	}
+	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+	if err != nil {
+		t.Fatalf("suite failed to run: %v", err)
+	}
+	if report.Status != "fail" || report.Cases[0].Name != "warmup" || report.Cases[0].Status != "fail" || report.Speculation.Status != "skipped" {
+		t.Fatalf("warmup failure did not stop the screen: %+v", report)
+	}
+	for _, result := range report.Cases[1:] {
+		if result.Name != "speculation" {
+			t.Fatalf("a case ran after the warmup failed: %+v", result)
+		}
+	}
 }

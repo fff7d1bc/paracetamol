@@ -15,6 +15,7 @@ import (
 const (
 	modelsPath      = "/v1/models"
 	chatPath        = "/v1/chat/completions"
+	statusPath      = "/paracetamol/v1/status"
 	reportPath      = "/paracetamol/v1/requests/"
 	requestIDHeader = "X-Paracetamol-Request-ID"
 	reportSchema    = "paracetamol.request-report.v1"
@@ -45,6 +46,14 @@ type streamReply struct {
 	Problems  []string
 	RequestID string
 	Raw       []byte
+}
+
+type gatewayStatus struct {
+	Applications []string `json:"applications"`
+	Models       []struct {
+		ID          string `json:"id"`
+		Application string `json:"application"`
+	} `json:"models"`
 }
 
 type requestReport struct {
@@ -142,6 +151,21 @@ func (c *client) models(ctx context.Context) ([]string, error) {
 		ids = append(ids, model.ID)
 	}
 	return ids, nil
+}
+
+func (c *client) status(ctx context.Context) (gatewayStatus, error) {
+	data, _, err := c.request(ctx, http.MethodGet, statusPath, nil, "application/json")
+	if err != nil {
+		return gatewayStatus{}, err
+	}
+	var status gatewayStatus
+	if err := json.Unmarshal(data, &status); err != nil {
+		return gatewayStatus{}, fmt.Errorf("gateway status is not JSON: %w", err)
+	}
+	if len(status.Models) == 0 {
+		return gatewayStatus{}, fmt.Errorf("gateway status reports no models")
+	}
+	return status, nil
 }
 
 func (c *client) chat(ctx context.Context, body map[string]any) (chatReply, error) {

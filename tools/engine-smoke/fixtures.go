@@ -18,10 +18,11 @@ const (
 )
 
 // retrievalRecords stays near four thousand tokens so the case forces retrieval
-// across a long prompt instead of recency or paraphrase.
-const retrievalRecords = 300
+// across a long prompt instead of recency or paraphrase. Numeric tables
+// tokenize at roughly 2.5 characters per token, so 150 records is about 4K.
+const retrievalRecords = 150
 
-var retrievalKeys = []int{0, 60, 123, 150, 240, 299}
+var retrievalKeys = []int{0, 30, 60, 75, 120, 149}
 
 func retrievalValue(index int) string {
 	return fmt.Sprintf("VALUE_%09d", 100000003+index*7919)

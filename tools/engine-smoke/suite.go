@@ -32,6 +32,7 @@ type options struct {
 	apiKey            string
 	podman            string
 	timeout           time.Duration
+	warmup            time.Duration
 	allowUnobservable bool
 }
 
@@ -79,7 +80,7 @@ func (r suiteReport) statusLabel() string {
 }
 
 var caseDefinitions = []caseDefinition{
-	{name: "identity", budget: 5 * time.Second, summary: "gateway advertises exactly the requested model", run: runIdentity},
+	{name: "identity", budget: 5 * time.Second, summary: "requested model on a single-engine gateway", run: runIdentity},
 	{name: "retrieval-4k", budget: 30 * time.Second, summary: "six exact values from a synthetic 4K record table", run: runRetrieval},
 	{name: "literal-xml", budget: 20 * time.Second, summary: "exact literal with no tool call", run: runLiteral},
 	{name: "tool-once", budget: 30 * time.Second, summary: "one read call, then the exact literal", run: runToolOnce},
@@ -150,7 +151,18 @@ func (s *suite) execute(ctx context.Context, stderr io.Writer) (suiteReport, err
 		Model: s.options.model, Route: s.options.route, StartedAt: started.UTC().Format(time.RFC3339),
 		Speculation: speculationResult{Status: "skipped"},
 	}
+	if s.options.warmup > 0 {
+		outcome, err := s.warm(ctx)
+		s.results = append(s.results, outcome)
+		fmt.Fprintf(stderr, "engine-smoke: %-13s %-4s %5.1fs %s\n", outcome.Name, outcome.Status, outcome.Duration, outcome.Detail)
+		if err != nil {
+			summary.Status = "fail"
+		}
+	}
 	for _, definition := range caseDefinitions {
+		if summary.Status != "" {
+			break
+		}
 		outcome, err := s.runCase(budgetCtx, definition)
 		s.results = append(s.results, outcome)
 		fmt.Fprintf(stderr, "engine-smoke: %-13s %-4s %5.1fs %s\n", definition.name, outcome.Status, outcome.Duration, outcome.Detail)
@@ -183,6 +195,34 @@ func (s *suite) execute(ctx context.Context, stderr io.Writer) (suiteReport, err
 		return summary, err
 	}
 	return summary, nil
+}
+
+// warm forces the gateway's lazy backend start outside the case budgets. Model
+// load for a 100 GiB target takes minutes, so charging it to the identity case
+// would only measure cold storage.
+func (s *suite) warm(parent context.Context) (caseResult, error) {
+	began := time.Now()
+	ctx, cancel := context.WithTimeout(parent, s.options.warmup)
+	defer cancel()
+	_, err := s.chat(ctx, "warmup", map[string]any{
+		"model":            s.options.model,
+		"messages":         []map[string]string{{"role": "user", "content": "Reply with exactly: OK"}},
+		"max_tokens":       8,
+		"temperature":      0,
+		"reasoning_effort": "none",
+	})
+	outcome := caseResult{Name: "warmup", Status: "pass", Duration: time.Since(began).Seconds()}
+	switch {
+	case err == nil:
+		return outcome, nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		outcome.Status = "fail"
+		outcome.Detail = fmt.Sprintf("backend did not become ready within %s", s.options.warmup)
+	default:
+		outcome.Status = "fail"
+		outcome.Detail = "warmup request failed: " + err.Error()
+	}
+	return outcome, errors.New(outcome.Detail)
 }
 
 func (s *suite) runCase(ctx context.Context, definition caseDefinition) (caseResult, error) {
@@ -322,21 +362,41 @@ func runIdentity(ctx context.Context, s *suite) error {
 	if err != nil {
 		return err
 	}
-	unexpected := make([]string, 0, len(models))
-	found := false
+	advertised := 0
 	for _, id := range models {
-		switch id {
-		case s.options.model:
-			found = true
-		default:
-			unexpected = append(unexpected, id)
+		if id == s.options.model {
+			advertised++
 		}
 	}
-	if !found {
-		return fmt.Errorf("gateway does not advertise %s; it lists %s", s.options.model, strings.Join(models, ", "))
+	if advertised != 1 {
+		return fmt.Errorf("gateway advertises the requested model %d times; it lists %s", advertised, strings.Join(models, ", "))
 	}
-	if len(unexpected) > 0 {
-		return fmt.Errorf("gateway advertises unexpected models: %s", strings.Join(unexpected, ", "))
+	// The gateway lists every verified preset it owns, so "no unexpected
+	// engine" is proven from the status application map rather than from the
+	// model list length.
+	status, err := s.client.status(ctx)
+	if err != nil {
+		return err
+	}
+	engine := ""
+	others := map[string]string{}
+	for _, model := range status.Models {
+		if model.ID == s.options.model {
+			engine = model.Application
+			continue
+		}
+		others[model.Application] = model.ID
+	}
+	if engine == "" {
+		return fmt.Errorf("gateway status does not report model %s; it reports %d models", s.options.model, len(status.Models))
+	}
+	for application, id := range others {
+		if application != engine {
+			return fmt.Errorf("gateway also schedules %s from engine %s while %s belongs to %s", id, application, s.options.model, engine)
+		}
+	}
+	if s.options.route == routeDFlash2 && engine != "llama-cpp" {
+		return fmt.Errorf("route %s requires the llama.cpp engine, but %s belongs to %s", s.options.route, s.options.model, engine)
 	}
 	return nil
 }
@@ -346,7 +406,7 @@ func runRetrieval(ctx context.Context, s *suite) error {
 	reply, err := s.chat(ctx, "retrieval-4k", map[string]any{
 		"model":            s.options.model,
 		"messages":         []map[string]string{{"role": "user", "content": prompt}},
-		"max_tokens":       64,
+		"max_tokens":       200,
 		"temperature":      0,
 		"reasoning_effort": "none",
 	})
@@ -474,7 +534,7 @@ func runCoding(ctx context.Context, s *suite) error {
 	reply, err := s.chat(ctx, "coding-short", map[string]any{
 		"model":            s.options.model,
 		"messages":         []map[string]string{{"role": "user", "content": codingPrompt()}},
-		"max_tokens":       900,
+		"max_tokens":       2048,
 		"temperature":      0,
 		"reasoning_effort": "medium",
 	})
@@ -482,7 +542,7 @@ func runCoding(ctx context.Context, s *suite) error {
 		return err
 	}
 	if reply.Finish == "length" {
-		return fmt.Errorf("coding completion hit the 900-token output limit")
+		return fmt.Errorf("coding completion hit the 2048-token output limit")
 	}
 	code, err := extractSolution(reply.Content)
 	if err != nil {
