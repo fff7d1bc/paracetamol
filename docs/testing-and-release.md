@@ -308,14 +308,8 @@ toolchain. Keep host toolchains on a supported security patch release through
 the host's package or configuration management. Normal Make targets use the
 installed toolchain and do not download an update automatically.
 
-The optional `make gufo-recheck` target builds a developer-only experiment
-tool, never an application image. Its `prepare` operation generates a recipe
-from the current Containerfile without a build or download. Its `proxy` and
-`check` operations require `--experimental`; ordinary package tests substitute
-HTTP fixtures and never load a model. See the
-[Gufo recheck procedure](research/qwen3.8-flash-next-gufo-optimization-screen.md#developer-only-recheck-kit)
-for the explicit source build, operator-owned backend, regression gate and
-acceptance limits. It is not part of `build all` or production discovery.
+The retired `gufo-recheck` experiment is described, with the engine pin and
+restore commits, in the [Gufo retirement record](research/gufo-retirement-2026-11-24.md).
 
 The optional native-Linux race pass is appropriate after changes to process,
 signal, cleanup, checkpointing, HTTP, or other concurrent boundaries:
@@ -1058,7 +1052,7 @@ after a miss retain separate results. Coding misses and coding output ceilings
 remain REVIEW, not a deterministic engine defect or an erased first attempt. Sandbox
 or prerequisite failures are BLOCKED. Public tests are withheld from model
 requests, not secret. The kit is not a general coding benchmark, Pi runner or
-Maki client; `tools/gufo-recheck/` remains its separate small literal/tool gate.
+Maki client; `tools/engine-smoke` is its small manual literal/tool screen.
 
 Coding REVIEW is not an automatic source-update rejection or a requirement
 for perfect one-shot code generation. Review the complete, unchanged

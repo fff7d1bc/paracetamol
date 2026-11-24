@@ -45,6 +45,7 @@ without the relevant acceptance checks.
 - [Gufo explicit gateway integration](gufo-gateway-integration-2026-11-23.md)
 - [Huihui engine attribution](huihui-engine-attribution-2026-11-23.md)
 - [OrcaRouter QFN evaluation](orcarouter-qfn-evaluation-2026-11-24.md)
+- [Gufo retirement](gufo-retirement-2026-11-24.md)
 - [llama.cpp DFlash2 confidence-cut screen](llama-cpp-dflash2-confidence-cut-2026-11-23.md)
 - [Strix fork reverse ablation](strix-llama-reverse-ablation.md)
 - [IQ4_NL versus Q8 n-gram precision](qwen3.8-flash-next-ngram-precision-screen.md)
@@ -53,8 +54,9 @@ without the relevant acceptance checks.
 - [RDNA head-dimension-256 Flash Attention](qwen3.8-rdna-head-dim-256-flash-attention-strix-halo-feasibility.md)
 - [Platform power policy](qwen3.8-strix-halo-platform-power-policy-feasibility.md)
 
-The [Gufo developer recheck procedure](../../tools/gufo-recheck/README.md)
-lives beside its tool. That explicit experiment is not a managed backend.
+The [Gufo retirement record](gufo-retirement-2026-11-24.md) preserves the
+engine pin, accepted evidence, failures, restore commits and retry
+requirements. The developer recheck tool was removed with the engine.
 
 ## Model and retired-runtime comparisons
 

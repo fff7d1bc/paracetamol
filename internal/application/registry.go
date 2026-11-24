@@ -16,14 +16,12 @@ type BuildID string
 const (
 	ComfyUI  ID = "comfyui"
 	LlamaCPP ID = "llama-cpp"
-	Gufo     ID = "gufo"
 
 	BuildRuntime      BuildID = "runtime"
 	BuildPyTorchBase  BuildID = "pytorch-base"
 	BuildContentTools BuildID = "content-tools"
 	BuildComfyUI      BuildID = "comfyui"
 	BuildLlamaCPP     BuildID = "llama-cpp"
-	BuildGufo         BuildID = "gufo"
 )
 
 type Action struct {
@@ -82,15 +80,6 @@ var specs = []Spec{
 			Description: "start the preferred Flash-Next DFlash2 server on high-memory ROCm Strix Halo",
 		}},
 	},
-	{
-		ID: string(Gufo), DisplayName: "Gufo",
-		Summary:       "Flash-Next inference with a native MTP server on ROCm Strix Halo",
-		Image:         identity.Image("gufo-ubuntu26.04-rocm10.1-0260e11-r2"),
-		ContainerName: identity.Container("gufo"), Build: BuildGufo, Port: 8080,
-		RuntimeFamily: platform.RuntimeROCm, Modes: []string{"server"}, Shell: true, Logs: true,
-		AfterBuild:   []Action{{Arguments: []string{"content", "install", "gufo", "qwen3.8-flash-next"}, Description: "ROCm Strix Halo only; reuses the Flash-Next shards and installs the shared-Q8_0 MTP head"}},
-		AfterContent: []Action{{Arguments: []string{"run", "gufo", "server", "--preset", "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"}, Description: "start the MTP server on ROCm Strix Halo"}},
-	},
 }
 
 var units = []BuildUnit{
@@ -99,7 +88,6 @@ var units = []BuildUnit{
 	{ID: BuildContentTools, DisplayName: "content tools", Target: "content-tools", Image: identity.Image("content-ubuntu26.04-huggingface2.4-r4")},
 	{ID: BuildComfyUI, DisplayName: "ComfyUI", Target: "comfyui", Image: specs[0].Image, Prerequisites: []BuildID{BuildPyTorchBase}, Application: string(ComfyUI)},
 	{ID: BuildLlamaCPP, DisplayName: "llama.cpp", Target: "llama-cpp", Image: specs[1].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(LlamaCPP)},
-	{ID: BuildGufo, DisplayName: "Gufo", Target: "gufo", Image: specs[2].Image, Prerequisites: []BuildID{BuildRuntime}, Application: string(Gufo)},
 }
 
 func All() []Spec {

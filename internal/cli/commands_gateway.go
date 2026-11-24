@@ -27,7 +27,7 @@ import (
 func (app *App) runGateway(args []string) (result error) {
 	set := app.flags("run gateway", usage("run", "gateway", "[OPTIONS]"))
 	var applications stringList
-	set.VarWithShort(&applications, "application", "a", "restrict to llama-cpp or explicit experimental gufo; default discovers llama.cpp")
+	set.VarWithShort(&applications, "application", "a", "restrict to llama-cpp; default discovers llama.cpp")
 	profileFlag := set.String("profile", "", "auto, rdna4, strix-halo, or strix-point (default: auto)")
 	var nodes stringList
 	set.Var(&nodes, "render-node", "exact GPU render node; repeatable")
@@ -37,7 +37,7 @@ func (app *App) runGateway(args []string) (result error) {
 	portFlag := set.String("port", "", fmt.Sprintf("gateway port shared by local and published endpoints. Using --port alone selects loopback (default: %d)", config.DefaultGatewayPort))
 	backend := set.String("backend", "rocm", "llama.cpp backend: rocm or vulkan")
 	modelsMax := set.Int("models-max", 1, "llama.cpp router simultaneous models")
-	slots := set.Int("slots", config.DefaultLlamaSlots, "simultaneous requests per loaded model; gufo sessions")
+	slots := set.Int("slots", config.DefaultLlamaSlots, "simultaneous requests per loaded model")
 	startupTimeout := set.Duration("startup-timeout", gateway.DefaultStartupTimeout, "backend readiness timeout")
 	keyFile := set.String("api-key-file", "", "private file containing the optional gateway Bearer key")
 	statistics := set.Bool("statistics", true, "retain private daily usage totals; disable with --statistics=false")
@@ -68,32 +68,12 @@ func (app *App) runGateway(args []string) (result error) {
 		return err
 	}
 	if len(applications) > 1 {
-		return controlerr.Usage("gateway serves one text engine per process; select llama-cpp or gufo")
+		return controlerr.Usage("gateway serves one text engine per process; select llama-cpp")
 	}
 	for _, application := range applications {
-		if err := requireChoice(application, "gateway application", "llama-cpp", "gufo"); err != nil {
+		if err := requireChoice(application, "gateway application", "llama-cpp"); err != nil {
 			return err
 		}
-	}
-	gufoSelected := len(applications) == 1 && applications[0] == string(textmodel.BackendGufo)
-	effectiveSlots := *slots
-	if gufoSelected && !set.changed("slots") {
-		// One 262144-token Gufo session already needs about 9.5 GiB of device
-		// state. The llama.cpp default of four does not fit at full context;
-		// require an explicit override for a deliberately smaller session set.
-		effectiveSlots = 1
-	}
-	if gufoSelected && set.changed("backend") {
-		return controlerr.Usage("--backend applies to llama.cpp, not gufo")
-	}
-	if gufoSelected && set.changed("models-max") {
-		return controlerr.Usage("--models-max applies to the llama.cpp router, not gufo")
-	}
-	if gufoSelected && *backend != "rocm" {
-		return controlerr.Usage("gufo requires the rocm backend")
-	}
-	if gufoSelected && *modelsMax != 1 {
-		return controlerr.Usage("gufo runs one model per backend")
 	}
 	if err := requireChoice(*backend, "llama.cpp backend", "rocm", "vulkan"); err != nil {
 		return err
@@ -132,17 +112,6 @@ func (app *App) runGateway(args []string) (result error) {
 	if err != nil {
 		return err
 	}
-	// The Gufo lifecycle owns exactly one model per backend process, so this
-	// slice exposes the regular QFN preset only. Other catalog Gufo presets
-	// remain direct-only and stay out of the foreign model index that produces
-	// restart guidance.
-	preset, gufoPresetPresent := managed.GufoPresets[defaultGufoPreset]
-	if gufoSelected && !gufoPresetPresent {
-		return controlerr.New("Gufo preset %q is not available; install it with %s", defaultGufoPreset, identity.Command("content", "install", "gufo", "qwen3.8-flash-next"))
-	}
-	if gufoPresetPresent {
-		managed.GufoPresets = map[string]catalog.GufoPreset{defaultGufoPreset: preset}
-	}
 	var registry gateway.Registry
 	var diagnostics []gateway.Diagnostic
 	if len(applications) == 0 {
@@ -159,9 +128,6 @@ func (app *App) runGateway(args []string) (result error) {
 	}
 	for _, diagnostic := range diagnostics {
 		fmt.Fprintf(app.Stderr, "%s %s/%s: %s\n", errorTerminal.Warning("Unavailable:"), diagnostic.Application, diagnostic.Model, diagnostic.Reason)
-	}
-	if gufoSelected && effectiveSlots > 1 && len(registry.Models) == 1 {
-		fmt.Fprintf(app.Stderr, "%s %s\n", errorTerminal.Warning("WARNING:"), gufoSlotWarning(effectiveSlots, registry.Models[0].Context))
 	}
 	allocations := make([]gateway.Allocation, 0, len(applications))
 	seen := map[string]bool{}
@@ -198,7 +164,7 @@ func (app *App) runGateway(args []string) (result error) {
 	}
 	lifecycle, err := gateway.NewContainerLifecycle(gateway.LifecycleOptions{
 		InstanceID: instanceID, Registry: registry, DataRoot: dataRoot, Profile: profile,
-		RenderNodes: selectedNodes, LlamaBackend: *backend, LlamaModelsMax: *modelsMax, LlamaSlots: effectiveSlots,
+		RenderNodes: selectedNodes, LlamaBackend: *backend, LlamaModelsMax: *modelsMax, LlamaSlots: *slots,
 		RouterPreset: routerPath, SourceRevision: app.projectRevision(),
 		VolumeSuffix: app.podman().SELinuxVolumeSuffix(app.Context), Unconfined: *unconfined,
 		StartupTimeout: *startupTimeout, Runner: app.Runner, Log: gatewayLog,
@@ -228,11 +194,7 @@ func (app *App) runGateway(args []string) (result error) {
 			return fmt.Errorf("llama.cpp router path changed during gateway preparation")
 		}
 	}
-	var limits map[gateway.Allocation]int
-	if gufoSelected {
-		limits = map[gateway.Allocation]int{gateway.AllocationGufo: effectiveSlots}
-	}
-	scheduler, err := gateway.NewScheduler(lifecycle, gateway.QueueLimit, limits)
+	scheduler, err := gateway.NewScheduler(lifecycle, gateway.QueueLimit, nil)
 	if err != nil {
 		return err
 	}
@@ -251,7 +213,7 @@ func (app *App) runGateway(args []string) (result error) {
 	_, statisticsErr := stats.Snapshot(contextWithoutCancel(), 1)
 	handler, err := gateway.NewServer(registry, scheduler, gatewayLog, gateway.ServerOptions{
 		InstanceID: instanceID,
-		LlamaSlots: effectiveSlots,
+		LlamaSlots: *slots,
 		Resources:  func() hostdoctor.ResourceSnapshot { return hostdoctor.ReadResources(selectedNodes) },
 		APIKey:     apiKey,
 		Statistics: stats,
@@ -274,7 +236,7 @@ func (app *App) runGateway(args []string) (result error) {
 	app.writeGatewayStartup(gatewayStartup{
 		LocalEndpoint: gatewayEndpoint(gatewayLoopbackAddress, port), AdditionalEndpoints: additionalEndpoints,
 		Applications: applications, Profile: profile, RenderNodes: selectedNodes,
-		Backend: *backend, ModelsMax: *modelsMax, Slots: effectiveSlots, Registry: registry, Configuration: configuration.Path,
+		Backend: *backend, ModelsMax: *modelsMax, Slots: *slots, Registry: registry, Configuration: configuration.Path,
 		Authenticated:     apiKey != "",
 		StatisticsEnabled: *statistics, StatisticsRetentionDays: *statisticsRetention,
 		StatisticsUnavailable: statisticsErr != nil,
@@ -451,13 +413,6 @@ func (app *App) builtGatewayApplications() ([]string, error) {
 	return applications, nil
 }
 
-func gufoSlotWarning(slots int, context int64) string {
-	if slots <= 1 {
-		return ""
-	}
-	return fmt.Sprintf("gufo is configured with %d sessions at %d-token context; each full-context session needs about 9.5 GiB of device state and the backend may fail to load. Use the default --slots 1 or a smaller reviewed context.", slots, context)
-}
-
 func (app *App) writeGatewayPublicationWarnings(bindings []gatewayListenBinding, port int, authenticated bool) {
 	terminal := app.terminal(app.Stderr)
 	for _, binding := range bindings {
@@ -527,12 +482,6 @@ func (app *App) writeGatewayStartup(summary gatewayStartup) {
 				detail = "shared context pool"
 			}
 			rows = append(rows, [2]string{"Request slots", fmt.Sprintf("%d per llama.cpp model · %s", summary.Slots, detail)})
-			break
-		}
-		if application == "gufo" && len(summary.Registry.Models) == 1 {
-			model := summary.Registry.Models[0]
-			rows = append(rows, [2]string{"Gufo", fmt.Sprintf("%s · %d context · MTP", model.ID, model.Context)})
-			rows = append(rows, [2]string{"Sessions", fmt.Sprintf("%d simultaneous requests", summary.Slots)})
 			break
 		}
 	}

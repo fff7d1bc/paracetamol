@@ -1,5 +1,5 @@
-// Package textmodel derives backend-neutral serving and client capabilities
-// from the llama.cpp catalog presets.
+// Package textmodel derives serving and client capabilities from the llama.cpp
+// catalog presets.
 package textmodel
 
 import (
@@ -12,7 +12,6 @@ type Backend string
 
 const (
 	BackendLlamaCPP Backend = "llama-cpp"
-	BackendGufo     Backend = "gufo"
 )
 
 type Model struct {
@@ -31,19 +30,11 @@ type Model struct {
 }
 
 func All(managed catalog.Catalog) ([]Model, error) {
-	models := make([]Model, 0, len(managed.LlamaPresets)+len(managed.GufoPresets))
+	models := make([]Model, 0, len(managed.LlamaPresets))
 	for id, preset := range managed.LlamaPresets {
 		models = append(models, FromLlamaPreset(id, preset))
 	}
-	for id, preset := range managed.GufoPresets {
-		models = append(models, FromGufoPreset(id, preset))
-	}
-	sort.Slice(models, func(i, j int) bool {
-		if models[i].ID != models[j].ID {
-			return models[i].ID < models[j].ID
-		}
-		return models[i].Backend < models[j].Backend
-	})
+	sort.Slice(models, func(i, j int) bool { return models[i].ID < models[j].ID })
 	return models, nil
 }
 
@@ -52,18 +43,6 @@ func FromLlamaPreset(id string, preset catalog.LlamaPreset) Model {
 		ID: id, Backend: BackendLlamaCPP, Bundle: preset.Bundle,
 		Context: preset.DefaultContext, MaxOutputTokens: OutputLimit(preset.DefaultContext),
 		AgentTools: preset.AgentTools, Vision: preset.MMProjArtifact != "", ReasoningControl: preset.ReasoningControl,
-		ReasoningLevels:  append([]string(nil), preset.ReasoningLevels...),
-		ReasoningDefault: preset.ReasoningDefault, ReasoningOff: preset.ReasoningOff,
-		SamplingPolicy: preset.SamplingPolicy,
-	}
-}
-
-func FromGufoPreset(id string, preset catalog.GufoPreset) Model {
-	return Model{
-		ID: id, Backend: BackendGufo, Bundle: preset.Bundle,
-		Context: preset.DefaultContext, MaxOutputTokens: preset.MaxOutputTokens,
-		AgentTools: preset.AgentTools, Vision: preset.MMProjArtifact != "",
-		ReasoningControl: preset.ReasoningControl,
 		ReasoningLevels:  append([]string(nil), preset.ReasoningLevels...),
 		ReasoningDefault: preset.ReasoningDefault, ReasoningOff: preset.ReasoningOff,
 		SamplingPolicy: preset.SamplingPolicy,

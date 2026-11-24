@@ -33,7 +33,7 @@ import (
 
 func (app *App) commandBuild(args []string) error {
 	set := app.flags("build", "Usage: "+identity.Command("build", "[TARGET]", "[--no-layer-cache | --no-cache]", "[--image TAG]"))
-	set.Argument("TARGET", "all, runtime, pytorch-base, content-tools, comfyui, llama-cpp, gufo")
+	set.Argument("TARGET", "all, runtime, pytorch-base, content-tools, comfyui, llama-cpp")
 	noLayerCache := set.Bool("no-layer-cache", false, "rebuild selected image layers")
 	noCache := set.Bool("no-cache", false, "cold-build selected images and prerequisites")
 	image := set.String("image", "", "override the selected image tag")
@@ -64,7 +64,6 @@ func (app *App) commandBuild(args []string) error {
 			application.BuildContentTools,
 			application.BuildComfyUI,
 			application.BuildLlamaCPP,
-			application.BuildGufo,
 		}
 	}
 	if *image != "" && target == "all" {
@@ -466,19 +465,6 @@ func (app *App) commandRun(args []string) error {
 			return controlerr.Usage("choose llama.cpp mode server or cli")
 		}
 		return app.runLlama(args[1], args[2:])
-	case "gufo":
-		if groupHelpRequested(args[1:]) {
-			app.writeGroupHelp(usage("run", "gufo", "MODE", "[OPTIONS]"), [2]string{"server", "start the OpenAI-compatible MTP server"})
-			return nil
-		}
-		if len(args) == 1 || strings.HasPrefix(args[1], "-") {
-			app.writeGroupHelp(usage("run", "gufo", "MODE", "[OPTIONS]"), [2]string{"server", "start the OpenAI-compatible MTP server"})
-			return controlerr.Usage("choose gufo mode server")
-		}
-		if args[1] != "server" {
-			return controlerr.Usage("unknown gufo mode %q", args[1])
-		}
-		return app.runGufo(args[2:])
 	default:
 		writeHelp()
 		return controlerr.Usage("unknown application %q", application)
@@ -954,25 +940,20 @@ func (app *App) commandStop(args []string) error {
 	return nil
 }
 
-// requireNoOtherTextEngine keeps detached direct servers from coexisting. The
-// caller must still hold the local-operation lease while this runs so two
-// simultaneous launches cannot both pass before either container exists.
+// requireNoOtherTextEngine keeps a detached direct server from coexisting with
+// another managed container for the same application. The caller must still
+// hold the local-operation lease while this runs so two simultaneous launches
+// cannot both pass before either container exists.
 func (app *App) requireNoOtherTextEngine(application string) error {
-	other := ""
-	switch application {
-	case "llama-cpp":
-		other = "gufo"
-	case "gufo":
-		other = "llama-cpp"
-	default:
+	if application != "llama-cpp" {
 		return nil
 	}
-	names, err := app.podman().ManagedContainerNames(app.Context, other)
+	names, err := app.podman().ManagedContainerNames(app.Context, application)
 	if err != nil {
 		return err
 	}
 	if len(names) > 0 {
-		return controlerr.New("cannot start %s while managed %s container %s exists; stop it first", application, other, strings.Join(names, ", "))
+		return controlerr.New("cannot start %s while managed %s container %s exists; stop it first", application, application, strings.Join(names, ", "))
 	}
 	return nil
 }

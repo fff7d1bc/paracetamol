@@ -69,9 +69,9 @@ model/client evaluations and upgrade journals. Those records preserve exact
 inputs, failures and limitations. They are evidence for the recorded tuple,
 not current defaults or a substitute for fresh hardware acceptance.
 
-The [Gufo recheck tool](../tools/gufo-recheck/README.md) is an explicit
-developer experiment with manual backend lifecycle, not a managed engine.
-The [vLLM integration direction](vllm-integration-direction.md) describes a
+The [Gufo retirement record](research/gufo-retirement-2026-11-24.md) is the
+restart baseline for the retired second text engine. The
+[vLLM integration direction](vllm-integration-direction.md) describes a
 possible additive engine, not implemented support.
 
 ## Source ownership
@@ -82,7 +82,6 @@ same change when behavior, commands, counts or defaults change.
 | Concern | Owner |
 | --- | --- |
 | Base images, ROCm/PyTorch, application commits and patch order | `Containerfile`, `applications/<application>/` |
-| Gufo source pin, GPU-only patch and entrypoint | `applications/gufo/`, `Containerfile` |
 | Complete content-tools dependency pins | `containers/content_tools/requirements.txt` |
 | Shared Python packaging-tool pins and constraints | `containers/python_base/requirements.txt` |
 | Product identity and build namespace | `internal/identity/`, `Makefile` |
@@ -106,8 +105,8 @@ same change when behavior, commands, counts or defaults change.
 | Bounded target-hardware acceptance | `internal/cli/commands_acceptance.go` |
 | Container-side profile/application enforcement | `containers/common/profile.py`, application entrypoints |
 | Read-only metadata/archive/workflow probes | `internal/probe/`, `tools/` |
-| Opt-in Gufo source build and regression gate | `tools/gufo-recheck/` |
 | Opt-in llama.cpp production-path acceptance and CPU generated-code grading | `tools/llama-acceptance/` |
+| Manual fail-fast engine screen with a CPU-only coding sandbox | `tools/engine-smoke/` |
 | Archived tasks and hidden grading fixtures, not an active Pi runner | `evaluations/coding/` |
 | Third-party provenance | `THIRD_PARTY_NOTICES.md` |
 

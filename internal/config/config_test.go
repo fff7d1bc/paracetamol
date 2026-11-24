@@ -134,7 +134,7 @@ func TestLoadRejectsUnknownAndInvalidSettings(t *testing.T) {
 		contents string
 		contains string
 	}{
-		"retired application": {"[gateway]\napplications = ['dwarfstar']\n", "supports llama-cpp or gufo"},
+		"retired application": {"[gateway]\napplications = ['dwarfstar']\n", "supports llama-cpp"},
 		"retired section":     {"[gateway.dwarfstar]\n", "unknown configuration section"},
 		"unknown section":     {"[other]\n", "unknown configuration section"},
 		"unknown setting":     {"[gateway]\nmodelz_max = 2\n", "unknown configuration setting"},

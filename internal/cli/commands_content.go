@@ -165,7 +165,7 @@ func (app *App) contentList(args []string) error {
 	}
 	terminal := app.terminal(app.Stdout)
 	fmt.Fprintln(app.Stdout, terminal.Heading("Applications:"))
-	for applicationIndex, applicationID := range []string{"comfyui", "llama-cpp", "gufo"} {
+	for applicationIndex, applicationID := range []string{"comfyui", "llama-cpp"} {
 		values, _ := recipes.ForApplication(applicationID)
 		if applicationIndex > 0 {
 			fmt.Fprintln(app.Stdout)
@@ -547,7 +547,7 @@ func (app *App) guidedContentSelection(managed catalog.Catalog, application stri
 	var choices []topChoice
 	var rows [][]string
 	terminal := app.terminal(app.Stdout)
-	for _, application := range []string{"comfyui", "llama-cpp", "gufo"} {
+	for _, application := range []string{"comfyui", "llama-cpp"} {
 		spec, _ := config.ApplicationByID(application)
 		choices = append(choices, topChoice{application: application})
 		rows = append(rows, []string{terminal.Command(application), spec.DisplayName + " reviewed recipes"})
@@ -767,68 +767,12 @@ func (app *App) printModelInventory(managed catalog.Catalog, dataRoot string, sc
 	if err := app.printLlamaModelInventory(managed, dataRoot, scans, details); err != nil {
 		return err
 	}
-	if err := app.printGufoModelInventory(managed, dataRoot); err != nil {
-		return err
-	}
 	terminal := app.terminal(app.Stdout)
 	fmt.Fprintln(app.Stdout)
 	if !details {
 		fmt.Fprintln(app.Stdout, terminal.Muted("Use --details to find install commands and managed runtime policy."))
 	}
-	fmt.Fprintln(app.Stdout, terminal.Muted("Run a ready llama.cpp or Gufo preset with --preset; use a local GGUF row's absolute path with --model."))
-	return nil
-}
-
-func (app *App) printGufoModelInventory(managed catalog.Catalog, dataRoot string) error {
-	if len(managed.GufoPresets) == 0 {
-		return nil
-	}
-	store, err := verification.Load(dataRoot)
-	if err != nil {
-		return err
-	}
-	identifiers := make([]string, 0, len(managed.GufoPresets))
-	for identifier := range managed.GufoPresets {
-		identifiers = append(identifiers, identifier)
-	}
-	sort.Strings(identifiers)
-	terminal := app.terminal(app.Stdout)
-	fmt.Fprintln(app.Stdout)
-	fmt.Fprintln(app.Stdout, terminal.Heading("Gufo models"))
-	fmt.Fprintf(app.Stdout, "  %s  %s\n", terminal.Label("Model root"), (storage.Layout{Root: dataRoot}).LlamaModels())
-	rows := [][]string{{terminal.Label("Status"), terminal.Label("Size"), terminal.Label("Context"), terminal.Label("Preset")}}
-	for _, identifier := range identifiers {
-		preset := managed.GufoPresets[identifier]
-		bundle := managed.Bundles[preset.Bundle]
-		statuses, inspectErr := content.InspectBundle(store, managed, bundle, dataRoot, false)
-		if inspectErr != nil {
-			return inspectErr
-		}
-		state := "partial"
-		ready := 0
-		for _, status := range statuses {
-			if content.Ready(status.State) {
-				ready++
-			}
-		}
-		if len(statuses) > 0 && ready == len(statuses) {
-			state = "ready"
-		} else if len(statuses) > 0 && ready == 0 && allMissing(statuses) {
-			state = "missing"
-		}
-		label := terminal.Command(identifier)
-		if preset.MTPArtifact != "" {
-			label += "  (MTP)"
-		}
-		rows = append(rows, []string{
-			terminal.State(state), humanSize(managed.BundleSize(bundle)),
-			fmt.Sprintf("%d tokens", preset.DefaultContext), label,
-		})
-	}
-	lines, _ := ui.ColumnLines(rows, []ui.Column{{}, {Right: true}, {Right: true}, {}}, "  ")
-	for _, line := range lines {
-		fmt.Fprintln(app.Stdout, line)
-	}
+	fmt.Fprintln(app.Stdout, terminal.Muted("Run a ready llama.cpp preset with --preset; use a local GGUF row's absolute path with --model."))
 	return nil
 }
 

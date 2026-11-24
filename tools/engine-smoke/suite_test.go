@@ -332,13 +332,13 @@ func TestSuiteFailsOnDraftMismatch(t *testing.T) {
 }
 
 func TestSuiteRejectsUnobservableSpeculation(t *testing.T) {
-	gateway := newFakeGateway(t, &fakeGateway{unobservable: true, application: "gufo"})
+	gateway := newFakeGateway(t, &fakeGateway{unobservable: true})
 	opts := testOptions(t, gateway, routeMTP)
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
 		t.Fatalf("suite failed to run: %v", err)
 	}
-	if report.Status != "fail" || report.Speculation.Status != "unobservable" || !strings.Contains(report.Speculation.Detail, "gufo") {
+	if report.Status != "fail" || report.Speculation.Status != "unobservable" || !strings.Contains(report.Speculation.Detail, "llama-cpp") {
 		t.Fatalf("unobservable counters did not fail the screen: %+v", report.Speculation)
 	}
 	opts.out = filepath.Join(t.TempDir(), "allowed")
@@ -365,7 +365,7 @@ func TestSuiteRejectsOffRouteWithDraftCounters(t *testing.T) {
 }
 
 func TestSuiteAcceptsOffRouteWithoutCounters(t *testing.T) {
-	gateway := newFakeGateway(t, &fakeGateway{unobservable: true, application: "gufo"})
+	gateway := newFakeGateway(t, &fakeGateway{unobservable: true})
 	opts := testOptions(t, gateway, routeOff)
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
@@ -389,7 +389,7 @@ func TestSuiteFailsOnNonCompilingCode(t *testing.T) {
 }
 
 func TestSuiteRejectsUnexpectedModel(t *testing.T) {
-	gateway := newFakeGateway(t, &fakeGateway{models: []string{"test/model", "other/model"}, otherApplication: "gufo", draftTokens: 1, accepted: 1})
+	gateway := newFakeGateway(t, &fakeGateway{models: []string{"test/model", "other/model"}, otherApplication: "other-engine", draftTokens: 1, accepted: 1})
 	opts := testOptions(t, gateway, routeDFlash2)
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
@@ -400,15 +400,15 @@ func TestSuiteRejectsUnexpectedModel(t *testing.T) {
 	}
 }
 
-func TestSuiteRejectsWrongEngineForDFlash2(t *testing.T) {
-	gateway := newFakeGateway(t, &fakeGateway{application: "gufo", draftTokens: 1, accepted: 1})
+func TestSuiteRejectsWrongEngine(t *testing.T) {
+	gateway := newFakeGateway(t, &fakeGateway{application: "other-engine", draftTokens: 1, accepted: 1})
 	opts := testOptions(t, gateway, routeDFlash2)
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
 		t.Fatalf("suite failed to run: %v", err)
 	}
-	if report.Status != "fail" || !strings.Contains(report.Cases[0].Detail, "llama.cpp engine") {
-		t.Fatalf("dflash2 on gufo was not rejected: %+v", report.Cases[0])
+	if report.Status != "fail" || !strings.Contains(report.Cases[0].Detail, "expects llama.cpp") {
+		t.Fatalf("a non-llama.cpp engine was not rejected: %+v", report.Cases[0])
 	}
 }
 

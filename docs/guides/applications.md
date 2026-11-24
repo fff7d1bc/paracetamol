@@ -835,87 +835,18 @@ On Strix Halo and Strix Point the entrypoint enables unified-memory policy and
 non-mmap model loading. RDNA 4 discrete GPUs use normal automatic layer
 placement.
 
-## Gufo
+## Gufo (retired)
 
-Gufo is an opt-in native text engine for ROCm Strix Halo (`gfx1151`) with
-MTP speculative decoding. It is not the default and it is not discovered by
-the gateway. Run it directly, or select it explicitly with
-`run gateway -a gufo`. Run only one text engine at a time: a direct launch
-refuses while a managed container of the other engine exists, and direct
-launches and the gateway share the local reservation.
+Gufo was an opt-in native MTP engine for ROCm Strix Halo. It is retired: the
+application, its direct commands, its gateway mode, its image targets and its
+catalog preset are removed. Both attempted content routes failed on the engine
+— a frozen literal/tool regression on the Huihui repack and an outright load
+failure on the OrcaRouter Q4_K_M conversion, whose `Q5_0` expert tensors the
+provider rejects.
 
-```bash
-./paracetamol build gufo
-./paracetamol build content-tools
-./paracetamol content install gufo qwen3.8-flash-next \
-  --accept-license --acknowledge-license-risk
-./paracetamol run gufo server \
-  --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl
-```
-
-For the ordinary gateway path:
-
-```bash
-./paracetamol run gateway -a gufo
-```
-
-The gateway exposes the regular preset as
-`unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, the same ID the direct server
-uses. The engine is chosen by `-a`, not by the model ID. It starts the Gufo
-backend with the first request and does not start llama.cpp. One gateway
-process serves one engine: restart with `-a llama-cpp` to switch back. A
-request for a model known only to the other engine returns a 409 naming the
-running engine and the restart command. Huihui is not a Gufo preset; use
-llama.cpp for it.
-
-The recipe reuses the managed Unsloth Flash-Next Q4_K_XL shards and BF16
-projector already used by llama.cpp. It adds the shared-Q8_0 MTP head,
-2,786,568,256 bytes, used by the regular preset.
-
-The Huihui abliterated repack is **not** a Gufo preset. A matched screen found
-that its Gufo MTP route stopped early on `go-first` seed 42 with an unclosed Go
-function, while Gufo AR and both llama.cpp Huihui routes passed the same
-audit. The Huihui Gufo route was removed. Use the llama.cpp Huihui presets for
-that repack.
-
-The OrcaRouter repack has **no Gufo preset**. Its `Q4_K_M` conversion stores 24
-`ffn_down_exps` expert tensors as `Q5_0`, and Gufo's Flash-Next provider accepts
-only `Q4_K`, `Q5_K`, `Q6_K`, `Q5_1`, and `Q8_0` experts, so the backend refuses
-the file before loading. This is a format limit of the engine, not a runtime
-tuning result; the repack stays a llama.cpp-only option until a conversion
-without `Q5_0` experts is evaluated. The publisher MTP draft is also not
-catalogued. See the
-[engine screen record](../research/orcarouter-qfn-evaluation-2026-11-24.md).
-
-Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
-MTP, and reasoning `medium` with `xhigh` and `off` available. The gateway also
-defaults an unset `--slots` to one session: each full-context session needs
-about 9.5 GiB of device state, so `--slots` above 1 warns and may fail at
-load. The server also
-applies the preset's reviewed thinking-mode sampling values to requests that
-omit them; gufo's own defaults failed a frozen literal/tool case. Clients can
-override every sampler per request. The gateway applies the separate
-non-thinking policy when a request disables reasoning. Use `--context`,
-`--output-tokens`, `--cache-ram-bytes`, `--sessions`, `--reasoning`,
-`--listen`, and `--port` to change them. The OpenAI-compatible endpoint uses
-the preset identifier as its model name and publishes one port, loopback by
-default. Non-loopback publication has no authentication and prints a warning.
-
-The image is built from pinned Gufo v0.35.0 source for `gfx1151` only. It
-contains no XRT, NPU module, prebuilt binary, or package. The entrypoint
-rejects every other architecture and profile. The gateway never discovers
-Gufo: it is reachable only with an explicit `-a gufo` selection. The direct
-server and the gateway hold the same local text-engine reservation; a gateway
-preflight refuses a managed container of the other engine, including a
-detached direct server.
-
-Inspect and stop the direct server by its application name:
-
-```bash
-./paracetamol status gufo
-./paracetamol logs gufo --follow
-./paracetamol stop gufo
-```
-
-`--dry-run` validates the preset, installed content, devices, and resolved
-Podman command without starting a server.
+llama.cpp remains the only text engine and the only MTP-capable path is its
+Gemma preset. Do not follow older Gufo commands from a previous checkout, a
+blog post or a research record; they no longer exist. The
+[Gufo retirement record](../research/gufo-retirement-2026-11-24.md) keeps the
+engine pin, accepted evidence, failure analysis, restore commits and the
+requirements a future retry must satisfy.

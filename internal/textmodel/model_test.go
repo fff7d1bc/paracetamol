@@ -42,12 +42,12 @@ func TestRepositoryModelsHaveUniqueBackendNeutralIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(models) != len(managed.LlamaPresets)+len(managed.GufoPresets) {
+	if len(models) != len(managed.LlamaPresets) {
 		t.Fatalf("models=%d", len(models))
 	}
 	seen := map[Backend]bool{}
 	composite := map[string]bool{}
-	lastID, lastBackend := "", Backend("")
+	lastID := ""
 	for _, model := range models {
 		seen[model.Backend] = true
 		key := string(model.Backend) + "\x00" + model.ID
@@ -55,44 +55,13 @@ func TestRepositoryModelsHaveUniqueBackendNeutralIdentities(t *testing.T) {
 			t.Fatalf("duplicate backend/model identity %q", key)
 		}
 		composite[key] = true
-		if model.ID < lastID || (model.ID == lastID && model.Backend < lastBackend) {
-			t.Fatalf("models are not sorted by id/backend: %q/%s after %q/%s", model.ID, model.Backend, lastID, lastBackend)
+		if model.ID < lastID {
+			t.Fatalf("models are not sorted by id: %q after %q", model.ID, lastID)
 		}
-		lastID, lastBackend = model.ID, model.Backend
+		lastID = model.ID
 	}
-	if !seen[BackendLlamaCPP] || !seen[BackendGufo] {
+	if !seen[BackendLlamaCPP] {
 		t.Fatalf("backends=%v", seen)
-	}
-	shared := 0
-	for _, model := range models {
-		if model.ID == "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl" {
-			shared++
-		}
-	}
-	if shared != 2 {
-		t.Fatalf("shared QFN plain ID count=%d", shared)
-	}
-}
-
-func TestGufoPresetCapabilitiesAndPlainIdentity(t *testing.T) {
-	preset := catalog.GufoPreset{
-		Bundle: "bundle", DefaultContext: 262144, MaxOutputTokens: 16384,
-		MMProjArtifact: "projector", MTPArtifact: "mtp", AgentTools: true,
-		ReasoningControl: "effort", ReasoningLevels: []string{"medium", "xhigh"},
-		ReasoningDefault: "medium", ReasoningOff: true, SamplingPolicy: "policy",
-	}
-	model := FromGufoPreset("qwen", preset)
-	if model.ID != "qwen" || model.Backend != BackendGufo || model.Bundle != "bundle" ||
-		model.Context != 262144 || model.MaxOutputTokens != 16384 || !model.Vision ||
-		!model.AgentTools || model.SamplingPolicy != "policy" {
-		t.Fatalf("capabilities lost: %+v", model)
-	}
-	if ReasoningDefault(model) != "medium" || !reflect.DeepEqual(ReasoningLevels(model), []string{"off", "medium", "xhigh"}) {
-		t.Fatalf("reasoning changed: %+v", model)
-	}
-	model.ReasoningLevels[0] = "changed"
-	if preset.ReasoningLevels[0] != "medium" {
-		t.Fatal("model aliases catalog reasoning levels")
 	}
 }
 

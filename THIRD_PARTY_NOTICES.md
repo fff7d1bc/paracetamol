@@ -10,12 +10,13 @@ revisions recorded in `catalog/catalog.json`.
 
 ## Developer-only experiments
 
-The optional `tools/gufo-recheck/` recipe builds
-[Gufo](https://github.com/gufo-org/gufo) from its reviewed immutable source
-pin. That revision is MIT-licensed, and the recipe retains its license at
-`/usr/local/share/licenses/gufo/LICENSE` in the locally built experimental
-image. Gufo is not linked into the host controller or registered as a managed
-application. The kit distributes neither an image nor model weights.
+The optional `tools/llama-acceptance/` kit and the `tools/engine-smoke/` screen
+build their own CPU-only grading images from pinned third-party components
+(an Ubuntu base and a checksum-verified Go toolchain). They distribute neither
+a managed image nor model weights. The retired Gufo engine and its build
+recipe are documented in
+`docs/research/gufo-retirement-2026-11-24.md`; no Gufo artifact is built,
+linked or distributed by the current checkout.
 
 ## Direct components
 
@@ -131,14 +132,6 @@ application. The kit distributes neither an image nor model weights.
   HC gate folding derives from llama.cpp PR 30602 at
   `681ae40b5688343dd1a2c6c44b903ba8d5e5ac68`, also under MIT. It is adapted
   to preserve the existing combined normalization and injection path.
-- Gufo is built from the MIT-licensed `gufo-org/gufo` repository at v0.35.0,
-  commit `0260e1162f8713caee4d3f4ff77e017de7165f9c`. Its license is installed
-  at `/usr/local/share/licenses/gufo/LICENSE`. The engine and HIP kernels are
-  compiled from source. The image is GPU-only and applies a local Paracetamol
-  CMake option patch, under BSD-3-Clause, that guards the XRT lookup and the
-  `gufo_npu_xrt` module and configures them off; no XRT, NPU driver, prebuilt
-  binary or package is included. The image is built for `gfx1151` only and its
-  entrypoint rejects every other architecture.
 - PyTorch is BSD-3-Clause. ROCm components have component-specific licenses
   supplied with AMD's packages. Python packages retain the license metadata
   installed with their distributions.
@@ -199,10 +192,10 @@ application. The kit distributes neither an image nor model weights.
   while the base model is distributed under the Qwen Community License;
   Paracetamol therefore records every file as `NOASSERTION` with the official
   Qwen license as lineage only and requires explicit license-risk
-  acknowledgment. The publisher MTP draft and the Gufo route are not
-  catalogued because the pinned conversion uses `Q5_0` expert tensors that the
-  managed Gufo engine refuses to load. The weights are an abliterated
-  (refusal-removed) build:
+  acknowledgment. The publisher MTP draft is not catalogued: the retired Gufo
+  engine rejected this conversion's `Q5_0` expert tensors, and a draft without
+  a matched speculative route would be dead content. The weights are an
+  abliterated (refusal-removed) build:
   Paracetamol makes no safety, quality or upstream-endorsement claim, does not
   redistribute the weights, and pins each file's exact size and SHA-256.
   The managed Qwen3.8 template applies unchanged.

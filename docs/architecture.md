@@ -96,8 +96,7 @@ pinned Ubuntu + modular ROCm
   └── rocm-runtime
         ├── rocm-base + PyTorch
         │     └── comfyui
-        ├── llama-cpp native builder and final runtime
-        └── gufo native builder and final runtime
+        └── llama-cpp native builder and final runtime
 
 pinned download dependencies
   └── content-tools
@@ -105,8 +104,8 @@ pinned download dependencies
 
 The minimal runtime owns shared ROCm and supported architecture payloads, not
 PyTorch or a compiler toolchain. The higher base adds PyTorch for applications
-that need it. Native llama.cpp and Gufo start their builders and final stages
-from the lower runtime; development tools stay in the builder. Its final payload
+that need it. Native llama.cpp starts its builder and final stage from the
+lower runtime; development tools stay in the builder. Its final payload
 contains the reviewed HIP/Vulkan CLI, server and benchmark binaries, not
 unrelated PyTorch, RPC or remote UI assets.
 
@@ -278,11 +277,10 @@ describe supported fields and forms.
 apps/comfyui/       workflows, input/output, custom nodes and child Python env,
                     home, caches and benchmarks
 apps/llama-cpp/     home, caches, generated router INI and benchmarks
-apps/gufo/          home and caches
 apps/gateway/      private daily statistics
 apps/acceptance/   checkpointed results and review artifacts
 content/comfyui/   managed model files
-content/llama-cpp/ managed GGUF files, shared by llama.cpp and Gufo
+content/llama-cpp/ managed GGUF files
 content/.paracetamol/ verification receipts
 staging/           per-consumer downloads and downloader-only scratch
 ```
@@ -370,9 +368,7 @@ compatible verified models; an explicit list is strict. Content or policy
 changes require restart to change the snapshot. Inventory is not residency.
 
 No backend is eagerly loaded. One allocation is resident, using a constrained
-llama.cpp router or a single explicit Gufo model on an ephemeral loopback port.
-Engine selection is per process; Gufo is never discovered or automatically
-selected. Public requests use gateway
+llama.cpp router on an ephemeral loopback port. Public requests use gateway
 listeners; managed local clients retain IPv4 loopback. Complete listener
 validation and binding are all-or-nothing. Before backend checks, listener
 binding or persistent preparation, startup binds a Linux abstract Unix control
@@ -386,7 +382,7 @@ control messages. This is not a cross-HOME or hostile same-user boundary.
 Availability checks never remove containers; existing backend, direct,
 benchmark and foreign collisions fail.
 
-Direct llama.cpp and Gufo launches, mutating managed benchmarks, hardware
+Direct llama.cpp launches, mutating managed benchmarks, hardware
 acceptance and cleanup affecting gateway resources acquire the same
 reservation across
 their checks and mutations. Benchmark and acceptance controllers retain it

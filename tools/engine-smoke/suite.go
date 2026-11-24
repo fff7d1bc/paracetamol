@@ -390,13 +390,13 @@ func runIdentity(ctx context.Context, s *suite) error {
 	if engine == "" {
 		return fmt.Errorf("gateway status does not report model %s; it reports %d models", s.options.model, len(status.Models))
 	}
+	if engine != "llama-cpp" {
+		return fmt.Errorf("gateway reports %s from engine %s; this screen expects llama.cpp", s.options.model, engine)
+	}
 	for application, id := range others {
 		if application != engine {
-			return fmt.Errorf("gateway also schedules %s from engine %s while %s belongs to %s", id, application, s.options.model, engine)
+			return fmt.Errorf("gateway also reports %s from engine %s", id, application)
 		}
-	}
-	if s.options.route == routeDFlash2 && engine != "llama-cpp" {
-		return fmt.Errorf("route %s requires the llama.cpp engine, but %s belongs to %s", s.options.route, s.options.model, engine)
 	}
 	return nil
 }

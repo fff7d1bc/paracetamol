@@ -5,10 +5,10 @@
 Paracetamol bootstraps locally built, rootless ROCm application containers and
 verified persistent content for AMD `gfx1150` (Strix Point), `gfx1151` (Strix
 Halo), `gfx1200` (Radeon RX 9060 family), and `gfx1201` (Radeon AI PRO R9700
-and Radeon RX 9070 family). It currently manages ComfyUI, llama.cpp and Gufo.
-llama.cpp remains the default text-inference engine. Gufo is an explicit,
-experimental Strix Halo engine served directly or by an explicitly selected
-gateway process; it is never discovered or automatically chosen.
+and Radeon RX 9070 family). It currently manages ComfyUI and llama.cpp.
+llama.cpp is the only text-inference engine. The former opt-in Gufo engine is
+retired; see its [retirement record](docs/research/gufo-retirement-2026-11-24.md)
+before proposing a second engine again.
 
 The project does not publish or depend on prebuilt Paracetamol application
 images. A successful build or CPU startup is not evidence that GPU inference
@@ -57,12 +57,12 @@ belongs under `docs/research/`, with exact inputs, limitations and links back
 to current policy. Do not turn temporary analysis or a historical experiment
 into a current source of truth.
 
-`tools/gufo-recheck/` remains an explicitly opted-in developer experiment,
-not a managed application or gateway backend. Its lifecycle is manual and
-artifacts stay below `build/`. `tools/llama-acceptance/` is a separate opt-in
+`tools/llama-acceptance/` is an opt-in
 maintainer gate using the ordinary gateway, with tracked fixtures and private
 results below `build/`. It owns no backend lifecycle; generated-code execution
-requires its explicit CPU-only grading sandbox. Preserve first attempts,
+requires its explicit CPU-only grading sandbox. `tools/engine-smoke/` is the
+small manual pre-acceptance screen beside it: six greedy cases and a CPU-only
+coding sandbox, no lifecycle, evidence below `build/`. Preserve first attempts,
 predeclared repairs/fresh seeds and independent oracles. A public oracle is
 withheld from model requests, not secret. `evaluations/coding/` remains
 archived evidence, not an active Pi runner. Native Maki configuration export
@@ -105,11 +105,12 @@ them:
   unauthenticated unless their reviewed mode explicitly provides it. The
   gateway supports optional Bearer authentication, which does not encrypt HTTP
   or protect private backend ports from untrusted local processes.
-- A second text engine remains explicit and experimental until a matched
-  quality matrix, including repeated coding seeds, passes. Speed alone never
-  promotes an engine; a repeated or deterministic quality failure removes the
-  route rather than keeping a faster-but-worse option. Gufo is never
-  discovered, selected automatically, or routed through `auto/`.
+- One text engine is supported: llama.cpp. A second engine would need its own
+  matched quality matrix, including repeated coding seeds; speed alone never
+  promotes an engine, and a repeated or deterministic quality failure removes
+  the route rather than keeping a faster-but-worse option. The retired Gufo
+  experience and its restart requirements are recorded in
+  `docs/research/gufo-retirement-2026-11-24.md`.
 - The foreground inference gateway exposes only its selected applications and
   a frozen receipt-verified startup inventory. Omitted application selection
   discovers every built application with at least one schedulable verified

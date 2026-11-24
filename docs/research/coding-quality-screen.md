@@ -16,7 +16,7 @@ result checks one model/request/runtime combination. None replaces the others.
 The Pi runner was retired on 2026-10-16: `evaluations/coding/` preserves frozen
 historical inputs, not an active runner or a Maki replacement. See the
 [archived evaluation record](coding-agent-evaluation.md). The maintained
-`tools/gufo-recheck/` checks three literal/tool cases, not coding quality.
+the retired gufo-recheck kit checks three literal/tool cases, not coding quality.
 
 The bounded screen retained for this experiment was an ignored experiment under
 `build/refresh-20261113-mmq-compat/`, not a fresh-checkout dependency. Its entry

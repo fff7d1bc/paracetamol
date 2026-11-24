@@ -33,8 +33,6 @@ TARGET_BUILD_DIR := build/$(PLATFORM)
 BIN_DIR := $(TARGET_BUILD_DIR)/bin
 BIN := $(BIN_DIR)/$(PRODUCT_ID)
 STATIC_BIN := $(BIN_DIR)/$(PRODUCT_ID)-static
-GUFO_RECHECK_BIN := $(BIN_DIR)/gufo-recheck
-GUFO_RECHECK_ASSETS := tools/gufo-recheck tools/gufo-recheck/testdata tools/gufo-recheck/Containerfile.fragment $(wildcard tools/gufo-recheck/testdata/*.json)
 LLAMA_ACCEPTANCE_BIN := $(BIN_DIR)/llama-acceptance
 LLAMA_ACCEPTANCE_ASSETS := $(shell find tools/llama-acceptance ! -name '*.go' -print)
 ENGINE_SMOKE_BIN := $(BIN_DIR)/engine-smoke
@@ -76,16 +74,13 @@ export GOENV
 export GOFLAGS
 export GOTOOLCHAIN
 
-.PHONY: all build static gufo-recheck llama-acceptance engine-smoke test race check clean print-bin launcher-binary
+.PHONY: all build static llama-acceptance engine-smoke test race check clean print-bin launcher-binary
 
 all: build
 
 build: $(BIN)
 
 static: $(STATIC_BIN)
-
-# Developer-only research tool. Never part of all, build, or managed images.
-gufo-recheck: $(GUFO_RECHECK_BIN)
 
 # Explicit maintainer helper. Building it never starts an acceptance request.
 llama-acceptance: $(LLAMA_ACCEPTANCE_BIN)
@@ -176,23 +171,6 @@ $(STATIC_BIN): $(GO_BUILD_INPUTS) | $(BIN_DIR) $(TMP_TARGET_DIR)
 	mv -f "$$temporary" "$(STATIC_BIN)"; \
 	trap - EXIT INT TERM HUP
 	@printf '%s\n' "static binary: $(CURDIR)/$(STATIC_BIN)"
-
-$(GUFO_RECHECK_BIN): $(GO_BUILD_INPUTS) $(GUFO_RECHECK_ASSETS) | $(BIN_DIR) $(TMP_TARGET_DIR)
-	@test "$$($(GO_COMMAND) env CGO_ENABLED)" = 1 || { \
-		printf '%s\n' 'normal developer-tool builds require CGO'; \
-		exit 2; \
-	}
-	@set -eu; \
-	temporary="$$(mktemp "$(BIN_DIR)/.gufo-recheck.XXXXXX")"; \
-	trap 'rm -f "$$temporary"' EXIT; \
-	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
-	$(GO_COMMAND) build -trimpath -ldflags "$(IDENTITY_LDFLAGS)" \
-		-o "$$temporary" ./tools/gufo-recheck; \
-	test -s "$$temporary"; \
-	chmod 0755 "$$temporary"; \
-	mv -f "$$temporary" "$(GUFO_RECHECK_BIN)"; \
-	trap - EXIT INT TERM HUP
-	@printf '%s\n' "developer tool: $(CURDIR)/$(GUFO_RECHECK_BIN)"
 
 $(BIN_DIR) $(TMP_TARGET_DIR):
 	mkdir -p "$(BIN_DIR)" "$(GOCACHE)" "$(GOMODCACHE)" \

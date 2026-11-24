@@ -10,7 +10,7 @@ managed application, catalog entry, default engine or host setting changed.
 
 Pinned `gufo-org/gufo` v0.35.0, `0260e1162f8713caee4d3f4ff77e017de7165f9c`
 (MIT), built from a scratch template derived from the tracked
-[gufo-recheck kit](../../tools/gufo-recheck/README.md). Image ID
+retired gufo-recheck kit (see the [Gufo retirement](gufo-retirement-2026-11-24.md)). Image ID
 `8e58aa348280bc095e7ec8585d06e953069747db61e9a2f31d74930a8fd9b0c4`, built
 against the project ROCm 10.1 minimal runtime, `gfx1151` only.
 

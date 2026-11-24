@@ -38,7 +38,7 @@ func TestLlamaGuideActionsUseRecommendedSelection(t *testing.T) {
 }
 
 func TestManagedApplicationSet(t *testing.T) {
-	want := []string{"comfyui", "llama-cpp", "gufo"}
+	want := []string{"comfyui", "llama-cpp"}
 	got := All()
 	if len(got) != len(want) {
 		t.Fatalf("applications=%v", got)
@@ -58,37 +58,6 @@ func TestManagedApplicationSet(t *testing.T) {
 		if _, err := BuildClosure([]BuildID{BuildID(retired)}); err == nil {
 			t.Fatalf("retired application %s has a build closure", retired)
 		}
-	}
-}
-
-func TestGufoGuideActionsUseRecommendedSelection(t *testing.T) {
-	spec, ok := ByID(string(Gufo))
-	if !ok || len(spec.AfterBuild) != 1 || len(spec.AfterContent) != 1 ||
-		!slices.Equal(spec.AfterBuild[0].Arguments, []string{"content", "install", "gufo", "qwen3.8-flash-next"}) ||
-		!slices.Equal(spec.AfterContent[0].Arguments, []string{"run", "gufo", "server", "--preset", "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"}) {
-		t.Fatalf("incoherent Gufo install/start actions: %#v", spec)
-	}
-	for _, detail := range []string{"Strix Halo", "shared-Q8_0 MTP"} {
-		if !strings.Contains(spec.AfterBuild[0].Description, detail) {
-			t.Errorf("Gufo installation omits %q", detail)
-		}
-	}
-}
-
-func TestGufoBuildUnitFollowsTheNativeRuntime(t *testing.T) {
-	unit, ok := BuildUnitByID(string(BuildGufo))
-	if !ok {
-		t.Fatal("Gufo build unit is not registered")
-	}
-	if unit.Target != "gufo" || unit.Application != string(Gufo) || !slices.Equal(unit.Prerequisites, []BuildID{BuildRuntime}) {
-		t.Fatalf("incoherent Gufo build unit: %#v", unit)
-	}
-	closure, err := BuildClosure([]BuildID{BuildGufo})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(closure) != 2 || closure[0].ID != BuildRuntime || closure[1].ID != BuildGufo {
-		t.Fatalf("unexpected Gufo closure: %#v", closure)
 	}
 }
 

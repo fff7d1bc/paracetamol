@@ -46,11 +46,7 @@ type Diagnostic struct {
 type Registry struct {
 	Models      []Model
 	Fingerprint string
-	// Foreign maps every known model of an engine that this gateway did not
-	// select to that engine. The server uses it only to explain a wrong-engine
-	// request; it is never a serving inventory.
-	Foreign map[string]string
-	byID    map[string]Model
+	byID        map[string]Model
 }
 
 func BuildRegistry(managed catalog.Catalog, dataRoot string, applications []string, profile string, renderNodes []string, llamaBackend string) (Registry, []Diagnostic, error) {
@@ -97,7 +93,7 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 	modelProfile := platform.ModelProfile(profile, renderNodes)
 	selected := make(map[string]bool, len(applications))
 	for _, application := range applications {
-		if application != string(textmodel.BackendLlamaCPP) && application != string(textmodel.BackendGufo) {
+		if application != string(textmodel.BackendLlamaCPP) {
 			return Registry{}, nil, nil, fmt.Errorf("gateway does not support application %q", application)
 		}
 		if selected[application] {
@@ -131,10 +127,6 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 				continue
 			}
 		}
-		if candidate.Backend == textmodel.BackendGufo && modelProfile != "strix-halo" {
-			diagnostics = append(diagnostics, Diagnostic{Application: application, Model: candidate.ID, Reason: "requires the strix-halo profile"})
-			continue
-		}
 		bundle, ok := managed.Bundles[candidate.Bundle]
 		if !ok {
 			return Registry{}, nil, nil, fmt.Errorf("text model %s references unknown bundle %s", candidate.ID, candidate.Bundle)
@@ -162,20 +154,6 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 			ReasoningControl: candidate.ReasoningControl, ReasoningLevels: append([]string(nil), candidate.ReasoningLevels...),
 			ReasoningDefault: candidate.ReasoningDefault, ReasoningOff: candidate.ReasoningOff,
 			SamplingPolicy: candidate.SamplingPolicy,
-		}
-		if candidate.Backend == textmodel.BackendGufo {
-			if candidate.SamplingPolicy == "" {
-				diagnostics = append(diagnostics, Diagnostic{Application: application, Model: candidate.ID, Reason: "requires a managed sampling policy"})
-				continue
-			}
-			preset, ok := managed.GufoPresets[candidate.ID]
-			if !ok {
-				return Registry{}, nil, nil, fmt.Errorf("Gufo model %s has no catalog preset", candidate.ID)
-			}
-			model.ModelDestination = managed.Artifacts[preset.Artifact].Destination
-			model.MMProjDestination = managed.Artifacts[preset.MMProjArtifact].Destination
-			model.MTPDestination = managed.Artifacts[preset.MTPArtifact].Destination
-			model.CacheRAMBytes = preset.CacheRAMBytes
 		}
 		if candidate.SamplingPolicy != "" {
 			policy, ok := managed.SamplingPolicies[candidate.SamplingPolicy]
@@ -212,20 +190,6 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 		}
 	}
 	registry.Fingerprint = fmt.Sprintf("%x", hash.Sum(nil))
-	registry.Foreign = make(map[string]string)
-	for _, candidate := range models {
-		if _, served := registry.byID[candidate.ID]; served {
-			continue
-		}
-		engine := string(candidate.Backend)
-		if previous, exists := registry.Foreign[candidate.ID]; exists && previous != engine {
-			// The same plain ID is known to more than one unserved engine.
-			// A restart hint would be a guess, so the server must answer 404.
-			registry.Foreign[candidate.ID] = ""
-			continue
-		}
-		registry.Foreign[candidate.ID] = engine
-	}
 	return registry, diagnostics, readyByApplication, nil
 }
 

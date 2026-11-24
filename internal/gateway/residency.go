@@ -56,144 +56,20 @@ func (server *Server) modelStatus(ctx context.Context, scheduler SchedulerStatus
 	if scheduler.Allocation == "" {
 		return models
 	}
-	switch scheduler.Allocation {
-	case AllocationGufo:
-		if scheduler.Upstream == "" {
-			for index := range models {
-				if server.registry.Models[index].Backend == textmodel.BackendGufo {
-					models[index].State = ModelUnknown
-					models[index].Diagnostic = "gufo residency is unavailable while the backend changes state"
-				}
-			}
-			return models
-		}
-		states, diagnostics, runtimes := server.probeGufoResidency(ctx, scheduler.Upstream)
+	if scheduler.Upstream == "" {
 		for index := range models {
-			if server.registry.Models[index].Backend != textmodel.BackendGufo {
-				continue
-			}
-			identifier := models[index].ID
-			models[index].State = states[identifier]
-			models[index].Diagnostic = diagnostics[identifier]
-			models[index].Runtime = runtimes[identifier]
+			models[index].State = ModelUnknown
+			models[index].Diagnostic = "llama.cpp router residency is unavailable while the backend changes state"
 		}
-	case AllocationLlamaCPP:
-		if scheduler.Upstream == "" {
-			for index := range models {
-				if server.registry.Models[index].Backend == textmodel.BackendLlamaCPP {
-					models[index].State = ModelUnknown
-					models[index].Diagnostic = "llama.cpp router residency is unavailable while the backend changes state"
-				}
-			}
-			return models
-		}
-		states, diagnostics, runtimes := server.probeLlamaResidency(ctx, scheduler.Upstream)
-		for index := range models {
-			if server.registry.Models[index].Backend != textmodel.BackendLlamaCPP {
-				continue
-			}
-			identifier := models[index].ID
-			models[index].State = states[identifier]
-			models[index].Diagnostic = diagnostics[identifier]
-			models[index].Runtime = runtimes[identifier]
-		}
+		return models
+	}
+	states, diagnostics, runtimes := server.probeLlamaResidency(ctx, scheduler.Upstream)
+	for index := range models {
+		models[index].State = states[models[index].ID]
+		models[index].Diagnostic = diagnostics[models[index].ID]
+		models[index].Runtime = runtimes[models[index].ID]
 	}
 	return models
-}
-
-type gufoModelList struct {
-	Data []struct {
-		ID            string          `json:"id"`
-		ContextLength json.RawMessage `json:"context_length"`
-	} `json:"data"`
-}
-
-func (server *Server) unknownGufoResidency(diagnostic string) (map[string]ModelState, map[string]string, map[string]*ModelRuntime) {
-	states := make(map[string]ModelState)
-	diagnostics := make(map[string]string)
-	for _, model := range server.registry.Models {
-		if model.Backend == textmodel.BackendGufo {
-			states[model.ID] = ModelUnknown
-			diagnostics[model.ID] = diagnostic
-		}
-	}
-	return states, diagnostics, make(map[string]*ModelRuntime)
-}
-
-// probeGufoResidency reads the single served model from gufo's OpenAI list.
-// Gufo has no router, so presence means loaded and absence is unknown rather
-// than a per-model state transition.
-func (server *Server) probeGufoResidency(ctx context.Context, rawUpstream string) (map[string]ModelState, map[string]string, map[string]*ModelRuntime) {
-	states, diagnostics, runtimes := server.unknownGufoResidency("gufo model status is unavailable")
-	upstream, err := url.Parse(rawUpstream)
-	if err != nil || upstream.Scheme != "http" || upstream.Host == "" {
-		return states, diagnostics, runtimes
-	}
-	endpoint := *upstream
-	endpoint.Path = "/v1/models"
-	endpoint.RawQuery = ""
-	endpoint.Fragment = ""
-	probeContext, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	request, _ := http.NewRequestWithContext(probeContext, http.MethodGet, endpoint.String(), nil)
-	response, err := server.residencyClient.Do(request)
-	if err != nil {
-		return states, diagnostics, runtimes
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return states, diagnostics, runtimes
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxResidencyResponseBytes+1))
-	if err != nil || len(body) > maxResidencyResponseBytes {
-		return states, diagnostics, runtimes
-	}
-	var listed gufoModelList
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	if err := decoder.Decode(&listed); err != nil {
-		return states, diagnostics, runtimes
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		return states, diagnostics, runtimes
-	}
-	seen := make(map[string]bool)
-	for _, entry := range listed.Data {
-		model, ok := server.registry.byID[entry.ID]
-		if !ok || model.Backend != textmodel.BackendGufo {
-			// Never expose a model outside the frozen inventory.
-			continue
-		}
-		if seen[entry.ID] {
-			states[entry.ID] = ModelUnknown
-			diagnostics[entry.ID] = "gufo listed the model more than once"
-			continue
-		}
-		seen[entry.ID] = true
-		states[entry.ID] = ModelLoaded
-		diagnostics[entry.ID] = ""
-		if contextLength, ok := decodePositiveInt64(entry.ContextLength); ok {
-			runtimes[entry.ID] = &ModelRuntime{Context: &contextLength}
-		}
-	}
-	for _, model := range server.registry.Models {
-		if model.Backend == textmodel.BackendGufo && !seen[model.ID] {
-			states[model.ID] = ModelUnknown
-			diagnostics[model.ID] = "gufo did not list the model"
-		}
-	}
-	return states, diagnostics, runtimes
-}
-
-func decodePositiveInt64(raw json.RawMessage) (int64, bool) {
-	if len(raw) == 0 {
-		return 0, false
-	}
-	var value int64
-	if err := json.Unmarshal(raw, &value); err != nil || value <= 0 {
-		return 0, false
-	}
-	return value, true
 }
 
 // probeLlamaResidency deliberately constructs the router's read-only /models

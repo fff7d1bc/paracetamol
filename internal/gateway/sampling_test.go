@@ -39,9 +39,6 @@ func samplingModels(t *testing.T) []Model {
 func samplingModel(t *testing.T, backend textmodel.Backend) Model {
 	t.Helper()
 	want := "unsloth-qwen3.8-27b-ud-q8-k-xl"
-	if backend == textmodel.BackendGufo {
-		want = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"
-	}
 	for _, model := range samplingModels(t) {
 		if model.Backend == backend && model.ID == want {
 			return model
@@ -159,7 +156,7 @@ func TestSamplingExplicitValuesNullsAndUnrelatedPayload(t *testing.T) {
 }
 
 func TestSamplingThinkingControls(t *testing.T) {
-	for _, backend := range []textmodel.Backend{textmodel.BackendLlamaCPP, textmodel.BackendGufo} {
+	for _, backend := range []textmodel.Backend{textmodel.BackendLlamaCPP} {
 		model := samplingModel(t, backend)
 		for _, test := range []struct {
 			fields string

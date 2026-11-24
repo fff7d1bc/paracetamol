@@ -45,6 +45,3 @@
 !applications/llama-cpp/build-conv-rollback-test.sh
 !applications/llama-cpp/chat-templates/
 !applications/llama-cpp/chat-templates/*.jinja
-!applications/gufo/
-!applications/gufo/entrypoint.sh
-!applications/gufo/gufo-gpu-only.patch

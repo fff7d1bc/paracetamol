@@ -130,34 +130,6 @@ func TestBuildLlamaUsesOnlyItsDependencyClosure(t *testing.T) {
 	}
 }
 
-func TestBuildGufoUsesOnlyItsDependencyClosure(t *testing.T) {
-	runner := &commandRunner{run: func(command process.Command) process.Result {
-		if len(command.Args) > 0 && command.Args[0] == "info" {
-			return process.Result{Stdout: []byte("true\n")}
-		}
-		return process.Result{}
-	}}
-	app, stdout, _ := testApp(t, runner)
-	if err := app.commandBuild([]string{"gufo", "--no-cache"}); err != nil {
-		t.Fatal(err)
-	}
-	joined := ""
-	for _, command := range runner.commands {
-		joined += strings.Join(command.Args, " ") + "\n"
-	}
-	if !strings.Contains(joined, "--target rocm-runtime") || !strings.Contains(joined, "--target gufo") {
-		t.Fatalf("missing closure:\n%s", joined)
-	}
-	for _, unwanted := range []string{"--target rocm-base", "--target content-tools", "--target comfyui", "--target llama-cpp"} {
-		if strings.Contains(joined, unwanted) {
-			t.Fatalf("unexpected target %q:\n%s", unwanted, joined)
-		}
-	}
-	if !strings.Contains(stdout.String(), "Build summary") {
-		t.Fatalf("missing summary: %s", stdout.String())
-	}
-}
-
 func TestBuildAllContinuesAfterIndependentFailure(t *testing.T) {
 	runner := &commandRunner{run: func(command process.Command) process.Result {
 		if len(command.Args) > 0 && command.Args[0] == "info" {
@@ -357,42 +329,20 @@ func TestProjectSourceIdentityAllowsTrackedOnlyDirtyTree(t *testing.T) {
 	}
 }
 
-func TestRunGufoRequiresServerMode(t *testing.T) {
-	app, stdout, _ := testApp(t, &commandRunner{})
-	if err := app.Dispatch([]string{"run", "gufo"}); err == nil || !strings.Contains(err.Error(), "choose gufo mode server") {
-		t.Fatalf("missing mode guidance: %v", err)
-	}
-	if !strings.Contains(stdout.String(), "server") {
-		t.Fatalf("missing server mode help: %s", stdout.String())
-	}
-	if err := app.Dispatch([]string{"run", "gufo", "cli"}); err == nil || !strings.Contains(err.Error(), "unknown gufo mode") {
-		t.Fatalf("unsupported mode accepted: %v", err)
-	}
-}
-
 func TestRequireNoOtherTextEngine(t *testing.T) {
-	for _, test := range []struct {
-		application string
-		other       string
-		name        string
-	}{
-		{"llama-cpp", "gufo", "paracetamol-gufo"},
-		{"gufo", "llama-cpp", "paracetamol-llama-cpp"},
-	} {
-		runner := &commandRunner{run: func(command process.Command) process.Result {
-			if len(command.Args) > 0 && command.Args[0] == "ps" {
-				return process.Result{Stdout: []byte(test.name + "\n")}
-			}
-			return process.Result{}
-		}}
-		app, _, _ := testApp(t, runner)
-		err := app.requireNoOtherTextEngine(test.application)
-		if err == nil || !strings.Contains(err.Error(), test.other) || !strings.Contains(err.Error(), test.name) {
-			t.Fatalf("%s: err=%v", test.application, err)
+	runner := &commandRunner{run: func(command process.Command) process.Result {
+		if len(command.Args) > 0 && command.Args[0] == "ps" {
+			return process.Result{Stdout: []byte("paracetamol-llama-cpp\n")}
 		}
-	}
-	runner := &commandRunner{}
+		return process.Result{}
+	}}
 	app, _, _ := testApp(t, runner)
+	err := app.requireNoOtherTextEngine("llama-cpp")
+	if err == nil || !strings.Contains(err.Error(), "paracetamol-llama-cpp") {
+		t.Fatalf("err=%v", err)
+	}
+	runner = &commandRunner{}
+	app, _, _ = testApp(t, runner)
 	if err := app.requireNoOtherTextEngine("comfyui"); err != nil {
 		t.Fatal(err)
 	}

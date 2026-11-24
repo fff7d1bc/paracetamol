@@ -13,7 +13,6 @@ type Allocation string
 
 const (
 	AllocationLlamaCPP Allocation = "llama-cpp"
-	AllocationGufo     Allocation = "gufo"
 )
 
 type AllocationState string

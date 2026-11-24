@@ -779,36 +779,3 @@ func TestStatusGatewayValidatesRecentRequestCountAndScope(t *testing.T) {
 		}
 	}
 }
-
-func TestGatewaySelectionRejectsMultipleEngines(t *testing.T) {
-	app, _, _ := testApp(t, &commandRunner{})
-	err := app.runGateway([]string{"-a", "llama-cpp", "-a", "gufo"})
-	if err == nil || !strings.Contains(err.Error(), "one text engine") {
-		t.Fatalf("err=%v", err)
-	}
-}
-
-func TestGatewayGufoRejectsLlamaOnlyFlags(t *testing.T) {
-	for _, arguments := range [][]string{
-		{"-a", "gufo", "--backend", "vulkan"},
-		{"-a", "gufo", "--models-max", "2"},
-	} {
-		app, _, _ := testApp(t, &commandRunner{})
-		err := app.runGateway(arguments)
-		if err == nil || !strings.Contains(err.Error(), "applies to") {
-			t.Fatalf("arguments=%v err=%v", arguments, err)
-		}
-	}
-}
-
-func TestGufoSlotWarning(t *testing.T) {
-	if warning := gufoSlotWarning(1, 262144); warning != "" {
-		t.Fatalf("default session warned: %q", warning)
-	}
-	warning := gufoSlotWarning(2, 262144)
-	for _, expected := range []string{"2 sessions", "262144-token", "9.5 GiB", "--slots 1"} {
-		if !strings.Contains(warning, expected) {
-			t.Fatalf("warning %q lacks %q", warning, expected)
-		}
-	}
-}

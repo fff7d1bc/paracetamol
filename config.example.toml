@@ -7,8 +7,8 @@
 
 [gateway]
 # Empty lists keep automatic backend and render-node discovery.
-# Explicit Gufo is experimental and is never discovered automatically:
-# applications = ["gufo"]
+# An explicit list is strict; llama-cpp is the only supported text engine:
+# applications = ["llama-cpp"]
 # Loopback is always available; non-loopback listen addresses add publication.
 applications = []
 profile = "auto"

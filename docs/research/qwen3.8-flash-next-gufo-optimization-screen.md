@@ -454,7 +454,7 @@ No managed application, default, content pin or client configuration changes.
 
 ## Developer-only recheck kit
 
-The maintained [developer-only recheck procedure](../../tools/gufo-recheck/README.md)
+The maintained retired developer recheck procedure (see the [Gufo retirement](gufo-retirement-2026-11-24.md))
 lives beside its source. It is an explicitly opted-in experiment, not a
 managed application or dormant production backend. The dated engine and
 precision results above remain evidence for their exact recorded revisions.

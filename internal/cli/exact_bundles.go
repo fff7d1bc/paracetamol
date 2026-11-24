@@ -19,11 +19,10 @@ var exactBundleCategories = []exactBundleCategory{
 	{ID: "comfyui-videos", Description: "ComfyUI — video models"},
 	{ID: "comfyui-addons", Description: "ComfyUI — workflows and add-ons"},
 	{ID: "llama-cpp", Description: "llama.cpp"},
-	{ID: "gufo", Description: "Gufo"},
 }
 
 func categoryForExactBundle(bundle catalog.Bundle) (string, error) {
-	if bundle.Application == "llama-cpp" || bundle.Application == "gufo" {
+	if bundle.Application == "llama-cpp" {
 		return bundle.Application, nil
 	}
 	if bundle.Application != "comfyui" {
@@ -69,7 +68,6 @@ func availableExactBundleCategories(managed catalog.Catalog, application string)
 	allowed := map[string]map[string]bool{
 		"comfyui":   {"comfyui-images": true, "comfyui-videos": true, "comfyui-addons": true},
 		"llama-cpp": {"llama-cpp": true},
-		"gufo":      {"gufo": true},
 	}
 	var filter map[string]bool
 	if application != "" {

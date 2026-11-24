@@ -544,7 +544,7 @@ func TestSharedLogWriterDoesNotSpliceConcurrentPrefixes(t *testing.T) {
 	}
 }
 
-func TestGufoTimingsFeedTheBackendReport(t *testing.T) {
+func TestBackendTimingsFeedTheReport(t *testing.T) {
 	observer := newResponseObserver("application/json")
 	observer.Observe([]byte(`{"model":"fixture","choices":[{"finish_reason":"stop","message":{"content":"ok"}}],
 "usage":{"prompt_tokens":10,"completion_tokens":3},

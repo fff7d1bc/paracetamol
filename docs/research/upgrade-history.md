@@ -387,7 +387,7 @@ The later [developer-only Gufo recheck kit](qwen3.8-flash-next-gufo-optimization
 preserves an explicitly gated source-build recipe and frozen failures. Its
 source pin is not a managed application dependency and need not advance in
 an ordinary llama.cpp refresh. A deliberate Gufo candidate updates the full
-pin in `tools/gufo-recheck/prepare.go` and both matching fragment declarations,
+pin in the retired gufo-recheck prepare source and both matching fragment declarations,
 then prepares a fresh build against the current production ROCm inputs.
 Run its cheap regression gate before expanding performance work. A passing
 screen never automatically enables an application or client model.

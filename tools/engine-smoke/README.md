@@ -83,9 +83,8 @@ gateway retains a closed subset of upstream timings and publishes them at
 response header. `mtp` and `dflash2` require non-zero drafted and accepted
 tokens; `off` requires them absent or zero.
 
-Both managed engines report the counters: llama.cpp through its timings block
-and Gufo through the same retained timing report. If an engine exposes no
-counters at all, the screen reports `unobservable` and fails unless
+llama.cpp reports the counters through its timings block. If a backend exposes
+none at all, the screen reports `unobservable` and fails unless
 `--allow-unobservable-speculation` is passed, which records the limitation in
 `result.json` instead of implying a verified counter check.
 

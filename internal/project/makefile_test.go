@@ -156,7 +156,7 @@ func TestMakePublishesOnlySuccessfulBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatal("make is required for checkout build tests")
 	}
-	for _, target := range []string{"build", "static", "gufo-recheck", "llama-acceptance"} {
+	for _, target := range []string{"build", "static", "llama-acceptance", "engine-smoke"} {
 		for _, failure := range []string{"none", "compile", "empty", "mktemp", "chmod", "mv", "INT", "TERM", "HUP"} {
 			t.Run(target+"/"+failure, func(t *testing.T) {
 				testMakePublication(t, makePath, makefile, target, failure, true)
@@ -200,12 +200,6 @@ func testMakePublication(t *testing.T, makePath string, makefile []byte, target,
 	write("tools/go-test-exec.sh", helper, 0o644)
 	write("go.mod", []byte("module fixture\n\ngo 1.26.0\n"), 0o644)
 	write("main.go", []byte("package main\nfunc main() {}\n"), 0o644)
-	if err := os.MkdirAll(filepath.Join(root, "tools", "gufo-recheck", "testdata"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write("tools/gufo-recheck/Containerfile.fragment", []byte("# experiment fixture\n"), 0o644)
-	write("tools/gufo-recheck/main.go", []byte("package main\nfunc main() {}\n"), 0o644)
-	write("tools/gufo-recheck/testdata/literal-xml.json", []byte("{}\n"), 0o644)
 	if err := os.MkdirAll(filepath.Join(root, "tools", "llama-acceptance"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +248,7 @@ esac
 	name := "paracetamol"
 	if target == "static" {
 		name += "-static"
-	} else if target == "gufo-recheck" || target == "llama-acceptance" {
+	} else if target == "llama-acceptance" || target == "engine-smoke" {
 		name = target
 	}
 	destination := filepath.Join(outputDir, name)
@@ -378,24 +372,6 @@ esac
 			}
 			check(false)
 		}
-		if target == "gufo-recheck" {
-			for _, asset := range []string{"Containerfile.fragment", "testdata/literal-xml.json"} {
-				path := filepath.Join(root, "tools", "gufo-recheck", asset)
-				before, err := os.Stat(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				later := time.Now().Add(time.Second)
-				if err := os.Chtimes(path, later, later); err != nil {
-					t.Fatal(err)
-				}
-				check(true)
-				if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
-					t.Fatal(err)
-				}
-				check(false)
-			}
-		}
 		later := time.Now().Add(time.Second)
 		if err := os.Chtimes(filepath.Join(root, "internal/gateway/assets/gateway.css"), later, later); err != nil {
 			t.Fatal(err)
@@ -417,10 +393,10 @@ esac
 			"internal/removed-subtree",
 			"internal/gateway/assets/gateway.css",
 		}
-		if target == "gufo-recheck" {
-			removals = append(removals, "tools/gufo-recheck/testdata/literal-xml.json")
-		} else if target == "llama-acceptance" {
+		if target == "llama-acceptance" {
 			removals = append(removals, "tools/llama-acceptance/fixture.txt")
+		} else if target == "engine-smoke" {
+			removals = append(removals, "tools/engine-smoke/coding_fixtures/Containerfile")
 		}
 		for _, removed := range removals {
 			if err := os.RemoveAll(filepath.Join(root, removed)); err != nil {
