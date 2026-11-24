@@ -116,12 +116,29 @@ reasoning still use the model's `medium` fallback. The
 [native client guide](applications.md#native-clients) keeps the complete
 model preferences, reasoning mappings and sampling policy.
 
+## Retired Gufo engine
+
+Gufo is retired, and llama.cpp is again the only managed text-inference
+engine. Before updating from a checkout that includes it, stop any running
+Gufo server or `run gateway -a gufo` process with that checkout. `run gufo`,
+`-a gufo`, `content install gufo …`, the `gufo` image targets and the Gufo
+catalog preset no longer exist.
+
+Downloaded GGUFs, verification receipts and locally built `paracetamol:gufo-*`
+images are untouched. The target shards and projector remain valid llama.cpp
+content; only the shared MTP head and the publisher MTP draft are no longer
+catalogued. Remove `gufo` from saved application selections, scripts and
+user-owned content packs, and use a llama.cpp preset instead. The
+[Gufo retirement record](../research/gufo-retirement-2026-11-24.md) keeps the
+engine pin, evidence, failures and restore commits.
+
 ## Retired DwarfStar application
 
-llama.cpp is now the only managed text-inference engine. Before updating from
-a checkout that includes DwarfStar, stop any running instance with that
-checkout. Remove `dwarfstar` from saved application selections and user-owned
-content packs. Its existing models, state and images remain untouched.
+DwarfStar was retired earlier; llama.cpp remains the managed engine for its
+replacement path. Before updating from a checkout that includes DwarfStar,
+stop any running instance with that checkout. Remove `dwarfstar` from saved
+application selections and user-owned content packs. Its existing models,
+state and images remain untouched.
 
 ## State identity and checkpoint compatibility
 

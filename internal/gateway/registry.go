@@ -17,24 +17,20 @@ import (
 )
 
 type Model struct {
-	ID                string            `json:"id"`
-	Application       string            `json:"application"`
-	Context           int64             `json:"context"`
-	MaxOutputTokens   int64             `json:"max_output_tokens"`
-	AgentTools        bool              `json:"agent_tools"`
-	Vision            bool              `json:"vision"`
-	ReasoningControl  string            `json:"reasoning_control,omitempty"`
-	ReasoningLevels   []string          `json:"reasoning_levels,omitempty"`
-	ReasoningDefault  string            `json:"reasoning_default,omitempty"`
-	ReasoningOff      bool              `json:"reasoning_off,omitempty"`
-	SamplingPolicy    string            `json:"sampling_policy,omitempty"`
-	Backend           textmodel.Backend `json:"-"`
-	Bundle            string            `json:"-"`
-	ModelDestination  string            `json:"-"`
-	MMProjDestination string            `json:"-"`
-	MTPDestination    string            `json:"-"`
-	CacheRAMBytes     int64             `json:"-"`
-	samplingDefaults  catalog.SamplingPolicy
+	ID               string            `json:"id"`
+	Application      string            `json:"application"`
+	Context          int64             `json:"context"`
+	MaxOutputTokens  int64             `json:"max_output_tokens"`
+	AgentTools       bool              `json:"agent_tools"`
+	Vision           bool              `json:"vision"`
+	ReasoningControl string            `json:"reasoning_control,omitempty"`
+	ReasoningLevels  []string          `json:"reasoning_levels,omitempty"`
+	ReasoningDefault string            `json:"reasoning_default,omitempty"`
+	ReasoningOff     bool              `json:"reasoning_off,omitempty"`
+	SamplingPolicy   string            `json:"sampling_policy,omitempty"`
+	Backend          textmodel.Backend `json:"-"`
+	Bundle           string            `json:"-"`
+	samplingDefaults catalog.SamplingPolicy
 }
 
 type Diagnostic struct {
@@ -191,13 +187,6 @@ func buildRegistry(managed catalog.Catalog, dataRoot string, applications []stri
 	}
 	registry.Fingerprint = fmt.Sprintf("%x", hash.Sum(nil))
 	return registry, diagnostics, readyByApplication, nil
-}
-
-func (registry Registry) Application() string {
-	if len(registry.Models) == 0 {
-		return ""
-	}
-	return registry.Models[0].Application
 }
 
 func (registry Registry) Lookup(identifier string) (Model, bool) {
