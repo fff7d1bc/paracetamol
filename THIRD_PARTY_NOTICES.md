@@ -199,7 +199,10 @@ application. The kit distributes neither an image nor model weights.
   while the base model is distributed under the Qwen Community License;
   Paracetamol therefore records every file as `NOASSERTION` with the official
   Qwen license as lineage only and requires explicit license-risk
-  acknowledgment. The weights are an abliterated (refusal-removed) build:
+  acknowledgment. The publisher MTP draft and the Gufo route are not
+  catalogued because the pinned conversion uses `Q5_0` expert tensors that the
+  managed Gufo engine refuses to load. The weights are an abliterated
+  (refusal-removed) build:
   Paracetamol makes no safety, quality or upstream-endorsement claim, does not
   redistribute the weights, and pins each file's exact size and SHA-256.
   The managed Qwen3.8 template applies unchanged.

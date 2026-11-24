@@ -378,8 +378,8 @@ scope rather than treating protocol compatibility as a quality benchmark.
 #### OrcaRouter Flash-Next Q4_K_M
 
 OrcaRouter publishes an Apache-2.0-declared, abliterated Q4_K_M repack of the
-same Qwen3.8 Flash-Next base in three shards plus a matching F16 projector and a
-dedicated 4.14 GB MTP draft. The repository is **gated** (`auto`), so
+same Qwen3.8 Flash-Next base in three shards plus a matching F16 projector. The
+repository is **gated** (`auto`), so
 `content install` needs an authorized `HF_TOKEN`. Its model card declares
 Apache-2.0 but the pinned revision has no license text while the base model is
 distributed under the Qwen Community License; every file is therefore
@@ -392,10 +392,11 @@ distributed under the Qwen Community License; every file is therefore
   --acknowledge-license-risk
 ```
 
-The target is 110.97 GiB, or 115.66 GiB with the draft and projector, which is
-about 11 GiB more than the Huihui tuple. Both llama.cpp presets use the managed
-`qwen3.8.jinja`, the shared `qwen3.8-flash-next` sampling policy, native
-off/low/medium/xhigh reasoning, 256K context, F16 KV, and the Strix Halo
+The target is 110.97 GiB and 111.8 GiB with its projector, about 7 GiB more
+than the Huihui tuple. The `-dflash2` bundle adds the existing 652 MB Inco
+draft. Both presets use the managed `qwen3.8.jinja`, the shared
+`qwen3.8-flash-next` sampling policy, native off/low/medium/xhigh reasoning,
+256K context, F16 KV, and the Strix Halo
 streamed token-embedding policy. The `-dflash2` preset reuses the same Inco
 Q8_0 draft as the other Flash-Next targets and is limited to ROCm on Strix
 Halo. No preset is default or auto-discovered, and Maki adaptive selects medium
@@ -877,14 +878,14 @@ function, while Gufo AR and both llama.cpp Huihui routes passed the same
 audit. The Huihui Gufo route was removed. Use the llama.cpp Huihui presets for
 that repack.
 
-The OrcaRouter repack has a Gufo preset as well, using its own publisher MTP
-draft rather than the Unsloth shared head. The gateway exposes it under the
-same plain ID as the llama.cpp preset, so `-a gufo` selects the engine. It is
-not a default and carries the same `NOASSERTION` gate and gated download. Its
-acceptance status is recorded in
-[the engine screen record](../research/orcarouter-qfn-evaluation-2026-11-24.md);
-until that gate passes, treat Gufo MTP verification as unobservable through the
-gateway request report.
+The OrcaRouter repack has **no Gufo preset**. Its `Q4_K_M` conversion stores 24
+`ffn_down_exps` expert tensors as `Q5_0`, and Gufo's Flash-Next provider accepts
+only `Q4_K`, `Q5_K`, `Q6_K`, `Q5_1`, and `Q8_0` experts, so the backend refuses
+the file before loading. This is a format limit of the engine, not a runtime
+tuning result; the repack stays a llama.cpp-only option until a conversion
+without `Q5_0` experts is evaluated. The publisher MTP draft is also not
+catalogued. See the
+[engine screen record](../research/orcarouter-qfn-evaluation-2026-11-24.md).
 
 Managed defaults are 262144 context, an 8 GiB RAM cache budget, one session,
 MTP, and reasoning `medium` with `xhigh` and `off` available. The gateway also

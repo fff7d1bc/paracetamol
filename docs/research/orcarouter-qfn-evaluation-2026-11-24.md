@@ -39,23 +39,86 @@ and require a llama.cpp build this pin is not verified against.
 
 ## Catalog wiring
 
-Five artifacts, three bundles and three presets:
+Four catalogued artifacts, two bundles and two presets:
 
 - `llama-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m` — three shards and
   the F16 projector;
 - `llama-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-dflash2` — the same
-  plus the existing `incoai-qwen3.8-flash-next-dflash2-q8-0-gguf` draft;
-- `gufo-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m` — the same plus the
-  publisher `MTP-draft` file.
+  plus the existing `incoai-qwen3.8-flash-next-dflash2-q8-0-gguf` draft.
 
-The regular preset ID is shared by `llama_presets` and `gufo_presets`, matching
-the established plain-ID policy; the engine is chosen by `-a` or the client
-provider. The Gufo route uses only the publisher draft. Substituting the
-Unsloth shared head would be a separate compatibility and quality claim.
+The Gufo bundle and the publisher `MTP-draft` artifact were removed after the
+load failure described below, so the presets are llama.cpp-only. The Gufo preset that was briefly catalogued
+used the publisher MTP draft; it was removed after the load failure below.
 
 ## Acceptance
 
-The `tools/engine-smoke` screen and the frozen/long gates are recorded below as
-they are completed on the Strix Halo host. Until both routes pass everything in
-the plan, Huihui remains selectable and OrcaRouter is not a default.
+Host: one Strix Halo `gfx1151` machine, image
+`llama-cpp-ubuntu26.04-rocm10.1-e300919-r80`, OrcaRouter content installed and
+receipt-verified through the ordinary installer. Screen build:
+`tools/engine-smoke` (`61288df`), grading sandbox image
+`3e65001203531156d5573aa6d076ee067dc2cc35d19870c45f3c060da9990843` built from
+`tools/engine-smoke/coding_fixtures/Containerfile`.
+
+### Fail-fast screen
+
+| Route | Model ID | Result | Speculation |
+| --- | --- | --- | --- |
+| llama.cpp DFlash2 | `orcarouter-...-q4-k-m-dflash2` | PASS in 68.5 s (7 reports) | verified, 1164 drafted / 972 accepted |
+| Gufo MTP | `orcarouter-...-q4-k-m` | BLOCKED at model load | not reached |
+
+The screen was first validated against both installed engines, so a failure
+means the tuple, not the tool:
+
+- Unsloth Flash-Next DFlash2: PASS in 36.2 s, speculation verified (1230/953).
+- Unsloth Flash-Next Gufo MTP: PASS in 47.9 s, speculation verified
+  (1227/954). Gufo does expose draft counters through the gateway request
+  report, so no warning opt-in was needed.
+- Negative control: the DFlash2 backend screened with `--route off` failed with
+  `route off still drafted 1230 tokens (953 accepted)`, proving the counter
+  check rejects a mismatched route.
+- An initial 900-token coding budget was too small for the managed `medium`
+  effort; the case now allows 2048 tokens and completes in about 27 s.
+
+### Gufo load failure
+
+Gufo refuses the target before any request:
+
+```
+Error loading model '.../orcarouter-...-Q4_K_M-00001-of-00003.gguf':
+No text provider found for model architecture
+```
+
+The architecture metadata is not the cause. Both publishers declare
+`general.architecture = qwen4exp`, and every `qwen4exp.*` key and value type is
+identical to the Unsloth tuple. Gufo's `ProbeFlashNextGguf` also validates the
+expert tensor formats of the split model and accepts only `Q4_K`, `Q5_K`,
+`Q6_K`, `Q5_1`, and `Q8_0`. This conversion stores 24
+`blk.N.ffn_down_exps.weight` tensors as `Q5_0`
+(layers 6, 7, 9, 10, 12, 13, 15, 16, 18, 19, 21, 22, 24, 25, 27, 28, 30, 31,
+33, 34, 36, 37, 39, 40), so the probe fails and the backend reports no
+provider. The Unsloth conversion uses `Q4_K`/`Q5_1`/`Q5_K`/`Q8_0` experts and
+passes the same probe.
+
+The publisher MTP draft is not the problem: it probes as Flash-Next and fails
+only on a context constraint when used as a target. Loading it as the draft for
+this target is unreachable while the target cannot load. Adding `Q5_0` expert
+support to Gufo would be a new engine and kernel claim with its own numerical
+acceptance; it is not part of this slice.
+
+The catalog therefore keeps only the two llama.cpp presets. The Gufo bundle,
+Gufo preset and MTP-draft artifact were removed; the already downloaded draft
+file stays on disk as user data.
+
+### Decision
+
+The plan retires the non-promoted Huihui 125B tuple only when both intended
+routes pass. The Gufo MTP route is blocked by a target-format limit, so:
+
+- **Huihui is not retired** and remains selectable and non-promoted.
+- **OrcaRouter is not promoted and not default.** It stays an explicit
+  llama.cpp option with a passing fail-fast screen.
+- The three-seed coding gate on the llama.cpp route was not run: it cannot
+  satisfy the two-route retirement rule, and running it would imply a
+  promotion path this result does not have. It remains available if a later
+  decision accepts a llama.cpp-only replacement.
 

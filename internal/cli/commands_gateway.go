@@ -132,9 +132,10 @@ func (app *App) runGateway(args []string) (result error) {
 	if err != nil {
 		return err
 	}
-	// This slice exposes only the regular QFN preset. Huihui remains direct-only
-	// until its repeated coding gate passes, so it is also absent from the
-	// foreign model index that produces restart guidance.
+	// The Gufo lifecycle owns exactly one model per backend process, so this
+	// slice exposes the regular QFN preset only. Other catalog Gufo presets
+	// remain direct-only and stay out of the foreign model index that produces
+	// restart guidance.
 	preset, gufoPresetPresent := managed.GufoPresets[defaultGufoPreset]
 	if gufoSelected && !gufoPresetPresent {
 		return controlerr.New("Gufo preset %q is not available; install it with %s", defaultGufoPreset, identity.Command("content", "install", "gufo", "qwen3.8-flash-next"))

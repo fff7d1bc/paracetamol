@@ -521,11 +521,11 @@ support, matching the image entrypoint. A shared speculative head may be
 `NOASSERTION`; do not infer its license from the target model or a similarly
 named repack.
 
-A publisher MTP draft stays with its own repack. The OrcaRouter Gufo preset
-uses the OrcaRouter `MTP-draft` file, not the Unsloth shared head, because a
-draft from a different conversion is a separate quality and compatibility
-claim. Two publishers may ship the same base architecture; their speculative
-heads are not interchangeable without a matched gate.
+A speculative head stays with the repack that was matched against it. Two
+publishers may ship the same base architecture, and their drafts are not
+interchangeable without a matched gate. Do not catalogue a head without an
+engine that can load its target: the OrcaRouter conversion uses `Q5_0` expert
+tensors that Gufo rejects, so it has no Gufo preset or MTP artifact.
 
 ## Add a bundle
 

@@ -674,10 +674,10 @@ gateway with `--route` matching the started preset and an immutable
 `--grader-image` built from `tools/engine-smoke/coding_fixtures/Containerfile`.
 It issues six greedy cases — identity, 4K retrieval, exact literal, one tool
 call, SSE, and a tiny compiled Go task graded in a CPU-only sandbox — inside a
-three-minute budget, then reads llama.cpp draft counters from the gateway
-request report. Gufo exposes no such counters, so an expected MTP route is
-reported as unobservable and needs `--allow-unobservable-speculation` together
-with the backend startup banner.
+three-minute budget after a separate warmup request, then reads llama.cpp
+draft counters from the gateway request report. An engine that exposes no such counters is reported as
+unobservable and needs `--allow-unobservable-speculation`; both managed engines
+do report them.
 
 A pass means no gross fault was found. It is not a quality, drift or
 performance result, and it never replaces the suites below. A failure stops

@@ -1376,27 +1376,6 @@
         "upstream_license_url": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/de4b8e4d43b917e7706784d8bb445c9af86a3540/LICENSE"
       }
     },
-    "orcarouter-qwen3.8-flash-next-uncensored-mtp-draft": {
-      "description": "Publisher-provided Qwen3.8 Flash-Next MTP speculative draft for the OrcaRouter target; not a standalone target",
-      "source": {
-        "repository": "orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF",
-        "revision": "98eb3357afd966c25cadd082c7f830eafde7aa52",
-        "path": "Qwen3.8-Flash-Next-Uncensored-MTP-draft.gguf"
-      },
-      "destination": "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m/orcarouter-Qwen3.8-Flash-Next-Uncensored-MTP-draft.gguf",
-      "target": "llama-models",
-      "size": 4135893632,
-      "sha256": "ff803fb437e90567c27991fecae2537ea1ed63e8842b0399aa53820f02ae8882",
-      "license": {
-        "spdx": "NOASSERTION",
-        "status": "unverified",
-        "url": "https://huggingface.co/orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF/tree/98eb3357afd966c25cadd082c7f830eafde7aa52",
-        "warning": "The OrcaRouter GGUF repack declares Apache-2.0 in its repository metadata but publishes no license text at the pinned revision, while the base model is distributed under the Qwen Community License. Paracetamol cannot assert that either set of terms covers this speculative head.",
-        "upstream_repository": "Qwen/Qwen3.8-Flash-Next",
-        "upstream_license": "Qwen Community License Agreement",
-        "upstream_license_url": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/de4b8e4d43b917e7706784d8bb445c9af86a3540/LICENSE"
-      }
-    },
     "orcarouter-qwen3.8-flash-next-uncensored-mmproj-f16": {
       "description": "Matching F16 vision projector for OrcaRouter Qwen3.8 Flash-Next Uncensored, shared by the llama.cpp and Gufo presets",
       "source": {
@@ -2132,21 +2111,6 @@
       "groups": [
         "all",
         "llama"
-      ]
-    },
-    "gufo-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m": {
-      "description": "OrcaRouter Qwen3.8 Flash-Next Uncensored Q4_K_M for Gufo on Strix Halo with the publisher MTP draft",
-      "application": "gufo",
-      "artifacts": [
-        "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-gguf-1",
-        "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-gguf-2",
-        "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-gguf-3",
-        "orcarouter-qwen3.8-flash-next-uncensored-mmproj-f16",
-        "orcarouter-qwen3.8-flash-next-uncensored-mtp-draft"
-      ],
-      "groups": [
-        "all",
-        "gufo"
       ]
     }
   },
@@ -3017,24 +2981,6 @@
       "artifact": "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-gguf-1",
       "mmproj_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mmproj-bf16",
       "mtp_artifact": "unsloth-qwen3.8-flash-next-125b-a6b-mtp-shared-q8-0",
-      "default_context": 262144,
-      "max_output_tokens": 16384,
-      "cache_ram_bytes": 8589934592,
-      "agent_tools": true,
-      "reasoning_control": "effort",
-      "reasoning_levels": [
-        "medium",
-        "xhigh"
-      ],
-      "reasoning_default": "medium",
-      "reasoning_off": true,
-      "sampling_policy": "qwen3.8-flash-next"
-    },
-    "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m": {
-      "bundle": "gufo-orcarouter-qwen3.8-flash-next-uncensored-q4-k-m",
-      "artifact": "orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-gguf-1",
-      "mmproj_artifact": "orcarouter-qwen3.8-flash-next-uncensored-mmproj-f16",
-      "mtp_artifact": "orcarouter-qwen3.8-flash-next-uncensored-mtp-draft",
       "default_context": 262144,
       "max_output_tokens": 16384,
       "cache_ram_bytes": 8589934592,
