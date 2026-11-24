@@ -56,6 +56,32 @@ Host: kernel 7.2.15, Podman 6.1.3 rootless, `/dev/dri/renderD128`, profile
   `paracetamol.hardware-acceptance.v4`, cases `host-gpu` and `llama-cpp`,
   bound to image `a79751f1be37`. Checkpoint kept below `build/`.
 
+## Performance comparison
+
+A matched runtime-only A/B was run because the upgrade asked whether the new
+release is faster. Both images were measured on the same host, render node,
+preset and sampling policy:
+
+- preset `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2` served by a
+  direct server per image through `--image`;
+- identical 667-token prompt, 200 output tokens (one run finished at 171),
+  greedy decoding (`temperature: 0`), reasoning disabled;
+- five sequential requests per server, first request discarded as warm-up,
+  two interleaved rounds per image (eight steady-state samples each);
+- speculative counters were identical in every run (150 drafted / 148
+  accepted; 129/127 on the short run).
+
+| Metric (steady state) | ROCm 10.1 (r80) | ROCm 10.2 (r81) | Delta |
+| --- | ---: | ---: | ---: |
+| Generation median | 53.78 t/s (53.64–55.64) | 53.87 t/s (53.72–55.46) | +0.16% |
+| Prompt processing median | 708 t/s | 705 t/s | −0.43% |
+
+The difference is within run-to-run noise. The cold first request was noisy in
+both directions (277–429 prompt t/s) and is not used. This measures one model
+and one workload on `gfx1151`; it supports no general speed claim, and the
+upgrade was made for runtime currency, not performance. A repeatable
+performance matrix remains deferred with the other gates above.
+
 ## Deferred and not claimed
 
 - `gfx1150` (Strix Point), `gfx1200` and `gfx1201` were not exercised on this
