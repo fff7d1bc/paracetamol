@@ -1,19 +1,15 @@
-# Content
-
-[Documentation index](../README.md)
-
 Paracetamol treats application images and model content as two different things.
 Images are replaceable software builds. Content is the much larger collection
-of models and workflows that should survive an image rebuild.
+of models that should survive an image rebuild.
 
 ```text
 build  ->  content install  ->  run
-image      models/workflows     application
+image      models               application
 ```
 
 `content install` only deals with the middle step. It never builds an image or
 launches an application. Every remote file is pinned to an immutable source
-revision or exact model-version ID, exact byte size, and SHA-256.
+revision, exact byte size, and SHA-256.
 
 ## Find one useful thing
 
@@ -26,8 +22,6 @@ The default list shows the small recipe surface:
 Recipes are organized by their consuming application:
 
 ```text
-comfyui
-  image  edit  t2v  i2v
 llama-cpp
   qwen3.8  qwen3.8-flash-next
 ```
@@ -36,10 +30,9 @@ Install interactively, or select one recipe explicitly:
 
 ```bash
 ./paracetamol content install
-./paracetamol content install comfyui image
 ./paracetamol content install llama-cpp qwen3.8
 ./paracetamol content install llama-cpp qwen3.8-flash-next \
-  --accept-license --acknowledge-license-risk
+  --acknowledge-license-risk
 ```
 
 Before a large install, choose the [data location](operations.md#persistent-data)
@@ -62,10 +55,9 @@ the old file. Use a separate local mirror to reuse verified bytes when moving
 between destination layouts.
 
 If a recipe is not specific enough, choose the exact-bundle browser in the
-guided installer. It narrows the catalog by application and task before
-showing individual bundles. Menus use shorter local names where the context is
-obvious, and the final plan always prints the complete bundle
-identifier.
+guided installer. It narrows the catalog by application before showing
+individual bundles. Menus use shorter local names where the context is
+obvious, and the final plan always prints the complete bundle identifier.
 
 Use an explicit application aggregate when you want every managed bundle for
 one application rather than one practical recipe. This stays out of the guided
@@ -79,49 +71,44 @@ menu because it can be hundreds of gigabytes:
 The command uses the normal resumable installer. Existing verified models are
 reported as ready, and only missing files are downloaded. A file from an older
 Paracetamol checkout may be shown as `verify` the first time. The installer
-hashes it in place instead of downloading it again. Model terms and
-unverified-license acknowledgments are collected once for the complete plan.
+hashes it in place instead of downloading it again. Unverified-license
+acknowledgments are collected once for the complete plan.
 
 Use the advanced inventory directly when a recipe is insufficient:
 
 ```bash
 ./paracetamol content list bundles
-./paracetamol content list bundles --application comfyui
-./paracetamol content list families
-./paracetamol content install qwen-image-2512-bf16-base --dry-run
+./paracetamol content list bundles --application llama-cpp
+./paracetamol content install llama-unsloth-qwen3.8-27b-ud-q4-k-xl --dry-run
 ```
 
-The `family qwen` and `family wan` targets select those model families
-within ComfyUI. The literal `all` target selects the entire catalog and can
-require around a tebibyte plus resumable cache space. Inspect it first:
+The literal `all` target selects the entire catalog. Inspect it first:
 
 ```bash
 ./paracetamol content install all --dry-run
-./paracetamol content install all \
-  --accept-license --acknowledge-license-risk
+./paracetamol content install all --acknowledge-license-risk
 ```
 
-The guided menu does not offer families, application-wide `all`, or the
-global `all`. Those choices are too large to select accidentally.
+The guided menu does not offer application-wide `all` or the global `all`.
+Those choices are too large to select accidentally.
 
 ## Terms and verification
 
-Paracetamol shows additional model terms and separately identifies content whose
-license metadata could not be verified. On a terminal, omitted approval flags
-become confirmation questions. Noninteractive use requires the applicable
-flags:
+Paracetamol separately identifies content whose
+license metadata could not be verified. On a terminal, an omitted approval flag
+becomes a confirmation question. Noninteractive use requires the applicable
+flag:
 
 ```bash
 ./paracetamol content install BUNDLE \
   --non-interactive \
-  --accept-license \
   --acknowledge-license-risk
 ```
 
-Approvals are never persisted. `--dry-run` requires neither. Missing or
+Approvals are never persisted. `--dry-run` requires none. Missing or
 ambiguous metadata stays `NOASSERTION`; upstream lineage is provenance, not a
-license grant or legal advice. Civitai downloads that require an account use
-`CIVITAI_TOKEN`; private Hugging Face repositories use `HF_TOKEN`.
+license grant or legal advice. Private Hugging Face repositories use
+`HF_TOKEN`.
 
 For a large built-in catalog installation, export a Hugging Face token when
 you have one:
@@ -133,10 +120,9 @@ export HF_TOKEN='HUGGING_FACE_READ_TOKEN'
 Public Hugging Face repositories work without a token. Supplying one uses the
 account's rate-limit tier instead of the anonymous IP limit and can avoid
 throttling during a long installation. It does not guarantee more raw download
-bandwidth. Export `CIVITAI_TOKEN` separately when making an authenticated
-Civitai import or installing a user-owned pack. Paracetamol passes tokens to the
+bandwidth. Paracetamol passes the token to the
 short-lived download container by environment variable name and never writes
-their values into command arguments, generated content packs, images, or
+its value into command arguments, generated content packs, images, or
 persistent data.
 
 ### What happens during a download
@@ -167,8 +153,7 @@ verification, or final moves. The lock is released on
 normal completion, failure, Ctrl-C, and process exit; resumable staging remains
 in place. The lock belongs to the actual data directory, so directory aliases
 and different home, runtime, or temporary-directory settings do not bypass it.
-Bundle installation keeps that lock through curated workflow installation and
-its final ready message. Workflow-only installation takes the same lock.
+Bundle installation keeps that lock through the final ready message.
 Locks for different data directories are independent. The separate downloader
 guard still blocks installation while any managed downloader container remains,
 even for another data directory. Wait for active downloads to finish. Remove a
@@ -210,9 +195,9 @@ resume.
 Inspect installed state:
 
 ```bash
-./paracetamol content status comfyui image
-./paracetamol content status family qwen --details
-./paracetamol content status comfyui image --verify
+./paracetamol content status llama-cpp qwen3.8
+./paracetamol content status llama-cpp qwen3.8 --details
+./paracetamol content status llama-cpp qwen3.8 --verify
 ```
 
 Normal `content status` uses the durable receipts. `--verify` is a read-only
@@ -268,7 +253,6 @@ Managed content lives below the selected data directory:
 
 ```text
 content/
-  comfyui/models/
   llama-cpp/models/
 ```
 
@@ -280,7 +264,7 @@ mirror can save the download without trusting the old directory layout.
 ```bash
 ./paracetamol content install all \
   --local-mirror /path/to/old-paracetamol \
-  --accept-license --acknowledge-license-risk
+  --acknowledge-license-risk
 ```
 
 Paracetamol searches relevant filenames, rejects wrong sizes, and hashes every
@@ -291,7 +275,7 @@ reflinks, exact validated matches can be moved:
 ./paracetamol content install all \
   --local-mirror /path/to/old-paracetamol \
   --local-mirror-move \
-  --accept-license --acknowledge-license-risk
+  --acknowledge-license-risk
 ```
 
 Mirror copies publish the staged payload only after the copy completes. An
@@ -348,7 +332,7 @@ the schema and maintainer detail.
 
 ## Import one remote file
 
-Use remote import for one model or workflow that does not belong in the public
+Use remote import for one GGUF that does not belong in the public
 catalog. It resolves provider metadata into a small local content pack and
 then hands installation back to the normal verified downloader.
 
@@ -357,34 +341,24 @@ then hands installation back to the normal verified downloader.
 
 ./paracetamol content import \
   'https://huggingface.co/OWNER/REPOSITORY/blob/main/MODEL.gguf'
-
-./paracetamol content import \
-  'https://civitai.com/models/MODEL_ID?modelVersionId=VERSION_ID'
 ```
 
-Both `civitai.com` and `civitai.red` are accepted. Hugging Face imports accept
+Hugging Face imports accept
 a model repository page or one `blob`/`resolve` file URL. Paracetamol resolves
 the source to exact provider metadata and rejects other hosts and arbitrary
 direct-download URLs.
 
-Civitai may replace a file without changing its model-version ID. The local
-pack will reject changed bytes rather than silently accepting them, but it
-cannot recover a removed older file. Treat these packs as reviewed snapshots
-for your own setup, not as a durable upstream archive.
-
 With no positional URL, terminal use asks for one. When a page contains
-several versions or files, it presents a menu. Provider metadata and the file
-type narrow the compatible destinations, but ambiguous checkpoints still ask
-whether they are complete checkpoints or standalone diffusion-model weights.
-Unsupported provider categories fail instead of inviting an unsafe guess.
+several files, it presents a menu. Provider metadata and the file
+type narrow the compatible destination. Unsupported provider categories fail
+instead of inviting an unsafe guess.
 
 Select everything explicitly for scripts:
 
 ```bash
 ./paracetamol content import URL \
-  --version VERSION_ID \
   --file FILE_ID_OR_PATH \
-  --as comfyui:diffusion-model \
+  --as llama-cpp:model \
   --non-interactive \
   --acknowledge-license-risk
 ```
@@ -392,17 +366,10 @@ Select everything explicitly for scripts:
 Supported destination types are:
 
 ```text
-comfyui:checkpoint         comfyui:diffusion-model
-comfyui:lora               comfyui:vae
-comfyui:text-encoder       comfyui:controlnet
-comfyui:upscaler           comfyui:workflow
 llama-cpp:model
 ```
 
-GGUF and provider-declared LoRA, LoCon, DoRA, VAE, ControlNet, upscaler, or
-workflow files are placed automatically when the result is unambiguous.
-Imported ComfyUI models go below their normal model category in an `imported/`
-subdirectory. Exact workflow JSON goes below the imported workflow directory.
+GGUF files are placed automatically when the result is unambiguous.
 Imported GGUF files go below `content/llama-cpp/models/imported/`; the
 completed command prints a copyable `llama-cpp --model` invocation rather
 than inventing a managed preset.
@@ -412,8 +379,8 @@ hash, destination, and license state. Remote imports deliberately use
 `NOASSERTION`: provider metadata is recorded as context, but Paracetamol does not
 claim that it establishes rights to the hosted bytes. Interactive use asks for
 the normal license-risk acknowledgment. Scripts need
-`--non-interactive --acknowledge-license-risk`. Export `HF_TOKEN` or
-`CIVITAI_TOKEN` for private, gated, or authenticated sources.
+`--non-interactive --acknowledge-license-risk`. Export `HF_TOKEN` for private
+or gated sources.
 
 For an interactive download, that acknowledgment is the final confirmation
 after the full size, destination, disk-space, and license summary. Paracetamol
@@ -444,79 +411,25 @@ downloads no bytes, and creates no persistent data:
 ./paracetamol content import URL --dry-run
 ```
 
-This deliberately narrow command does not import Civitai ZIP members, whole
-Diffusers/native repository trees, custom nodes, workflow dependencies, or
+This deliberately narrow command does not import whole repositories, archive
+members, custom code, or
 arbitrary URLs. It also does not create llama.cpp presets or router entries.
 Use a reviewed local content pack or a public catalog change when one of those
 needs several coordinated files or executable integration.
 
-## ComfyUI content
+## Managed llama.cpp choices
 
-The curated catalog includes practical variants for:
+The catalog is llama.cpp-only. Use the guides rather than a second inventory:
 
-- Qwen Image 2512 and Qwen Image Edit 2511 in FP8/BF16, with base and
-  four-step Lightning workflows;
-- Wan 2.2 T2V/I2V in FP8/FP16, with base and Lightning variants;
-- LTX-2 T2V/I2V full and distilled variants;
-- HunyuanVideo 1.5 T2V/I2V workflows; and
-- optional exact LTX-2 camera-control LoRAs.
+- [Applications](applications.md#choosing-a-managed-qwen-preset) explains the
+  managed Qwen and Gemma presets, their contexts and memory limits.
+- `./paracetamol content list bundles` shows exact bundle identifiers.
+- `./paracetamol content list models --details` shows what is installed and
+  what each preset will launch.
+- [Upgrade notes](upgrade-notes.md) record retired models and changed
+  companions.
 
-Examples:
-
-```bash
-./paracetamol content install qwen-image-2512-bf16-lightning
-./paracetamol content install wan-2.2-i2v-14b-fp16-base \
-  --acknowledge-license-risk
-./paracetamol content install ltx-2-t2v-19b-bf16-full \
-  --accept-license --acknowledge-license-risk
-./paracetamol content install hunyuan-video-1.5-t2v-720p-fp16 \
-  --accept-license --acknowledge-license-risk
-```
-
-Official LTX camera LoRAs are separate alternatives:
-
-```bash
-./paracetamol content install ltx-2-camera-dolly-left --accept-license
-```
-
-Select one camera LoRA in the bypassed camera loader of a compatible
-full-model workflow; do not stack the entire camera set.
-
-Third-party Civitai content belongs in a user-owned local content pack.
-Civitai permits files to be replaced behind an unchanged model-version ID, so
-Paracetamol does not include those mutable files in its built-in complete
-install. `content import` creates a reviewed local pack for a direct model
-file and immediately subjects it to the normal size and SHA-256 checks.
-
-`krea-2-turbo-fp8-base` installs the official pinned Krea model stack from an
-immutable Hugging Face revision after presenting its terms:
-
-```bash
-./paracetamol content install krea-2-turbo-fp8-base --accept-license
-```
-
-Curated workflows use pinned licensed sources and deterministic renderers:
-
-```text
-apps/comfyui/user/default/workflows/curated/
-```
-
-`content install` preflights selected workflows before approval or model
-installation. It checks destination paths and conflicts, and verifies source
-resources for workflows that need installing. Differing workflows require
-explicit replacement with `--force-workflow`. A dry run never writes workflows
-or model content.
-
-Exact third-party workflows are preserved under:
-
-```text
-apps/comfyui/user/default/workflows/imported/
-```
-
-These names describe Paracetamol's processing level, not who initiated the
-installation. Workflows elsewhere in the ComfyUI user tree remain user-owned.
-Advanced workflow-only inspection and repair is available through:
-
-```bash
-./paracetamol content workflows status
-```
+A managed bundle is one artifact selection. Its `llama_presets` entry is what
+makes it runnable: backend and profile compatibility, context, chat template,
+speculation, cache and model-load policy. Importing a GGUF does not create a
+preset; run it with an explicit `--model` path instead.

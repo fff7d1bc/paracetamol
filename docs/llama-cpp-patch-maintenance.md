@@ -374,7 +374,7 @@ For an added or removed patch, inspect this focused checklist:
   guards and manifests where affected. Retain useful upstream-owned regressions.
 - [Image identity policy](upgrading.md#update-image-tags): update the registry
   suffix for a material patch change and its native packaging suffix assertion.
-  Do not change unrelated shared runtime/PyTorch identities for a patch-only edit.
+  Do not change unrelated shared runtime/ROCm identities for a patch-only edit.
 - Current maintainer prose, [third-party notices](../THIRD_PARTY_NOTICES.md)
   and acceptance coverage; do not rewrite
   dated evidence or frozen coding fixtures to make a candidate pass.

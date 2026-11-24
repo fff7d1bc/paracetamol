@@ -1,7 +1,7 @@
 # Extending applications, modes, and profiles
 
-Use this guide for executable behavior. For model content and ComfyUI workflow
-variants, use [content-catalog.md](content-catalog.md).
+Use this guide for executable behavior. For model content, bundles, presets
+and sampling policy, use [content-catalog.md](content-catalog.md).
 
 ## Decide what kind of extension it is
 
@@ -10,11 +10,9 @@ Before adding a command, classify the change:
 | Need | Extension point |
 | --- | --- |
 | Different GPU architecture or CPU behavior | execution profile |
-| New isolated web UI/service | application image plus `run` target |
-| New foreground generator or converter | application image plus `run` application/mode |
-| T2V/I2V or another operation within one tool | application command mode |
-| FP8/BF16, base/accelerated model choice | catalog bundle variant |
-| Different deterministic Comfy graph | workflow renderer |
+| New isolated service or batch generator | application image plus `run` application/mode |
+| Another operation within one tool | application command mode |
+| Quantization, base/accelerated or precision model choice | catalog bundle variant |
 | New client configuration example | pure renderer in `internal/clientconfig/` plus a reviewed gateway export |
 
 Do not create top-level application commands or commands such as
@@ -29,7 +27,7 @@ Keep output compact, plain-text friendly, and useful when copied into an issue.
 Preserve established stream placement and do not make color the only way to
 communicate state. Cover new output behavior in the owning package's Go test.
 
-## Add a web application
+## Add an application
 
 ### 1. Review the upstream project
 
@@ -37,7 +35,7 @@ Before implementation, record:
 
 - canonical repository and exact commit;
 - license at that commit;
-- Python and system dependencies;
+- system dependencies and, where applicable, Python dependencies;
 - how model loading can be forced offline and pointed at read-only
   `/content`;
 - all paths the application writes;
@@ -50,10 +48,10 @@ needed, make them deterministic and reviewable.
 
 ### 2. Add a final image target
 
-Add a target based on the managed local base in `Containerfile`:
+Add a target based on the managed local runtime in `Containerfile`:
 
 ```dockerfile
-FROM ${ROCM_BASE_IMAGE} AS new-application
+FROM ${ROCM_RUNTIME_IMAGE} AS new-application
 ```
 
 - fetch the source at a full commit and verify `HEAD`;
@@ -79,13 +77,12 @@ normal edits retain build cache.
 
 #### Standalone native applications
 
-Use the shared PyTorch base for Python applications that depend on PyTorch. A
-native application that does not use PyTorch should start its builder and
-final image from `ROCM_RUNTIME_IMAGE`, as llama.cpp does, rather than carrying
-the higher PyTorch base. In that case:
+Every managed application currently follows the native pattern: a builder
+stage and a final image that both start from `ROCM_RUNTIME_IMAGE`, as
+llama.cpp does. There is no shared Python or framework base image. In that
+case:
 
 - reuse the project runtime's pinned OS and native ROCm package tuple;
-- leave `PyTorchBase` false;
 - pass `ROCM_RUNTIME_IMAGE` as an exact local prerequisite with pulling
   disabled;
 - build upstream source at a full immutable commit for every supported GPU
@@ -94,41 +91,47 @@ the higher PyTorch base. In that case:
 - retain upstream licenses and label the native ROCm version;
 - select only the supported architecture payloads, or prune unrelated payloads
   only after verifying their naming and lookup behavior;
-- implement a container-side architecture check that does not assume PyTorch;
-- test that image export includes the shared ROCm runtime and excludes the
-  unrelated PyTorch base.
+- implement a container-side architecture check that does not assume a Python
+  framework;
+- test that image export includes the shared ROCm runtime and excludes
+  unrelated managed images.
+
+A new application that does need a framework base must add it as a reviewed,
+separately tagged local image and keep it in the build DAG. Do not rebuild the
+retired shared framework prerequisite implicitly.
 
 This is not permission to pull a prebuilt application image. The final image
 still comes from locally built, pinned base, source, and dependency inputs.
 
 ### 3. Implement the entrypoint contract
 
-A managed web entrypoint receives the common profile, address, port, and
-kernel inputs:
+A managed entrypoint receives the common profile, device and publication
+inputs:
 
 ```text
 PARACETAMOL_PROFILE
 PARACETAMOL_LISTEN
 PARACETAMOL_HOST_LISTEN
 PARACETAMOL_PORT
-PARACETAMOL_KERNEL_POLICY
+PARACETAMOL_GPU_COUNT
+PARACETAMOL_RENDER_NODES
 ```
 
-Pass `PARACETAMOL_MEMORY_POLICY` only to an application whose entrypoint
-implements a selectable memory behavior. A shared parser or runtime helper is
-not enough to make the policy real.
+llama.cpp adds its own closed set of `PARACETAMOL_LLAMA_*` keys for the mode,
+model, template, backend and catalog runtime policy. A new application owns a
+similarly explicit set, not a generic upstream-arguments pass-through.
 
-For a PyTorch application, use `/opt/paracetamol/container_profile.py` to
-resolve and enforce profiles; native applications need an independent detector
-as described above. Create writable paths before importing PyTorch. Force model libraries offline
-where supported, and route state, inputs, outputs, caches, and custom content
+Use the container-side detector to resolve and enforce profiles. Force model
+libraries offline
+where supported, and route state, inputs, outputs, caches and local content
 below `/data`.
 
 A GPU-only batch application still consumes `PARACETAMOL_PROFILE` and validates
 the architecture inside its container before the workload. Host-side parsing
 cannot replace that check.
 
-`PARACETAMOL_LISTEN` is the internal container bind address; managed web runs use
+`PARACETAMOL_LISTEN` is the internal container bind address; a managed server
+uses
 `0.0.0.0` for IPv4 host publications and `::` for IPv6 host publications
 inside a private namespace. `PARACETAMOL_HOST_LISTEN` records the exact host IP
 on which Podman publishes the one application port. Print a short startup
@@ -140,7 +143,7 @@ in it.
 
 Add one `application.Spec` to the closed registry in
 `internal/application/registry.go`. Declare its image, container, build unit,
-optional web port, supported shell/log capabilities, and lifecycle guidance.
+optional publication port, supported shell/log capabilities, and lifecycle guidance.
 The application-name and capability tuples are derived from this registry.
 
 Add its writable host partition and any managed-content partitions to
@@ -152,8 +155,8 @@ read-only content; application state keeps a private label (`Z`).
 
 Update parsing and dispatch in `internal/cli/`:
 
-- an application branch below `run`, reusing the common web flags when the
-  generic web contract applies;
+- an application branch below `run`, reusing the common server flags when the
+  generic publication contract applies;
 - any genuinely application-specific arguments or dispatch.
 
 Build, shell, logs, stop, cleanup, status, and lifecycle hints derive their
@@ -165,13 +168,13 @@ working setup, run modes, network behavior, and routine operations that a new
 user needs. Guide commands are parser-tested, but the application-specific
 explanations and any new mode still need direct output assertions.
 
-The generic `runtime.WebOptions` and command builder should remain usable. If the
+A single direct server publishes one port on one host address. If the
 application needs a genuinely different isolation model, add a dedicated
 options type and command builder rather than accumulating application-specific
-conditionals in the generic path.
+conditionals in the shared llama.cpp path.
 
-Only ComfyUI may receive trailing arguments after `--` today. If forwarding is
-needed for another application, define an allow/deny policy first; do not
+No application currently receives trailing arguments after `--`. If forwarding
+is needed, define an allow/deny policy first; do not
 allow callers to override launcher-owned networking, paths, or security.
 
 ### 5. Add content
@@ -179,8 +182,8 @@ allow callers to override launcher-owned networking, paths, or security.
 Managed content is direct files or bounded archive members with independent
 file identities, bundles and application-owned destinations. There is no
 native repository-tree manifest contract. Follow
-[content catalog maintenance](content-catalog.md) for artifact, license,
-recipe, workflow and benchmark changes.
+[content catalog maintenance](content-catalog.md) for artifact, license, bundle
+and preset changes.
 
 llama.cpp GGUFs use the `llama-models` target and built-in serving presets.
 The managed router is pinned upstream llama-server, not a separate daemon.
@@ -285,8 +288,7 @@ Decide explicitly whether the new architecture is:
 - supported by every image or only a subset.
 
 The container detector inspects the devices exposed through the exact selected
-render-node set and requires one supported architecture; PyTorch and native
-applications use their corresponding detector. An application must
+render-node set and requires one supported architecture. An application must
 opt into the registry's `MultiGPU` capability before the launcher will expose more than
 one node to a workload. That capability means only that its runtime has a
 deliberate way to use the devices; document the application-specific
@@ -299,34 +301,17 @@ Hardware acceptance must verify:
 - the matching forced profile starts;
 - a mismatching forced profile fails;
 - representative inference works;
-- both balanced and conservative policies behave as documented;
 - a multi-render-node host still requires an explicit complete selection;
 - homogeneous multi-GPU selection succeeds only for an opted-in application;
 - mixed architectures and multi-GPU selection for other applications fail
   closed.
 
-## Add a runtime policy
-
-Memory and kernel policies are independent of hardware profiles. Add a policy
-only when it represents a reusable behavior callers may select.
-
-Update:
-
-- accepted values and defaults in `internal/config/`;
-- parser choices and environment fallback in `internal/cli/`;
-- environment propagation in the owning `internal/runtime/` package;
-- application entrypoints that implement it;
-- benchmark result metadata if it affects performance;
-- documentation and tests.
-
-Avoid a cross-product such as `strix-halo-conservative`. It should remain
-`--profile strix-halo --memory-policy conservative`.
-
 ## Build-time patch discipline
 
 The narrowly scoped `applications/llama-cpp/hip-apu-host-buffer.patch` is an
 executable specification of an intentional deviation from upstream. Python
-transformations are appropriate for application policy rewrites; a reviewed
+transformations are appropriate for application policy rewrites where an
+application owned one; a reviewed
 upstream source diff may remain a literal patch when preserving that diff
 exactly is the clearer contract.
 

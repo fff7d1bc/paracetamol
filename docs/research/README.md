@@ -17,6 +17,9 @@ without the relevant acceptance checks.
   dated host observations, accepted tuples, failures and deferred checks.
 - [Upgrade history](upgrade-history.md) preserves external pin refreshes,
   patch investigations and their original limitations.
+- [ComfyUI retirement](comfyui-retirement-2026-11-24.md) preserves the removed
+  application pins, image identities, retired content and benchmark surfaces,
+  and what a future retry must reinstate.
 - [Bounded coding-quality screen](coding-quality-screen.md) records the
   retained private developer protocol and what a fresh clone can reproduce.
 - [Maintainer acceptance kit qualification](llama-acceptance-kit-qualification.md)

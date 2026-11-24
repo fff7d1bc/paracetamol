@@ -6,22 +6,22 @@ reference. These pages explain how to use and maintain the current checkout.
 
 ## Using Paracetamol
 
-- [Applications](guides/applications.md) covers ComfyUI, llama.cpp, current
-  model choices, direct APIs and multi-GPU runs.
+- [Applications](guides/applications.md) covers the llama.cpp application,
+  current model choices, direct APIs and multi-GPU runs.
 - [Content](guides/content.md) covers recipes, bundles, licensing, verification,
-  mirrors, imports and workflows.
+  mirrors and imports.
 - [Gateway](gateway.md) covers configuration, authentication, scheduling,
   API routes, diagnostics and private usage statistics.
 - [Remote Maki](guides/remote-maki.md) connects native Linux or macOS Maki
   without installing Paracetamol on the client.
 - [Operations](guides/operations.md) covers builds, data and backups, image
   transfer, logs, scoped cleanup and troubleshooting.
-- [Tuning and benchmarks](guides/tuning.md) explains host access, runtime
-  policies, context capacity and repeatable measurements.
+- [Tuning and benchmarks](guides/tuning.md) explains host access, device
+  selection, APU memory, context capacity and repeatable measurements.
 - [Upgrade notes](guides/upgrade-notes.md) covers selecting a source revision,
   updating a checkout, rollback limits and deliberate pre-release changes.
 
-For copyable application walkthroughs, run `./paracetamol guide`.
+For a copyable application walkthrough, run `./paracetamol guide`.
 
 ## Maintaining Paracetamol
 
@@ -47,7 +47,7 @@ experiment as a version list.
 - [Upgrading](upgrading.md) describes coupled pins, patch contracts, removal
   gates and application-specific procedures.
 - [Content catalog maintenance](content-catalog.md) covers exact artifacts,
-  licensing, schema, recipes, workflows and benchmark resources.
+  licensing, schema, recipes, presets and sampling policy.
 - [Extension points](extending.md) explains where new commands, applications,
   modes and profiles belong.
 - [Testing and acceptance](testing-and-release.md) separates routine checks,
@@ -71,6 +71,9 @@ not current defaults or a substitute for fresh hardware acceptance.
 
 The [Gufo retirement record](research/gufo-retirement-2026-11-24.md) is the
 restart baseline for the retired second text engine. The
+[ComfyUI retirement record](research/comfyui-retirement-2026-11-24.md) is the
+restart baseline for the retired image-generation surface: the application, its
+framework base image, workflows, benchmark suites and content. The
 [vLLM integration direction](vllm-integration-direction.md) describes a
 possible additive engine, not implemented support.
 
@@ -81,9 +84,8 @@ same change when behavior, commands, counts or defaults change.
 
 | Concern | Owner |
 | --- | --- |
-| Base images, ROCm/PyTorch, application commits and patch order | `Containerfile`, `applications/<application>/` |
+| Base images, ROCm, application commits and patch order | `Containerfile`, `applications/<application>/` |
 | Complete content-tools dependency pins | `containers/content_tools/requirements.txt` |
-| Shared Python packaging-tool pins and constraints | `containers/python_base/requirements.txt` |
 | Product identity and build namespace | `internal/identity/`, `Makefile` |
 | Application registry, image tags, capabilities, ports and build DAG | `internal/application/`, `internal/buildplan/` |
 | Host configuration and precedence | `internal/config/` |
@@ -99,17 +101,16 @@ same change when behavior, commands, counts or defaults change.
 | Runnable application-first recipes | `internal/recipes/` |
 | Download, verification and installation | `internal/content/` |
 | Allowlisted remote metadata and local-pack generation | `internal/remoteimport/`, `internal/contentpack/` |
-| Immutable curated workflow installation | `catalog/workflows/`, `internal/cli/workflow_install.go`, `internal/cli/commands_content.go` |
 | Benchmarks, typed results, resume and cleanup | `internal/benchmark/` |
 | Offline managed-image transfer | `internal/imagearchive/` |
 | Bounded target-hardware acceptance | `internal/cli/commands_acceptance.go` |
-| Container-side profile/application enforcement | `containers/common/profile.py`, application entrypoints |
-| Read-only metadata/archive/workflow probes | `internal/probe/`, `tools/` |
+| Container-side profile/application enforcement | llama.cpp entrypoint and helpers in `applications/llama-cpp/` |
+| Read-only Hugging Face metadata probes | `internal/probe/`, `tools/huggingface-probe` |
 | Opt-in llama.cpp production-path acceptance and CPU generated-code grading | `tools/llama-acceptance/` |
 | Manual fail-fast engine screen with a CPU-only coding sandbox | `tools/engine-smoke/` |
 | Archived tasks and hidden grading fixtures, not an active Pi runner | `evaluations/coding/` |
 | Third-party provenance | `THIRD_PARTY_NOTICES.md` |
 
-Uppercase names such as `CURRENT_IMAGE`, `REVISION` and `WORKFLOW_ID` in
+Uppercase names such as `CURRENT_IMAGE` and `REVISION` in
 commands are placeholders. Replace them with reviewed values from the current
 checkout.

@@ -17,18 +17,16 @@ and then let it work:
 ./paracetamol acceptance
 ```
 
-The default suite first checks a real PyTorch GPU operation, exact render-node
-exposure, and CPU-mode device absence. It then runs deliberately small
-workloads across the maintained application paths:
+The default suite has two cases. It first checks host device access for the
+exact selected render node and derives the profile and architecture from KFD
+topology, then runs one deliberately small workload through the maintained
+application path:
 
-- ComfyUI Qwen Image FP8 Lightning at 768×768;
-- ComfyUI Wan FP8 Lightning T2V at 832×480 and five frames; and
-- llama.cpp Qwen3 0.6B with `pp32`, `tg16`, and one repetition.
+- llama.cpp Qwen3 0.6B GPU offload with `pp32`, `tg16`, and one repetition.
 
-All automated workloads finish before the visual review pass begins, so you
-can start the suite and walk away. When it is done, each generated image or
-video comes with a small functional checklist. This is a smoke test, not an
-art contest. Reviews can be passed, failed, or deferred independently.
+Both cases run unattended and complete on their own; there is no human review
+step. The llama.cpp case writes its native benchmark JSON beside the
+checkpoint as evidence.
 
 Limit a diagnostic run with a repeatable `--application`:
 
@@ -36,34 +34,25 @@ Limit a diagnostic run with a repeatable `--application`:
 ./paracetamol acceptance --application llama-cpp
 ```
 
-If images or exact content bundles are missing, inspect the dry-run plan first.
+If the image or exact content bundle is missing, inspect the dry-run plan first.
 `--prepare` is the explicit authorization to build and install those exact
-prerequisites; unattended use also disables visual prompts:
+prerequisites:
 
 ```bash
-./paracetamol acceptance --prepare --non-interactive \
-  --accept-license
-```
-
-Noninteractive visual cases remain `BLOCKED`, not falsely `PASS`. Inspect the
-generated paths and criteria in the Markdown report, then resume in a terminal
-to record the visual decision:
-
-```bash
-./paracetamol acceptance --resume RESULT.json
+./paracetamol acceptance --prepare
 ```
 
 Each run is checkpointed below
 `apps/acceptance/results/` in the configured data directory and receives a
 neighboring Markdown summary. Resume retries failed or interrupted cases,
 skips passed cases, and rejects changes to the source identity, image IDs,
-catalog pins, hardware, selection, or runtime policies. Completed case
+catalog pins, hardware, selection, or recorded runtime policies. Completed case
 evidence is recorded with its size and SHA-256; resume also rejects evidence
 that disappeared or changed. Exit status is 0 for `PASS`, 1 for `FAIL`, and 2
 for `BLOCKED`.
 
 Every workload attempt is checkpointed before it starts. A retry uses new
-result and media paths, leaving earlier files untouched. If the process stops
+result paths, leaving earlier files untouched. If the process stops
 after saving a child result but before checkpointing its outcome, resume
 retries that case with a new attempt rather than trusting or overwriting the
 orphaned result. The JSON checkpoint retains previous attempt statuses, errors
@@ -73,7 +62,8 @@ operator recovery before retrying. It is not silently treated as success.
 Acceptance result schemas are deliberately not migrated in place. A result
 from an older schema remains available as a historical JSON/Markdown record,
 but a new Paracetamol acceptance policy requires a new run instead of resuming
-that file.
+that file. The current checkpoint schema is
+`paracetamol.hardware-acceptance.v4`.
 
 Both `--output` and `--resume` require a `.json` checkpoint path. An explicit
 `--output` and its neighboring `.md` report must both be unused. Paracetamol
@@ -87,13 +77,15 @@ checkout it also hashes staged and unstaged tracked changes plus every
 nonignored untracked file. A resume therefore cannot
 silently mix smoke cases run from two different local code states.
 
-In practical terms, `PASS` means the automated work and visual review
-completed. `FAIL` means something actually failed or the output was broken.
-`BLOCKED` usually means the generated media still needs your review.
+In practical terms, `PASS` means the host access check and the benchmark
+completed with usable output. `FAIL` means something actually failed or the
+output was not a real GPU result. `BLOCKED` can only appear in a checkpoint
+written by an older Paracetamol policy; a new run cannot produce it.
 
-This smoke suite answers “does each principal application path work on this
-machine now?” It does not cover every model family, precision, edit/I2V path,
-or performance comparison in the maintainer acceptance matrix.
+This smoke suite answers “does the principal application path work on this
+machine now?” It does not cover every model family, precision, backend,
+speculative preset, or performance comparison in the maintainer acceptance
+matrix.
 
 ## Coding-agent evaluation
 
@@ -110,11 +102,11 @@ manual cleanup. There is no automatic migration or deletion.
 
 ## Builds and local caches
 
-Build one application during ordinary work, or all managed applications after
-an update:
+Build the application during ordinary work, or every managed image after an
+update:
 
 ```bash
-./paracetamol build comfyui
+./paracetamol build llama-cpp
 ./paracetamol build all
 ```
 
@@ -125,23 +117,22 @@ source inputs are noticed after `git pull`. Current explicit image tags remain
 the boundary for reusing an unchanged local prerequisite.
 
 Build the shared prerequisites directly when you need to inspect or refresh
-one without building an application:
+them without building the application:
 
 ```bash
-./paracetamol build pytorch-base
+./paracetamol build runtime
 ./paracetamol build content-tools
 ```
 
-`pytorch-base` builds the minimal ROCm runtime and the ROCm/PyTorch diagnostic
-base. `content-tools` builds the verified downloader image. Native applications
-share the lower ROCm runtime without inheriting PyTorch.
+`runtime` builds the minimal ROCm runtime that the llama.cpp builder and final
+image share. `content-tools` builds the verified downloader image.
 
 Use `--no-layer-cache` to rerun the selected application image while retaining
 downloaded packages and allowing prerequisite layers to use their normal
 cache:
 
 ```bash
-./paracetamol build comfyui --no-layer-cache
+./paracetamol build llama-cpp --no-layer-cache
 ```
 
 Use `--no-cache` for a genuinely cold build. It bypasses Podman's layers and
@@ -207,16 +198,15 @@ Export the complete managed set to one archive:
   /path/to/backup/paracetamol-images.tar
 ```
 
-`export all` writes content tools, the minimal ROCm runtime, the managed
-ROCm/PyTorch base, and application images to one Docker-format archive while
-retaining shared layers once. A selected PyTorch application includes both
-base layers. A selected llama.cpp export includes only the lower ROCm runtime
-and application image, not content tools or the unrelated PyTorch base.
+`export all` writes content tools, the minimal ROCm runtime, and the llama.cpp
+image to one Docker-format archive while
+retaining shared layers once. A selected llama.cpp export includes only the
+ROCm runtime and application image, not content tools.
 Export `content-tools` separately if the destination also needs the downloader.
 
 ```bash
-./paracetamol images export comfyui \
-  --output /path/to/backup/paracetamol-comfyui.tar
+./paracetamol images export llama-cpp \
+  --output /path/to/backup/paracetamol-llama-cpp.tar
 ./paracetamol images export content-tools \
   --output /path/to/backup/paracetamol-content-tools.tar
 ```
@@ -234,14 +224,14 @@ remove that exact tag deliberately before retrying:
 ./paracetamol cleanup images --image-tag IMAGE_TAG
 ```
 
-Image archives contain build outputs only. Models, workflows, inputs, outputs,
+Image archives contain build outputs only. Models, inputs, outputs,
 and application state need a separate backup. The archive is an uncompressed
 portable tar, so allow substantial space and copy time.
 
 ## Persistent data
 
 Images are disposable. This directory is not. It contains the models,
-workflows, inputs, outputs, and application state you probably care about.
+inputs, outputs, and application state you probably care about.
 
 Without configuration, the default host data directory is:
 
@@ -286,9 +276,9 @@ content/    installed models and their verification receipts
 staging/    resumable downloads and reproducible caches
 ```
 
-Curated and imported workflows are below
-`apps/comfyui/user/default/workflows/`, not `content/`. Include the ComfyUI user
-tree in a backup even when the installed models can be downloaded again.
+Data left by the retired image-generation application is not deleted by any
+current command. Back up `apps/comfyui/` before manual cleanup; see the
+[ComfyUI retirement record](../research/comfyui-retirement-2026-11-24.md).
 
 Container root filesystems are read-only. Persistent mounts use Podman's
 `keep-id` user namespace, so private host files remain accessible without
@@ -353,10 +343,9 @@ prints a copyable Paracetamol command reproducing the effective launch. API-key
 values and host secret paths are redacted. A router report without `--model`
 lists its configured preset identifiers and shows how to select one.
 
-Direct ComfyUI and llama.cpp servers can run detached:
+A direct llama.cpp server can run detached:
 
 ```bash
-./paracetamol run comfyui --detach
 ./paracetamol run llama-cpp server \
   --preset unsloth-qwen3.8-27b-ud-q8-k-xl --detach
 ```
@@ -371,10 +360,8 @@ gateway itself runs in the foreground and has no `--detach` mode.
 Inspect and stop detached applications by their application names:
 
 ```bash
-./paracetamol logs comfyui --follow
 ./paracetamol logs llama-cpp --follow
 
-./paracetamol stop comfyui
 ./paracetamol stop llama-cpp
 ./paracetamol stop gateway
 ./paracetamol stop all
@@ -415,10 +402,10 @@ any of these commands:
 
 ```bash
 ./paracetamol cleanup containers
-./paracetamol cleanup containers comfyui
+./paracetamol cleanup containers llama-cpp
 ./paracetamol cleanup build-cache
 ./paracetamol cleanup images
-./paracetamol cleanup images comfyui
+./paracetamol cleanup images llama-cpp
 ./paracetamol cleanup caches
 ./paracetamol cleanup downloads
 ./paracetamol cleanup data
@@ -461,13 +448,12 @@ proceed while any managed container remains. Stop the gateway first, even if
 it has no loaded backend. Data, cache and download cleanup, plus container or
 image cleanup covering llama.cpp, refuse to run while the gateway owns its
 local reservation. They retain that reservation across confirmation and
-removal so a gateway cannot start halfway through cleanup. Build-cache and
-ComfyUI-only container or image cleanup do not require this reservation.
+removal so a gateway cannot start halfway through cleanup. Build-cache
+cleanup does not require this reservation.
 
 Data, cache and download cleanup also reserves the selected data directory
 against content installation and runtime startup before checks, planning and
-confirmation. This includes standalone workflows and the workflow phase of
-bundle installation.
+confirmation.
 The reservation protects offline mirror moves and existing-file verification,
 even when no downloader container exists. If installation or another cleanup
 is using that directory, cleanup fails without prompting or deleting anything.
@@ -500,5 +486,5 @@ never invokes a general Podman prune. Its plan includes the exact cache path
 and current size before confirmation.
 
 `cleanup data` is the broad persistent-data operation. Review its plan and
-confirmation carefully: application inputs, outputs, state, custom LoRAs, user
-workflows, and benchmark results are not reproducible content.
+confirmation carefully: application inputs, outputs, state, local models,
+and benchmark results are not reproducible content.

@@ -110,8 +110,7 @@ make check
 make test
 make static
 PYTHONPYCACHEPREFIX=/tmp/paracetamol-pycache python3 -m compileall -q applications containers evaluations tests
-bash -n applications/comfyui/entrypoint.sh \
-  applications/llama-cpp/entrypoint.sh
+bash -n applications/llama-cpp/entrypoint.sh
 find catalog -type f -name '*.json' -print0 | \
   xargs -0 -n1 python3 -m json.tool >/dev/null
 git diff --check
@@ -125,18 +124,17 @@ process; the separate invocation checks executable bootstrap without Podman,
 model content or inference.
 
 Package-local Go tests cover catalog invariants, download command confinement,
-workflow-resource identity, benchmark preparation, CLI resolution, profile detection,
+benchmark preparation, CLI resolution, profile detection,
 Podman command construction, persistent verification, and client-config exports.
 Add tests for behavior and failure paths, not merely new lines or parser
 choices.
 
 Content-mutation tests use tiny local fixtures and fake Podman responses to
-exercise the complete install/cleanup boundary. Cover artifact transfer,
-curated workflow publication, forced replacement and the final readiness
-report under one reservation. Test both contention orders, cancellation and
-failure release. Standalone workflow installation must remain usable without
-Podman. Run the content, CLI and storage race tests after changing this
-boundary. No model download or inference is needed for these checks.
+exercise the complete install/cleanup boundary. Cover artifact transfer and the
+final readiness report under one reservation. Test both contention orders,
+cancellation and failure release. Run the content, CLI and storage race tests
+after changing this boundary. No model download or inference is needed for
+these checks.
 
 Downloader cleanup tests must include a name-conflict loser that created no
 container. Preserve that foreign occupant, require the matching launch nonce
@@ -163,16 +161,16 @@ contention tests and a local CPU-only container for real create/start,
 confinement and terminal lifecycle checks. This does not qualify GPU inference.
 
 Detached benchmark polling tests must distinguish a live, slow-loading backend
-from an exited or auto-removed one, including death during ComfyUI history
-polling. Cover renamed originals, reused names, changed ownership, bounded
+from an exited or auto-removed one. Cover renamed originals, reused names,
+changed ownership, bounded
 metadata probes and cancellation. Failures must release the maintenance
-reservation and isolated cache, retain both workload and cleanup errors, and
+reservation, retain both workload and cleanup errors, and
 never reclaim a replacement container.
 
 Checkpoint recovery tests must interrupt the parent after a child result is
 published and retry from the last durable checkpoint. The next attempt must
-use distinct result/media/cache paths and leave the first result unchanged.
-Also cover a published ComfyUI result followed by failed container cleanup,
+use distinct result paths and leave the first result unchanged.
+Also cover a published result followed by failed container cleanup,
 failed initial checkpoint publication starting no workload, exhausted or
 inconsistent attempt metadata, and intact passed entries remaining skipped.
 Use fake Podman and fixture HTTP responses, not GPU workloads. Never make
@@ -183,7 +181,7 @@ checkpoint names before source/device probes or data preparation. Keep the
 neighboring Markdown report distinct during publication and resume, and refuse
 symlink or hard-link aliases without changing either file.
 
-For both acceptance and ComfyUI suites, round-trip a failed attempt through
+For acceptance checkpoints, round-trip a failed attempt through
 save, read, validation and retry. Include joined workload/cleanup errors,
 multiline subprocess stderr, terminal controls and long diagnostics. Preserve
 every cause and prior attempt while keeping persisted text printable, and
@@ -212,8 +210,8 @@ completion before asserting final request accounting, not just receipt of
 the last flushed response bytes.
 
 The small `tests/` Python suite exercises retained container-side policy at
-the source boundary: profile validation, resumable downloader confinement,
-and ComfyUI Manager patch fail-closed behavior. `make test` runs it after the
+the source boundary: resumable downloader confinement and native model-load
+policy. `make test` runs it after the
 Go suite.
 
 Gateway ownership checks need no Podman service or GPU. Temporary abstract
@@ -325,13 +323,13 @@ models, managed images, rootless Podman or GPU devices:
 
 ```bash
 ./paracetamol --help
-./paracetamol guide comfyui
+./paracetamol guide llama-cpp
 ./paracetamol run --help
 ./paracetamol doctor --help
 ./paracetamol content install all --dry-run
 ./paracetamol content install llama-cpp qwen3.8 --dry-run
-./paracetamol run comfyui --profile cpu \
-  --listen 127.0.0.1 --dry-run
+./paracetamol run llama-cpp server --router \
+  --profile cpu --listen 127.0.0.1 --dry-run
 ```
 
 For the external-model path, replace the placeholder with an existing regular
@@ -384,9 +382,9 @@ These plans start no workload. Record unavailable files, receipts, images,
 Podman or hardware as check prerequisites, not code regressions. Do not weaken
 validation to make a plan pass on an unprepared host.
 
-For remote-import changes, also exercise one exact Hugging Face LFS file and
-one exact Civitai version with `content import ... --dry-run`. Confirm that
-the plan shows a full Hugging Face commit or exact Civitai version/file,
+For remote-import changes, also exercise one exact Hugging Face LFS file with
+`content import ... --dry-run`. Confirm that
+the plan shows a full Hugging Face commit,
 provider size and SHA-256, the intended destination, `NOASSERTION`, and the
 ignored local-pack path. The dry run must not create that pack or the selected
 data directory. Treat provider/network/authentication failure as an external
@@ -396,7 +394,7 @@ Inspect resolved commands for:
 
 - correct image and container name;
 - a private network namespace and exactly one TCP publication on the selected
-  host IP for web applications;
+  host IP;
 - read-only root;
 - dropped capabilities and `no-new-privileges`;
 - `--userns keep-id` and an explicit host-derived `--umask` for commands with
@@ -430,7 +428,7 @@ Build every affected target. During ordinary iteration, force the affected
 image instructions to run while retaining locally downloaded Python packages:
 
 ```bash
-./paracetamol build comfyui --no-layer-cache
+./paracetamol build llama-cpp --no-layer-cache
 ```
 
 Before accepting shared base/dependency changes, perform a genuinely cold
@@ -441,11 +439,10 @@ build of all affected targets; for a shared runtime change, build all:
 ```
 
 The output must show one `content` tools build, one minimal `runtime` build,
-one shared PyTorch `base` build, and all application builds. A cache-free
+and the native application build. A cache-free
 aggregate build must not reinstall a prerequisite once per application.
-PyTorch application builds reference the newly tagged PyTorch base with
-`--pull=never`; native applications reference the lower runtime with
-`--pull=never` and must not reference the managed PyTorch base.
+Native application builds reference the newly tagged runtime with
+`--pull=never` and must not pull a remote base.
 
 `--no-cache` bypasses both Podman's image-layer cache and Paracetamol's host pip
 download cache. `--no-layer-cache` bypasses only the selected application's
@@ -454,10 +451,10 @@ cache. It is suitable for repeated local build testing where downloading the
 same multi-gigabyte AMD wheels adds no coverage.
 
 Check installed dependency consistency. Read the current image references from
-`internal/application/registry.go`; for every Python application image run:
+`internal/application/registry.go`; for the content-tools image run:
 
 ```bash
-podman run --rm --entrypoint /opt/venv/bin/python CURRENT_COMFY_IMAGE \
+podman run --rm --entrypoint /opt/venv/bin/python CURRENT_CONTENT_TOOLS_IMAGE \
   -m pip check
 ```
 
@@ -501,23 +498,18 @@ podman history CURRENT_IMAGE
 CPU mode is a startup and HTTP smoke test, not an inference test:
 
 ```bash
-./paracetamol run comfyui --profile cpu \
-  --listen 127.0.0.1 --detach
-curl --fail http://127.0.0.1:8188/ >/dev/null
-./paracetamol logs comfyui
-./paracetamol stop comfyui
-
 ./paracetamol run llama-cpp server --router --models-max 1 \
   --profile cpu --listen 127.0.0.1 --detach
 curl --fail http://127.0.0.1:8080/health
 curl --fail http://127.0.0.1:8080/v1/models
+./paracetamol logs llama-cpp
 ./paracetamol stop llama-cpp
 ```
 
 Use different ports if they are occupied. Confirm startup banners show `cpu`
 and that containers disappear after stopping. Run this check from a shell with
-`umask 0077` as well: immutable profile/downloader helpers must remain readable
-to the keep-id process, `/tmp/comfy` must be writable, and persistent files
+`umask 0077` as well: immutable helper files must remain readable
+to the keep-id process, temporary paths must be writable, and persistent files
 must retain the private host mask.
 
 The llama.cpp router check requires `content install llama-cpp qwen3.8`,
@@ -551,8 +543,6 @@ On each target host, use the finite
 
 ```bash
 ./paracetamol doctor --render-node /dev/dri/renderD128
-./paracetamol run comfyui --profile EXPECTED_PROFILE \
-  --render-node /dev/dri/renderD128 --listen 127.0.0.1
 ```
 
 Verify:
@@ -565,16 +555,16 @@ Verify:
 - forcing either other profile fails;
 - `auto` succeeds;
 - multiple render nodes require an explicit complete selection;
-- Doctor performs a tensor operation on every explicitly selected GPU and
-  rejects a mixed-architecture set;
+- Doctor rejects a mixed-architecture set and reports the KFD-derived profile
+  without starting a container;
+- the `host-gpu` acceptance case verifies device access for the exact selected
+  node, and the `llama-cpp` case completes a real GPU offload benchmark (Tier 6);
 - one llama.cpp server selected on two matching cards reports managed layer
   splitting and runs a model that exercises both cards;
-- one ComfyUI process selected on two matching cards completes a graph using
-  built-in component-placement or multi-GPU nodes;
 - device permissions work without changing host groups or broadening
   container privileges.
 - enforcing SELinux hosts report `container_use_devices`, fail clearly while
-  it is off, and pass a real GPU tensor operation after it is enabled without
+  it is off, and pass the llama.cpp acceptance case after it is enabled without
   disabling container labels;
 - hosts exposing AppArmor's unprivileged-user-namespace sysctl report whether
   it is active, and unreadable or invalid values remain explicit; this is
@@ -598,25 +588,23 @@ Run this only on suitable target hardware. For changes affecting a family, begin
 ./paracetamol acceptance
 ```
 
-Keep its JSON and Markdown result. A `BLOCKED` result means generated media
-still needs human review; resume the same result rather than rerunning passed
-cases. Then exercise the additional matrix rows coupled to the change:
+Keep its JSON and Markdown result. A `BLOCKED` result comes from an older
+checkpoint policy; start a new run rather than resuming it. Then exercise the
+additional matrix rows coupled to the change:
 
 - each changed llama.cpp speculative preset against a non-speculative control,
   recording prompt processing, generation speed, peak memory, acceptance
   behavior, and output sanity on `gfx1150`, `gfx1151`, `gfx1200`, and
   `gfx1201` where the preset is practical;
 
-- one base and one accelerated bundle;
-- every affected precision;
-- T2V and I2V/edit paths when both exist;
-- native application and ComfyUI paths if both consume related content;
-- balanced memory policy;
-- conservative policy on either RDNA 3.5 APU or another constrained-memory
-  case.
+- one dense control and one sparse or speculative variant;
+- every affected quantization or KV-cache precision;
+- a server, a router and a CLI mode when the change touches shared launch code;
+- balanced and constrained context sizes.
 
 Record the image tag, Git commit, profile, render-node set, model bundle,
-policy, and result. Managed benchmark JSON records much of this for ComfyUI.
+context and result. Managed throughput and speculative JSON records much of
+this for llama.cpp.
 
 For llama.cpp, run the same catalog preset and explicit pp/tg/repetition
 tuple with both ROCm and Vulkan on all target hardware classes. Preserve the
@@ -892,7 +880,7 @@ neither an image build nor a short PASS supplies it. Use the
 practical code generation separately from protocol/numerical acceptance. This
 does not introduce a supported `benchmark agent` command.
 
-Do not treat one successful tiny workflow as acceptance of every model family.
+Do not treat one successful tiny benchmark as acceptance of every model family.
 
 For the quantized on-device state-copy correction, run upstream's
 `test-llama-context` with `--test '^(baseline|cp_d|cp_d_s|ps)$'` on a small managed
@@ -1113,14 +1101,12 @@ source revision or image base.
 
 ### Catalog and provenance
 
-- [ ] Catalog, workflow and benchmark resources parse as JSON.
+- [ ] Catalog and benchmark resources parse as JSON.
 - [ ] All model revisions are full 40-character commits.
 - [ ] Sizes and SHA-256 values come from pinned metadata or verified bytes.
 - [ ] License URLs point to the exact relevant source/revision where possible.
 - [ ] `NOASSERTION` is used for unresolved repacks/conversions.
-- [ ] Required agreements are attached.
-- [ ] Every bundle is in `all` and intended selector groups.
-- [ ] Every workflow bundle has a pinned benchmark.
+- [ ] Every bundle is in `all` and `llama`.
 - [ ] `content install all --dry-run` counts and disk totals look intentional.
 
 ### Automated and container checks
@@ -1128,8 +1114,8 @@ source revision or image base.
 - [ ] Static checks and full unit suite pass.
 - [ ] All images build from cache.
 - [ ] All images build without cache after base/dependency changes.
-- [ ] `pip check` passes in each affected Python environment.
-- [ ] CPU HTTP smoke passes for web applications.
+- [ ] `pip check` passes in the content-tools and application environments.
+- [ ] CPU HTTP smoke passes for the llama.cpp server and gateway.
 - [ ] Batch dry-runs are confined and reference installed paths.
 - [ ] No managed test container remains:
 
@@ -1147,13 +1133,13 @@ source revision or image base.
 - [ ] R9700 or RX 9070 family diagnostics and forced/auto profile tests pass.
 - [ ] Strix Halo diagnostics and forced/auto profile tests pass.
 - [ ] Strix Point diagnostics and forced/auto profile tests pass.
-- [ ] Representative inference passes for affected applications/families.
-- [ ] Memory and experimental kernel policies are tested if changed.
+- [ ] Representative inference passes for affected presets and backends.
 - [ ] Relevant managed benchmark completes and records expected metadata.
-- [ ] A relevant `benchmark comfyui suite --dry-run` resolves the intended ordered
-      bundle set without starting a container.
-- [ ] Suite resume skips intact completed entries and rejects changed
-      catalog/runtime inputs, rebuilt image IDs, and mismatched result files.
+- [ ] A relevant `benchmark llama-cpp throughput --dry-run` resolves the
+      intended preset and backend without starting a container.
+- [ ] Speculative benchmark resume skips intact completed entries and rejects
+      changed catalog/runtime inputs, rebuilt image IDs, and mismatched result
+      files.
 
 ## Routine housekeeping
 
@@ -1170,8 +1156,8 @@ in the current session.
 
 ### Periodically
 
-- Review upstream releases and security notices for Ubuntu, ROCm/PyTorch,
-  ComfyUI, ComfyUI-GGUF, rgthree-comfy, and llama.cpp.
+- Review upstream releases and security notices for Ubuntu, ROCm, content
+  download tooling, and llama.cpp.
 - Review model cards and licenses at pinned revisions for later changes or
   takedowns.
 - Check whether gated-model access behavior changed.
@@ -1198,7 +1184,7 @@ acceptance require maintainer judgment.
 The [persistent-data](guides/operations.md#persistent-data) and
 [scoped-cleanup](guides/operations.md#scoped-cleanup) sections define what is
 irreplaceable and what each cleanup scope owns. Review those paths and back up
-user input, output, state, custom models, workflows, and benchmark results
+user input, output, state, local models, and benchmark results
 before any destructive source-update housekeeping. Catalog content and generated
 caches are reproducible, although replacing them may be expensive.
 
@@ -1209,7 +1195,7 @@ For a safe rebuild:
 3. Build new image tags.
 4. Start in CPU mode.
 5. Run GPU diagnostics.
-6. Test existing content without forcing workflow replacement.
+6. Test existing content and presets without reinstalling them.
 7. Only then remove obsolete images.
 
 ## Failure guide
@@ -1228,8 +1214,8 @@ constraints; do not add `--no-deps` merely to complete the build.
 ### Catalog refuses to load
 
 Read the exact loader error. Common causes are a short revision, invalid
-SHA-256, unsafe path, duplicate destination, unknown selector, missing
-agreement, or a workflow bundle without a benchmark.
+SHA-256, unsafe path, duplicate destination, unknown selector, or an unknown
+template or companion reference.
 
 ### Setup reports size or hash mismatch
 
@@ -1254,21 +1240,18 @@ storage corruption.
 ### Hugging Face returns 401 or 403
 
 Check repository visibility, gating, account acceptance, and `HF_TOKEN`.
-License acceptance in Paracetamol does not grant upstream account access, and an
-HF token does not replace `--accept-license`.
+License-risk acknowledgment in Paracetamol does not grant upstream account access,
+and an HF token does not replace `--acknowledge-license-risk`.
 
-### Curated workflow resource/hash mismatch
+### Preset template or companion mismatch
 
-Installation reads `catalog/workflows/<ID>.json` from the checkout and
-compares its exact hash with `rendered_sha256`. Check the resource, catalog
-and source checkout together. Runtime installation does not extract a
-workflow-template package from an image.
-
-For an authoring change, independently check pinned upstream source bytes,
-license and transformation provenance before updating the rendered hash.
-A hash change alone is not evidence that the graph still has the intended
-model references and behavior. See
-[workflow maintenance](content-catalog.md#add-or-update-a-curated-workflow).
+The llama.cpp entrypoint refuses an unknown chat template or an incomplete
+target/draft/projector tuple before starting the model. Check the catalog
+preset, the installed bundle readiness and the image entrypoint mapping
+together. Installation never regenerates a template or a companion filename
+from a host-side alias table; see
+[preset fields](content-catalog.md#add-a-direct-artifact) for the reviewed
+contract.
 
 ### Container already exists
 

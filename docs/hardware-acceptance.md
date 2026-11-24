@@ -35,18 +35,22 @@ Start acceptance on a new or updated host with:
 ./paracetamol acceptance
 ```
 
-The checkpointed suite covers exact GPU/CPU device isolation, short ComfyUI
-image and video workloads and one llama.cpp workload. Generated
-media requires explicit human review before its case becomes `PASS`; the
-review phase starts only after all selected automated workloads finish.
-Prompts and the Markdown report retain case-specific functional criteria so
-aesthetic defects are not confused with broken inference. Unattended runs
-leave those cases `BLOCKED`. Preserve the JSON and Markdown result below
+The checkpointed suite has two cases. `host-gpu` rechecks the selected
+render-node access on the host and derives the profile and architecture from
+KFD topology. `llama-cpp` then runs the tiny Qwen3 0.6B Q8_0 GPU-offload
+benchmark through the normal native benchmark path. Both must pass; a skipped
+probe is not acceptance. The checkpoint records schema
+`paracetamol.hardware-acceptance.v4`.
+
+Preserve the JSON and Markdown result below
 `apps/acceptance/results/` and resume an interrupted run with `--resume`.
+`--prepare` is the explicit authorization to build the missing image and
+install the tiny bundle. Exit status is 0 for `PASS`, 1 for `FAIL`, and 2 for
+`BLOCKED`; a `BLOCKED` value can only come from an older checkpoint.
 
 This command is the fast recurring gate. It intentionally does not replace
-the rows below: edit and I2V behavior, additional model families, precision
-comparisons, forced-profile failures, memory policy comparisons, and sustained
+the rows below: additional model families, precision
+comparisons, forced-profile failures, multi-GPU selection, and sustained
 performance still require the finite manual matrix.
 
 ## Host diagnostics
@@ -66,6 +70,7 @@ accepted.
 | RAM, TTM module/ceiling, and effective GTT are reported | N/P: dedicated VRAM | N/P: dedicated VRAM | pending | pending |
 
 Record for each host:
+Record for each host:
 
 ```text
 Date:
@@ -73,7 +78,7 @@ Git commit:
 Kernel and distribution:
 GPU and system RAM:
 Render node:
-ROCm/PyTorch base image ID:
+ROCm runtime image ID:
 Application image IDs:
 Persistent-data location:
 Result/log location:
@@ -81,28 +86,23 @@ Result/log location:
 
 ## Representative application gate
 
-Use the catalog-owned workflow or preset and its default runtime policy unless
-the row says otherwise. For every generation row, inspect output sanity as
-well as successful process completion. Exercise I2V/edit rows with a fixed
-local source image.
+Use the catalog-owned preset and its default runtime policy unless
+the row says otherwise. For every inference row, inspect output sanity as
+well as successful process completion, and compare a non-speculative control
+whenever the row exercises speculation. Keep the model, profile, backend,
+render-node set, token counts, context depth and repetition count identical
+across hardware classes so the rows remain comparable.
 
-| Application path | Exact content or comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
+| Workload | Exact content or comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
 | --- | --- | --- | --- | --- | --- |
-| ComfyUI image | `qwen-image-2512-fp8-lightning` | pending | pending | pending | pending |
-| ComfyUI edit | `qwen-image-edit-2511-fp8-lightning` | pending | pending | pending | pending |
-| ComfyUI Wan T2V | `wan-2.2-t2v-14b-fp8-lightning` | pending | pending | pending | pending |
-| ComfyUI Wan I2V | `wan-2.2-i2v-14b-fp8-lightning` | pending | pending | pending | pending |
-| LTX-2 T2V camera graph | `ltx-2-t2v-19b-fp8-full`, ordinary and one enabled camera adapter | pending | pending | pending | pending |
-| LTX-2 I2V camera graph | `ltx-2-i2v-19b-fp8-full`, ordinary and one enabled camera adapter | pending | pending | pending | pending |
-| Hunyuan T2V | `hunyuan-video-1.5-t2v-480p-cfg-distilled` | pending | pending | pending | pending |
-| Hunyuan I2V | `hunyuan-video-1.5-i2v-480p-step-distilled` | pending | pending | pending | pending |
-| llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0` | pending | pending | pending | pending |
+| llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0`, ROCm and Vulkan, 32 prompt / 16 generated tokens | pending | pending | pending | pending |
 | llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-22 within the [r79 refresh scope](research/llama-cpp-master-refresh-2026-11-22.md), not the near-limit retrieval oracle | N/P by backend/profile policy |
 | llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-11-22 for the bounded [r79 controls](research/llama-cpp-master-refresh-2026-11-22.md), not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
 | llama.cpp regular dense Qwen3.8 | `unsloth-qwen3.8-27b-ud-q8-k-xl`, short completion and nested tool round trip without speculation | pending, subject to model/context capacity | pending, subject to model/context capacity | short ROCm reply/tool control accepted 2026-11-14; not full dense-model acceptance | pending |
 | llama.cpp Huihui dense Qwen3.8 | `huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl`, ordinary dense policy without MTP | pending | pending | accepted 2026-10-22 for ROCm 32K retrieval and short Vulkan/API compatibility at 256K allocation; native Maki off passes, xhigh final-answer miss recorded | pending |
 | llama.cpp Huihui Flash-Next | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl`, shared regular Flash-Next policy with off, low, medium and xhigh | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-10-16 on ROCm at 256K capacity and Vulkan at 32K input | ROCm N/P by model policy, Vulkan pending |
 | llama.cpp Qwen3.8 Q4 optional path | `unsloth-qwen3.8-27b-ud-q4-k-xl`, non-speculative completion/tool control; deeper comparison when this path changes | pending | pending | pending for this non-MTP preset; historical MTP results do not transfer | pending |
+| llama.cpp Gemma 4 MTP draft | `ggml-org-gemma4-31b-it-q8-0-mtp`, short completion and function-tool round trip | pending | pending | pending | pending |
 
 For a llama.cpp source update, follow the
 [source-update acceptance procedure](testing-and-release.md#llamacpp-source-update-acceptance).
@@ -152,29 +152,27 @@ For a host with two matching GPUs, add these single-workload checks:
 
 | Multi-GPU path | Check |
 | --- | --- |
-| Doctor | select both render nodes; verify both named devices, one architecture, and a passed tensor operation on each |
+| Doctor | select both render nodes; verify both named devices and one architecture |
+| Host device access | the `host-gpu` acceptance case passes for the exact selected node |
 | llama.cpp | run one server with both render nodes; verify managed layer split, activity on both cards, successful generation, and enough per-card headroom for KV/runtime buffers |
-| ComfyUI component placement | run one graph with model, CLIP, or VAE deliberately placed on different cards; verify both activity and sane output |
-| ComfyUI CFG split | run one graph with `MultiGPU CFG Split`; verify both activity and sane output without claiming pooled VRAM |
 
-## Precision and policy coverage
+## Backend and precision coverage
 
 The representative gate above establishes application and task behavior. Add
 these comparisons before making performance or memory recommendations:
 
 | Comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
 | --- | --- | --- | --- | --- |
-| one Qwen Image FP8/BF16 pair with the same workflow | pending | pending | pending | pending |
-| one Wan FP8/FP16 pair with the same workflow | pending | pending | pending | pending |
-| one LTX-2 FP8/BF16 full-model pair | pending | pending | pending | pending |
-| Wan T2V Seko V1.1 versus V2.0 with identical inputs | pending | pending | pending | pending |
-| balanced versus conservative memory policy | pending | pending | pending | pending |
-| default versus experimental kernel policy | pending | pending | pending | pending |
-| persistent versus isolated benchmark cache | pending | pending | pending | pending |
+| ROCm versus Vulkan for one representative preset | pending | pending | pending | pending |
+| F16 versus `q8_0` KV at populated 32K context | pending | pending | pending | pending |
+| Flash-Next plain versus greedy DFlash2 with identical prompts | pending | pending | pending | pending |
+| Dense Qwen3.8 Q8_K_XL versus Q4_K_XL on the same tasks | pending | pending | pending | pending |
+| Gemma 4 MTP versus its matching non-speculative control | pending | pending | pending | pending |
 
-Use the same image, catalog commit, workflow, prompt, input, dimensions,
-frames, seed, and render-node set for each comparison. Performance conclusions
-require repeated measurements, not merely successful inference.
+Use the same image, catalog commit, preset, backend, profile, prompt, token
+counts, context depth, cache policy and render-node set for each comparison.
+Performance conclusions require repeated measurements, not merely successful
+inference.
 
 ## Per-run result
 
@@ -187,10 +185,10 @@ Date:
 Git commit:
 Application image ID:
 Catalog bundle and source revisions:
-Profile and render-node set:
-Runtime policies:
+Profile, backend and render-node set:
+Runtime policy:
 Prompt/input identity:
-Dimensions, frames, steps, and seed:
+Prompt and generation tokens, context depth and repetitions:
 Peak memory:
 Prompt/generation timing:
 Output sanity:
@@ -229,6 +227,6 @@ the observed result to the original change or its review record and retain
 the generated JSON rather than returning only “works for me.”
 
 The first publication may call uncompleted rows experimental, but it must not
-present them as accepted. A later dependency, runtime-policy, ROCm/PyTorch, or
+present them as accepted. A later dependency, runtime-policy, ROCm or
 model change invalidates only the coupled rows; repeat those rows on every
 hardware class where practical.

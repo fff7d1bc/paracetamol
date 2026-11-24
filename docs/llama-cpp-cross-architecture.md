@@ -28,16 +28,13 @@ directories when comparing an update.
 
 Set these values from inspection. `RENDER_NODE` is the exact selected device,
 not an inferred GPU index. `DATA_DIR` is the absolute verified data root.
-`LLAMA_IMAGE` is the immutable normal llama.cpp image under test, and
-`DOCTOR_IMAGE` is an already-built managed ROCm/PyTorch diagnostic image.
-Doctor's image is not interchangeable with the native llama.cpp image.
+`LLAMA_IMAGE` is the immutable normal llama.cpp image under test.
 
 ```bash
 ARCH=gfx1201
 RENDER_NODE=/dev/dri/renderD128
 DATA_DIR=/absolute/verified/data
 LLAMA_IMAGE=sha256:REVIEWED_LLAMA_IMAGE_ID
-DOCTOR_IMAGE=sha256:REVIEWED_PYTORCH_IMAGE_ID
 case "$ARCH" in
   gfx1150) PROFILE=strix-point ;;
   gfx1200|gfx1201) PROFILE=rdna4 ;;
@@ -45,12 +42,14 @@ case "$ARCH" in
 esac
 make -B build
 ./paracetamol --no-config doctor --render-node "$RENDER_NODE" \
-  --data-dir "$DATA_DIR" --image "$DOCTOR_IMAGE"
+  --data-dir "$DATA_DIR"
 ```
 
-Require Doctor's observed architecture to match `ARCH` and a passed GPU tensor
-operation. A zero exit with the GPU probe skipped is not acceptance. If the
-diagnostic image, access or capacity is unavailable, record BLOCKED and the
+Require Doctor to report the matching profile and architecture for the exact
+selected node. Doctor reads host device access and KFD topology only, so a
+clean report is a prerequisite, not GPU acceptance. The real GPU operation
+comes from the acceptance suite and the benchmark below. If
+access or capacity is unavailable, record BLOCKED and the
 missing prerequisite. Build any required image explicitly through the normal
 build procedure, not by silently substituting another ROCm release.
 
@@ -61,7 +60,7 @@ receipt. Review its license before running the mutating command:
 
 ```bash
 ./paracetamol --no-config content install llama-qwen-qwen3-0.6b-q8-0 \
-  --data-dir "$DATA_DIR" --accept-license --non-interactive
+  --data-dir "$DATA_DIR" --non-interactive
 ```
 
 Select `REPRESENTATIVE_PRESET` from the current catalog to exercise the
@@ -134,7 +133,7 @@ Deferred architecture/profile: ARCH / PROFILE from the table above
 Behavior requiring coverage: SPECIFIC_CHANGED_PATH, or reason path is N/P
 Required content: llama-qwen-qwen3-0.6b-q8-0 and REPRESENTATIVE_BUNDLE
 Exact commands: blocks above with all variables resolved in private evidence
-Expected success: matching Doctor architecture and GPU operation, correct GPU
+Expected success: matching Doctor architecture and device access, correct GPU
   offload, coherent CLI reply, finite complete benchmarks, required native cases
 Result and log destination: private RESULTS directory plus selected archive copy
 Known limits: CAPACITY, MISSING_BACKEND, or OTHER_REQUIRED_GATES

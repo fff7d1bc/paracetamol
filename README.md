@@ -1,13 +1,12 @@
 # Paracetamol
 
 Paracetamol builds and runs local AI applications as rootless containers. It
-pins the software, verifies models and workflows, and keeps persistent data
-outside the images. The name is a small joke about making local AI less painful.
+pins the software, verifies models, and keeps persistent data outside the
+images. The name is a small joke about making local AI less painful.
 
-It currently manages ComfyUI for image generation, editing and video, and
-llama.cpp for text inference and image-capable Flash-Next models. A lazy
-gateway serves one verified llama.cpp inventory through one
-OpenAI-compatible API.
+It currently manages one application: llama.cpp, for text inference, terminal
+sessions and image-capable Flash-Next models. A lazy gateway serves one
+verified llama.cpp inventory through one OpenAI-compatible API.
 Application images are built locally, not downloaded from Paracetamol.
 
 The managed AMD builds target RDNA 4 (`gfx1200` and `gfx1201`), Strix Halo
@@ -18,12 +17,12 @@ machines, workloads and remaining gaps.
 
 ## Why Paracetamol
 
-- Software, application sources, models and workflows use immutable pins.
+- Software, application sources and models use immutable pins.
 - Downloads are size- and SHA-256-verified, resumable and license-aware.
 - Containers are rootless, read-only and capability-free, with only the exact
-  selected GPU devices. Web services publish on loopback by default.
-- `doctor` explains host readiness problems. `acceptance` runs bounded real
-  workloads with checkpointing and a separate visual review.
+  selected GPU devices. The direct server publishes on loopback by default.
+- `doctor` explains host readiness problems. `acceptance` verifies host device
+  access and runs one bounded, checkpointed real GPU workload.
 - The gateway loads models on demand and exports native Maki configuration.
   Other clients can use the same OpenAI-compatible API.
 
@@ -54,7 +53,7 @@ access to the GPU host, not a Paracetamol checkout.
 
 ## Quick start
 
-Clone the source, inspect the host and build the applications locally.
+Clone the source, inspect the host and build its images locally.
 
 ```bash
 git clone https://github.com/fff7d1bc/paracetamol.git
@@ -65,11 +64,10 @@ cd paracetamol
 ./paracetamol doctor
 ```
 
-Before the first build, Doctor reports that its containerized PyTorch probe
-was skipped. `build all` builds ComfyUI and llama.cpp. You can instead build
-only the application you need with `build comfyui` or `build llama-cpp`.
-In that case, also run `./paracetamol build content-tools` before installing
-models. Application-only builds do not include the independent downloader.
+`build all` builds the llama.cpp image and the independent `content-tools`
+downloader. You can instead build only what you need with `build llama-cpp`;
+in that case also run `./paracetamol build content-tools` before installing
+models. Application-only builds do not include the downloader.
 
 Persistent data defaults to
 `${XDG_DATA_HOME:-$HOME/.local/share}/paracetamol`. Before a large install,
@@ -88,8 +86,9 @@ than 100 GiB, so inspect the plan and license requirements first.
 ```
 
 Set `HF_TOKEN` when needed for Hugging Face access. Authentication does not
-replace license acceptance. The [content guide](docs/guides/content.md)
-covers recipes, exact bundles, terms, verification, mirrors and imports.
+replace the license-risk acknowledgment. The
+[content guide](docs/guides/content.md) covers recipes, exact bundles,
+verification, mirrors and imports.
 
 ### Text inference through the gateway
 
@@ -129,20 +128,6 @@ Run those alternatives separately. The direct server uses port 8080. The
 [llama.cpp guide](docs/guides/applications.md#llamacpp) covers contexts,
 reasoning, tool calls, ROCm/Vulkan, local GGUFs and multi-GPU runs.
 
-### ComfyUI
-
-The practical image recipe installs Qwen Image FP8 Lightning and its curated
-workflow.
-
-```bash
-./paracetamol content install comfyui image
-./paracetamol run comfyui
-```
-
-Open `http://127.0.0.1:8188`. See the
-[ComfyUI guide](docs/guides/applications.md#comfyui) for image editing, video,
-Manager, custom nodes and multi-GPU workflows.
-
 ## Everyday use
 
 Let the default `auto` profile select hardware. Inspect local state and the
@@ -170,7 +155,7 @@ unauthenticated unless their reviewed mode explicitly provides authentication.
 
 `192.0.2.10` is a documentation address. Substitute the host's intended address.
 Repeat gateway `--listen` for additional exact IPv4 or IPv6 addresses on the
-same port. Local IPv4 loopback remains available. Direct web applications
+same port. Local IPv4 loopback remains available. Direct application servers
 still accept one address. See [gateway configuration](docs/gateway.md#configuration)
 for address lists and precedence.
 See [remote client setup](docs/guides/remote-maki.md) before exposing a service.
@@ -182,7 +167,8 @@ Record the working revision before changing it. Selecting an older commit
 does not roll back persistent data or guarantee byte-identical image rebuilds.
 
 After onboarding or updating a suitable GPU host, inspect and run the bounded
-smoke suite. This generates real workloads, not just startup checks.
+smoke suite. It verifies host GPU access and runs one real GPU benchmark, not
+just startup checks.
 
 ```bash
 ./paracetamol acceptance --dry-run
@@ -190,7 +176,7 @@ smoke suite. This generates real workloads, not just startup checks.
 ```
 
 The [acceptance walkthrough](docs/guides/operations.md#target-hardware-smoke-acceptance)
-explains prerequisites, resume and visual review. Use the
+explains prerequisites and resume. Use the
 [tuning and benchmark guide](docs/guides/tuning.md#benchmarks) for repeatable
 performance comparisons rather than treating smoke success as a speed claim.
 
@@ -199,13 +185,14 @@ performance comparisons rather than treating smoke success as a speed claim.
 The [documentation index](docs/README.md) routes user guides, maintainer
 contracts and research records. Start with:
 
-- [Applications](docs/guides/applications.md) for ComfyUI, llama.cpp, managed
-  models, APIs and clients.
-- [Content](docs/guides/content.md) for downloads, licenses, recipes and workflows.
+- [Applications](docs/guides/applications.md) for the llama.cpp application,
+  managed models, APIs and clients.
+- [Content](docs/guides/content.md) for downloads, licensing, recipes and
+  exact bundles.
 - [Operations](docs/guides/operations.md) for builds, caches, image transfer,
   persistent state and scoped cleanup.
-- [Tuning and benchmarks](docs/guides/tuning.md) for GPU access, memory and
-  runtime policy, hardware limits and measurement.
+- [Tuning and benchmarks](docs/guides/tuning.md) for GPU access, device
+  selection, APU memory, hardware limits and measurement.
 - [Upgrade notes](docs/guides/upgrade-notes.md) before updating an older setup.
 
 Built-in guides provide copyable walkthroughs. Command-specific help is the
@@ -225,7 +212,7 @@ Report security issues through the private path in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Paracetamol source uses the [BSD 3-Clause License](LICENSE). Downloaded models,
-workflows and third-party components retain their own terms. See
+Paracetamol source uses the [BSD 3-Clause License](LICENSE). Downloaded models
+and third-party components retain their own terms. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
 [catalog policy](catalog/README.md) before using them.

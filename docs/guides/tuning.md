@@ -11,12 +11,16 @@ results.
 
 ## Host GPU access
 
-Start with Doctor. It checks the selected device nodes, container policy, and
-a real GPU operation when the managed PyTorch image is available:
+Start with Doctor. It checks read/write access to the selected device nodes,
+the container device policy, and the KFD-derived profile and architecture:
 
 ```bash
 ./paracetamol doctor
 ```
+
+Doctor runs no container or workload. A clean report is host readiness, not
+inference acceptance; the `acceptance` suite and a real llama.cpp run cover
+container GPU execution.
 
 GPU use needs read/write access to `/dev/kfd` and every selected
 `/dev/dri/renderD*` node. On an enforcing SELinux host, Doctor also checks
@@ -44,38 +48,7 @@ Doctor prints before applying either approach.
 Podman still exposes only the selected GPU nodes to a managed container. CPU
 mode exposes none.
 
-## Runtime policies
-
-ComfyUI defaults to the kernel and memory policies below:
-
-```text
---memory-policy balanced
---kernel-policy default
-```
-
-For ComfyUI, balanced preserves normal behavior and adds `--disable-mmap` on
-the Strix Halo and Strix Point APU profiles. Conservative adds `--bf16-vae
---gpu-only --disable-smart-memory --cache-none`; both APU profiles still
-disable mmap.
-
-Balanced is the normal recommendation. Conservative is the first comparison
-to try when a workflow nearly fits, retains too much memory, or behaves
-unreliably under pressure.
-
-Experimental kernels enable:
-
-```text
-TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1
-TORCH_BLAS_PREFER_HIPBLASLT=1
-```
-
-Example:
-
-```bash
-./paracetamol run comfyui --profile strix-halo \
-  --memory-policy conservative \
-  --kernel-policy experimental
-```
+## Device selection
 
 When exactly one render node exists it is selected automatically. On a
 multi-GPU host, pass every node intended for one supported workload by
@@ -101,11 +74,11 @@ unmapped.
 The short version is:
 
 1. Keep the fixed BIOS VRAM reservation small.
-2. Build the base or an application and run `./paracetamol doctor`.
+2. Build the runtime or the application and run `./paracetamol doctor`.
 3. If Doctor reports a small TTM/GTT ceiling, use the exact host recipe it
    prints and reboot.
-4. Run with the defaults first. Try the conservative memory policy only when
-   a real workload needs it.
+4. Start with the preset's context. Lower `--context` only when a real
+   workload leaves too little memory for the model, KV cache and other work.
 
 Start with BIOS **iGPU Memory Size** at its minimum, normally 0.5 GiB on a
 Framework Desktop and dependent on the Strix Point laptop firmware. Do not
@@ -114,20 +87,20 @@ reservation and larger dynamic TTM/GTT limit; see
 [AMD RDNA3.5 system
 optimization](https://rocm.docs.amd.com/en/latest/reference/system-optimization/rdna3-5.html).
 
-After building a PyTorch application, inspect the active module, RAM, TTM
-ceiling, effective GTT pool, and the architecture PyTorch sees:
+After building the llama.cpp image, inspect the active module, RAM, TTM
+ceiling, effective GTT pool, and the architecture Doctor detects:
 
 ```bash
 ./paracetamol doctor
 ```
 
-Doctor groups host state, GPU access, the live GPU probe, and shared-memory
+Doctor groups host state, GPU access, the KFD host profile, and shared-memory
 capacity into aligned sections. Long paths and image tags remain ordinary
 text so terminal wrapping does not corrupt a bordered table.
 
-Doctor's GPU probe performs a small tensor operation on every selected GPU
-rather than merely enumerating them, so a queue or memory-mapping failure does
-not look like successful GPU readiness.
+Doctor verifies device access and reads the selected devices' KFD topology; it
+does not start a container or run a tensor operation. Treat a clean report as
+host readiness only.
 
 On either APU profile, doctor compares the effective pool with a tested
 starting point:
@@ -208,13 +181,16 @@ and repetitions before keeping it.
 Use defaults first:
 
 ```bash
-./paracetamol run comfyui
+./paracetamol run llama-cpp server \
+  --preset unsloth-qwen3.8-27b-ud-q8-k-xl
 ```
 
-If one workflow has memory-pressure or retention problems, compare:
+If the full context leaves too little memory for the rest of the system, lower
+it explicitly:
 
 ```bash
-./paracetamol run comfyui --memory-policy conservative
+./paracetamol run llama-cpp server \
+  --preset unsloth-qwen3.8-27b-ud-q8-k-xl --context 65536
 ```
 
 The memory capacity only determines which models can fit. Strix Point has far
@@ -288,21 +264,16 @@ family reports `gfx1200`. These are dedicated-VRAM cards and use the same
 `rdna4` profile. The R9700 has 32 GB, while capacity varies across the consumer
 cards. Check the actual card instead of treating the profile as a memory-size
 promise. Do not apply RDNA 3.5 APU firmware or TTM/GTT guidance. Start with
-auto detection and balanced memory:
+auto detection:
 
 ```bash
-./paracetamol run comfyui
+./paracetamol run llama-cpp server --preset PRESET
 ```
 
-For a ComfyUI workflow that does not fit, try explicit offload:
-
-```bash
-./paracetamol run comfyui -- --lowvram
-```
-
-System-RAM offload crosses PCIe and is not equivalent to an RDNA 3.5 APU's
-shared memory. Experimental kernel policy changes kernel selection; it does
-not add VRAM.
+A model that does not fit in dedicated VRAM can only run with enough
+system-RAM offload through llama.cpp's own layer placement or with a smaller
+quantization. That crosses PCIe and is not equivalent to an RDNA 3.5 APU's
+shared memory; measure the result rather than assuming a usable rate.
 
 For two discrete cards, the motherboard layout matters. Prefer equal-width
 CPU-connected PCIe slots. If peer access behaves badly with IOMMU translation,
@@ -327,47 +298,8 @@ maintenance operations reserve the local lifecycle until their final results
 and cleanup, including gaps between workload containers. This prevents data
 cleanup from deleting checkpoints or output during a run. Only one such
 operation may run at a time within the same account HOME. Dry runs and stored
-result reports do not take this reservation. Ordinary direct ComfyUI runs can
-still coexist with the gateway.
-
-Managed ComfyUI benchmark results record image, content pins, profile, render
-node, seed, cache mode, and both runtime policies:
-
-```bash
-./paracetamol benchmark comfyui run qwen-image-2512-bf16-base --dry-run
-./paracetamol benchmark comfyui run qwen-image-2512-bf16-base
-./paracetamol benchmark comfyui run qwen-image-2512-bf16-base \
-  --cache-mode isolated
-
-./paracetamol benchmark comfyui suite --family qwen --accept-license
-./paracetamol benchmark comfyui suite --family qwen --accept-license \
-  --resume ~/.local/share/paracetamol/apps/comfyui/benchmarks/suites/SUITE.json
-./paracetamol benchmark report \
-  ~/.local/share/paracetamol/apps/comfyui/benchmarks/suites/SUITE.json
-```
-
-A suite requires all selected bundles before its first GPU workload. It writes
-incremental JSON and self-contained Markdown/HTML summaries. Compatible resume
-skips completed entries. Each workload attempt is checkpointed before launch.
-Failed or interrupted bundles retry with new result, media and isolated-cache
-paths, while previous result files and attempt history remain available.
-A published child result alone is not a completed suite entry. Resolve any
-reported container cleanup failure before resuming.
-
-Persistent cache mode starts a fresh ComfyUI process while retaining generated
-compiler caches. Isolated mode redirects application and compiler caches to a
-fresh per-run directory and removes it afterward.
-
-Terminal ComfyUI execution failures return as failed runs, including node
-errors and out-of-memory errors. They do not remain in the polling loop.
-The normal container and isolated-cache cleanup still runs, and a suite with
-`--keep-going` can continue to its next bundle. Pending jobs remain cancellable
-and have no fixed inference deadline.
-
-ComfyUI startup and job polling, and speculative-server startup, also check the
-captured backend container's identity and running state. A missing or exited
-backend fails the run instead of polling indefinitely. These bounded metadata
-probes do not impose a deadline on a live backend loading or processing work.
+result reports do not take this reservation. Ordinary direct application runs
+can still coexist with the gateway.
 
 llama.cpp uses its native `llama-bench`:
 
@@ -385,6 +317,11 @@ Local `--model` runs mount only the selected file or exact split shards,
 never the parent directory. Managed preset results include immutable source
 metadata. Local `--model` results record only resolved path, size, and
 modification time and are weaker reproducibility evidence.
+
+Speculative-server startup also checks the captured backend container's
+identity and running state. A missing or exited backend fails the run instead
+of polling indefinitely. These bounded metadata probes do not impose a
+deadline on a live backend loading or processing work.
 
 Speculative presets are intentionally rejected here. `llama-bench` measures
 the main model without Paracetamol's speculative-decoding policy, so accepting
@@ -532,5 +469,3 @@ not interchangeable performance evidence. Quantization, dense or
 mixture-of-experts layout, and active parameter count can change the kernel and
 memory workload enough for sparse Q4_K_XL to favor Vulkan while dense Q6_K
 favors ROCm on the same GPU. Compare each preset you expect to run.
-
-There is no equivalent backend comparison for ComfyUI, which uses ROCm.

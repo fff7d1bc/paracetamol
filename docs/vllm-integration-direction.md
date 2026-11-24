@@ -31,7 +31,7 @@ reasoning controls, speculative decoding, long contexts, and AMD hardware.
 Replacing it would discard working behavior without evidence of a better
 result.
 
-vLLM is interesting because its native PyTorch and safetensors path may fit
+vLLM is interesting because its native tensor and safetensors path may fit
 NVIDIA releases and quantization formats that are not best served through
 GGUF. Its scheduler may also improve aggregate throughput when several
 requests run at once. Neither property implies a single-stream speedup, so
@@ -45,7 +45,8 @@ interface.
 
 vLLM should be a new application in `internal/application/`, with its own final
 image, entrypoint, capabilities, data directory, and gateway allocation. The
-image must be built locally from exact base, CUDA, PyTorch, vLLM, and Python
+image must be built locally from exact base, CUDA, upstream framework, vLLM,
+and Python
 dependency pins. Paracetamol must not depend on a prebuilt vLLM service image
 as its application artifact.
 
@@ -53,8 +54,8 @@ Adding a CUDA application requires a deliberate refinement of the current
 shared-runtime rule:
 
 - every ROCm application must continue to use the one project ROCm tuple;
-- vLLM must use one explicit, internally consistent CUDA, PyTorch, and vLLM
-  tuple;
+- vLLM must use one explicit, internally consistent CUDA, upstream framework,
+  and vLLM tuple;
 - CUDA and ROCm application images must not inherit one another's payload;
 - native host control remains Go and must not acquire a Python runtime.
 
@@ -171,7 +172,8 @@ Implementation should begin only when all of the following are available:
 1. The NVIDIA host, cooling, power, and rootless device access are stable.
 2. The container can verify the exact GPU identity and usable memory without
    broad device exposure.
-3. One coherent driver, CUDA, PyTorch, vLLM, and Python dependency tuple has
+3. One coherent driver, CUDA, upstream framework, vLLM, and Python dependency
+   tuple has
    been selected from released sources.
 4. One native model with immutable content metadata is supported by that
    exact tuple.

@@ -17,9 +17,9 @@ at [`docs/README.md`](docs/README.md) routes users into `docs/guides/` and
 maintainers into the source, upgrade, catalog, testing, and hardware
 references.
 
-Keep application, hardware profile, command mode, bundle variant, and workflow
-renderer changes in their documented extension points. Do not treat a
-successful image build or CPU startup as GPU inference acceptance.
+Keep application, hardware profile, command mode, and bundle variant changes in
+their documented extension points. Do not treat a successful image build or
+CPU startup as GPU inference acceptance.
 
 ## Validation
 
@@ -31,8 +31,7 @@ make check
 make test
 make static
 PYTHONPYCACHEPREFIX=/tmp/paracetamol-pycache python3 -m compileall -q applications containers evaluations tests
-bash -n applications/comfyui/entrypoint.sh \
-  applications/llama-cpp/entrypoint.sh
+bash -n applications/llama-cpp/entrypoint.sh
 find catalog -type f -name '*.json' -print0 | \
   xargs -0 -n1 python3 -m json.tool >/dev/null
 git diff --check
@@ -62,8 +61,8 @@ Keep commits focused and independently reviewable. A pull request should say:
 
 Update user documentation when commands, flags, defaults, storage, exit
 behavior, or requirements change. Update maintainer documentation when source
-ownership or maintenance procedure changes. New third-party code, models,
-workflows, or dependencies must carry exact provenance and license information.
+ownership or maintenance procedure changes. New third-party code, models, or
+dependencies must carry exact provenance and license information.
 
 Do not commit model weights, generated media, local benchmark results, secrets,
 or machine-specific state.

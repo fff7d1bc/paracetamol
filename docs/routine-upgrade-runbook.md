@@ -45,7 +45,6 @@ not prose snapshots:
 rg -n '^(ARG .*VERSION|ARG .*COMMIT|ARG .*UBUNTU_IMAGE)' Containerfile
 rg -n 'identity.Image' internal/application/registry.go
 cat containers/content_tools/requirements.txt
-cat applications/comfyui/constraints.txt
 ```
 
 Also inventory source patches under `applications/`. A patch is part of the
@@ -56,9 +55,8 @@ selected upstream pin and must be reviewed with it.
 Check primary upstream sources for:
 
 - the Ubuntu base image digest and corresponding dated snapshot tag;
-- AMD ROCm/PyTorch packages and all supported device extras;
+- AMD ROCm packages and all supported device extras;
 - content download tooling;
-- ComfyUI, ComfyUI-GGUF, and rgthree-comfy;
 - llama.cpp with its native build toolchain at the project
   ROCm version; and
 - important pinned application dependencies and security advisories.
@@ -68,7 +66,7 @@ label, or unreviewed resolver output as an update candidate. Resolve candidates
 to the immutable commit, digest, or exact package versions that an apply
 operation would use.
 
-Models, workflows, and catalog metadata are a separate content review. Include
+Models, presets, and catalog metadata are a separate content review. Include
 them only when the request asks for catalog updates; then follow
 [content-catalog.md](content-catalog.md).
 
@@ -112,9 +110,9 @@ unless the request explicitly expands its scope to include them.
 
 ## Apply one compatibility unit
 
-An apply operation needs an explicit unit such as “ROCm/PyTorch,” “llama.cpp,”
-or “ComfyUI.” Do not combine convenient neighboring updates merely because
-newer versions exist.
+An apply operation needs an explicit unit such as “ROCm,” “llama.cpp,” or
+“content download tools.” Do not combine convenient neighboring updates merely
+because newer versions exist.
 
 ### 1. Select the detailed procedure
 
@@ -123,14 +121,12 @@ Use the matching guide:
 | Compatibility unit | Procedure |
 | --- | --- |
 | Ubuntu base | [Upgrade the Ubuntu base](upgrading.md#upgrade-the-ubuntu-base) |
-| ROCm and PyTorch | [Upgrade ROCm and PyTorch](upgrading.md#upgrade-rocm-and-pytorch) |
+| ROCm and the native toolchain | [Upgrade ROCm](upgrading.md#upgrade-rocm) |
 | Content download tools | [Upgrade content download tools](upgrading.md#upgrade-content-download-tools) |
 | llama.cpp | [Maintenance and regression workflow](llama-cpp-maintenance.md), [patch refresh](llama-cpp-patch-maintenance.md), then [source and dependency procedure](upgrading.md#upgrade-llamacpp) |
-| ComfyUI | [Upgrade ComfyUI](upgrading.md#upgrade-comfyui) |
-| Bundled ComfyUI extensions | [Upgrade bundled ComfyUI extensions](upgrading.md#upgrade-bundled-comfyui-extensions) |
 | Python dependencies | [Upgrade ordinary Python dependencies](upgrading.md#upgrade-ordinary-python-dependencies) |
 | Hugging Face tooling | [Upgrade Hugging Face tooling](upgrading.md#upgrade-hugging-face-tooling) |
-| Models and workflows | [Content catalog maintenance](content-catalog.md) |
+| Models and presets | [Content catalog maintenance](content-catalog.md) |
 
 Before editing, run the baseline in [README.md](README.md). Record any
 pre-existing failure rather than attributing it to the update.
@@ -212,7 +208,7 @@ next investigation.
 ```text
 Run the routine upgrade scan. Do not change anything.
 
-Run the routine upgrade scan, but limit it to ROCm/PyTorch and llama.cpp.
+Run the routine upgrade scan, but limit it to ROCm and llama.cpp.
 
 Apply the routine upgrade runbook to llama.cpp using the candidate from the
 latest scan. Review whether the HIP APU patch is still required.

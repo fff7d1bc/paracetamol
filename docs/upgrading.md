@@ -9,7 +9,7 @@ baseline and open issues.
 
 Source owns current pins and image identities. The [upgrade history](research/upgrade-history.md)
 preserves dated decisions, superseded holds, rejected experiments and retired
-templates without making them current instructions. Model and workflow changes
+templates without making them current instructions. Model and preset changes
 follow [content catalog maintenance](content-catalog.md).
 
 ## Pin inventory
@@ -21,9 +21,7 @@ rg -n '^(ARG .*VERSION|ARG .*COMMIT|ARG .*UBUNTU_IMAGE)' Containerfile
 rg -n 'BuildUnit|Spec{' internal/application/registry.go
 rg -n 'source_version|source_revision' catalog/catalog.json
 cat go.mod
-sort -u containers/content_tools/requirements.txt \
-  containers/python_base/requirements.txt \
-  applications/comfyui/constraints.txt
+cat containers/content_tools/requirements.txt
 ```
 
 The main pin classes are:
@@ -31,26 +29,18 @@ The main pin classes are:
 | Layer | Location | Pin type |
 | --- | --- | --- |
 | Ubuntu base | global `UBUNTU_IMAGE` in `Containerfile` | registry digest |
-| ROCm runtime and PyTorch family | runtime/base-stage arguments | exact package versions |
-| ComfyUI | ComfyUI stage | release label plus full commit |
-| ComfyUI-GGUF | ComfyUI stage | full commit |
-| rgthree-comfy | ComfyUI stage | full commit |
+| ROCm runtime | runtime-stage arguments | exact package versions |
 | llama.cpp native build | llama stages | full commit and exact build dependencies |
+| Vulkan/Mesa toolchain | llama stages | exact package versions |
 | Content download tools | `containers/content_tools/requirements.txt` | full exact dependency set |
-| Python packaging tools | `containers/python_base/requirements.txt` | exact shared-base requirements and dependent-build constraints |
-| Comfy dependencies | `applications/comfyui/constraints.txt` | transitive constraints |
-| Models and workflows | `catalog/` | full commits plus content hashes |
+| Models and presets | `catalog/` | full commits plus content hashes |
 | Host SQLite driver and transitive Go modules | `go.mod`, `go.sum` | exact module versions and checksums |
 
-AMD ROCm runtime packages belong to the lower tagged runtime. PyTorch and the
-`pip`, `setuptools`, `wheel` and `packaging` policies belong to the higher
-shared base. Its bootstrap requirements are also constraints on subsequent
-PyTorch and ComfyUI installations, so those steps cannot silently replace the
-reviewed packaging tools. Keep overlapping ComfyUI constraints equal to these
-pins. Update the PyTorch-base and dependent ComfyUI image identities together
-when changing this file, then cold-build both affected targets and inspect
-installed tool versions as well as running `pip check`. This does not require
-changing the independent native runtime or llama.cpp pins.
+AMD ROCm runtime packages belong to the tagged runtime. It is the only base
+image for the llama.cpp builder and final image, so those two stages follow
+`ROCM_VERSION` together. Change the runtime and native toolchain as one
+compatibility unit; the independent content-tools image is not part of that
+closure.
 
 ## Standard upgrade loop
 
@@ -68,7 +58,7 @@ For any layer:
 6. Inspect the resulting installed versions and licenses.
 7. Run CPU-only startup checks.
 8. Run GPU diagnostics and representative inference on all supported hardware
-   classes when the change touches ROCm, PyTorch, kernels, models, or runtime
+   classes when the change touches ROCm, kernels, models, or runtime
    policy.
 9. Update notices and documentation in the same change.
 
@@ -139,7 +129,7 @@ podman run --rm --entrypoint /opt/venv/bin/python \
 ```
 
 Use the current tag from `internal/application/registry.go`. Then dry-run at
-least one direct Hugging Face artifact and one authenticated Civitai artifact. A dry run
+least one gated and one public Hugging Face artifact. A dry run
 validates metadata but does not test transport; use small pinned fixtures when
 transport behavior itself changed.
 
@@ -174,31 +164,29 @@ Validate with:
 
 ```bash
 ./paracetamol build all --no-cache
-podman run --rm --entrypoint /bin/bash \
-  CURRENT_COMFY_IMAGE \
-  -lc 'cat /etc/os-release; python --version'
+podman image inspect CURRENT_LLAMA_IMAGE
+podman run --rm --network none --read-only --cap-drop all \
+  --security-opt no-new-privileges \
+  --entrypoint /usr/local/bin/llama-cli CURRENT_LLAMA_IMAGE --version
 ```
 
-Replace `CURRENT_COMFY_IMAGE` with the exact tag from
+Replace `CURRENT_LLAMA_IMAGE` with the exact tag from
 `internal/application/registry.go`.
 
-Check that rootless startup, read-only filesystems, `ffmpeg`, Git certificate
-validation, Python virtual environments, and the AMD wheels still work.
+Check that rootless startup, read-only filesystems, Git certificate
+validation, and the AMD wheels still work.
 
-## Upgrade ROCm and PyTorch
+## Upgrade ROCm
 
-Treat these as one compatibility tuple:
+Treat the runtime and native toolchain as one compatibility tuple:
 
 ```text
 ROCM_VERSION
-TORCH_VERSION
-TORCHVISION_VERSION
-TORCHAUDIO_VERSION
 device extras for gfx1150, gfx1151, gfx1200, and gfx1201
+rocm[devel] in the native builder
 ```
 
-Consult AMD's current
-[ROCm PyTorch installation documentation](https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/frameworks/pytorch/install.html)
+Consult AMD's current ROCm installation documentation
 and the exact package inventory at the release's documented aggregate index.
 ROCm 10.0 and later use
 `https://stable.repo.amd.com/rocm/whl-next/`; older TheRock releases remain at
@@ -206,20 +194,13 @@ the legacy multi-architecture index. Confirm that the selected release still
 supplies all four device extras. Ordinary upstream PyPI wheels are not a
 substitute for this multi-architecture image.
 
-The selected ROCm 10.1.0 tuple is PyTorch 2.14.0,
-torchvision 0.29.0a0, and torchaudio 2.11.0.3. The alpha suffix on torchvision
-is intentional: AMD prescribes that exact build for this tuple, including all
-four managed device extras. Do not substitute the stable 0.29.0 wheel built
-for ROCm 10.0.0. Review the wheel metadata and upstream installation instructions
-again on the next upgrade rather than inferring compatibility from version names.
-
 Update:
 
-- the four global ROCm/PyTorch version arguments;
+- `ROCM_VERSION` and `ROCM_PACKAGE_INDEX` in `Containerfile`;
 - the shared runtime and llama.cpp SDK using the same `ROCM_VERSION`;
 - device extras if AMD renamed them;
 - every default image tag in `internal/application/registry.go`;
-- ROCm/PyTorch OCI labels if their structure changes;
+- ROCm OCI labels if their structure changes;
 - README requirements or kernel notes;
 - tests that assert image tags or command contents.
 
@@ -229,16 +210,23 @@ Build all targets without cache:
 ./paracetamol build all --no-cache
 ```
 
-Inspect the installed tuple:
+Inspect the installed tuple in the runtime and in the final image:
 
 ```bash
-podman run --rm -i --entrypoint /opt/venv/bin/python CURRENT_IMAGE - <<'PY'
-import torch
-print("torch:", torch.__version__)
-print("HIP:", torch.version.hip)
-print("available:", torch.cuda.is_available())
-PY
+podman run --rm --entrypoint /opt/venv/bin/python \
+  CURRENT_RUNTIME_IMAGE -m pip check
+podman run --rm --entrypoint /opt/venv/bin/python \
+  CURRENT_LLAMA_IMAGE -m pip check
+podman image inspect CURRENT_LLAMA_IMAGE
+podman history CURRENT_LLAMA_IMAGE
 ```
+
+The runtime installs AMD's modular `rocm[libraries,device-*]` wheel at the
+exact `ROCM_VERSION`. The production builder adds only the `devel` extra,
+runs `rocm-sdk init`, and compiles against the SDK's reported CMake and
+compiler paths. Verify that `llama-cli`, `llama-server` and `llama-bench`
+resolve, and that the final image has no `ldd` gaps, before any
+hardware work.
 
 Then run:
 
@@ -246,17 +234,16 @@ Then run:
 ./paracetamol doctor --render-node /dev/dri/renderD128
 ```
 
-`doctor` imports PyTorch, reads device properties, and performs a small GPU
-operation. Complete acceptance still requires a real representative workflow
-on an RX 9060 family card, an R9700 or RX 9070 family card, Strix Halo, and
-Strix Point.
+Doctor reads host device access and the KFD topology; it does not start a
+container. Complete acceptance still requires the bounded `acceptance` suite
+and real inference on an RX 9060 family card, an R9700 or RX 9070 family card,
+Strix Halo, and Strix Point.
 
 ## Upgrade llama.cpp
 
-llama.cpp is independent of the PyTorch image, but not its ROCm release. Its
-builder and final image both start from the shared minimal ROCm runtime.
-Never hold it on an older ROCm version or upgrade it ahead of the other GPU
-applications. Treat these pins as one reviewed compatibility tuple:
+llama.cpp is the only application image. Its builder and final image both
+start from the shared minimal ROCm runtime, so it follows the same
+`ROCM_VERSION`. Treat these pins as one reviewed compatibility tuple:
 
 ```text
 UBUNTU_IMAGE
@@ -270,7 +257,7 @@ The shared runtime installs AMD's modular `rocm[libraries,device-*]` wheel at
 the exact `ROCM_VERSION`. The production builder adds only the `devel` extra,
 runs `rocm-sdk init`, and compiles against the SDK's reported CMake and
 compiler paths. The final image starts from the unchanged shared runtime and
-must not inherit the development payload or PyTorch base. AMD's aggregate
+must not inherit the development payload. AMD's aggregate
 wheel pins its component wheels to the same version; inspect that dependency
 metadata when the packaging generation changes.
 
@@ -386,8 +373,8 @@ For an upstream source update:
 7. Inspect `ldd` for all retained binaries and libraries, including
    `libggml-hip`, `libggml-vulkan`, and the Vulkan loader.
 8. Verify that the final Python environment contains core, libraries, and
-   exactly the four supported device wheels, but no devel or PyTorch package.
-   Confirm that the image retains exactly the intended binaries.
+   exactly the four supported device wheels, but no devel or extra framework
+   package. Confirm that the image retains exactly the intended binaries.
 9. Run CPU `--version`, then real server/CLI and `llama-bench` acceptance with
    both backends on all supported hardware classes.
 
@@ -437,168 +424,6 @@ tuples; the gateway fills missing values and preserves explicit overrides.
 Recheck native parsing and actual generation settings, not only reports.
 Client preferences do not change the omitted-reasoning HTTP fallback.
 
-## Upgrade ComfyUI
-
-ComfyUI has coupled source and dependency pins:
-
-- `COMFYUI_VERSION`
-- `COMFYUI_COMMIT`
-- `applications/comfyui/constraints.txt`
-- the exact `comfyui-manager` requirement in the pinned source's
-  `manager_requirements.txt`
-- the ComfyUI version embedded in the default image tag
-- possibly workflow template package pins and benchmark exports
-
-Resolve the release tag to a full commit. Inspect changes to CLI flags,
-directory options, database behavior, frontend/workflow packages, and node
-schemas before updating.
-
-### Refresh constraints
-
-Build the current ROCm/PyTorch prerequisite as the disposable resolver's base:
-
-```bash
-./paracetamol build pytorch-base
-```
-
-Use the exact locally built base tag for the disposable container.
-Image identities belong to `internal/application/registry.go`; the corresponding
-`ROCM_RUNTIME_IMAGE` and `ROCM_BASE_IMAGE` defaults are in `Containerfile`.
-Derived builds use the explicitly tagged local prerequisites with pulling
-disabled. Update the coupled identities when their inputs change.
-
-In a disposable container, fetch the selected ComfyUI commit, install its
-requirements, and capture `pip freeze`. Exclude packages owned by the AMD
-ROCm/PyTorch base (`amd-*`, `rocm*`, `torch`, `torchvision`, `torchaudio`,
-`triton`, and `wheel`) from the Comfy constraints, while retaining shared
-ordinary dependencies such as `filelock`, `fsspec`, and `sympy`.
-
-Review rather than blindly copying resolver output:
-
-- normalize package names consistently;
-- retain exact versions;
-- update the “resolved on” comment and Python/ComfyUI context;
-- check for packages removed from upstream requirements;
-- inspect new native/system dependencies;
-- inspect license changes.
-
-Install both `requirements.txt` and `manager_requirements.txt` in the
-disposable resolver. Manager is optional at runtime but is part of the pinned
-image dependency graph. Review and pin every newly introduced transitive
-dependency in `applications/comfyui/constraints.txt`; do not loosen the
-Manager version declared by the selected ComfyUI commit.
-
-Then update the source commit and build:
-
-```bash
-./paracetamol build comfyui --no-cache
-```
-
-The build runs `pip check`. Also inspect:
-
-```bash
-podman run --rm --entrypoint /opt/venv/bin/python CURRENT_COMFY_IMAGE \
-  -m pip freeze
-podman run --rm --entrypoint /opt/venv/bin/python CURRENT_COMFY_IMAGE \
-  -m pip check
-```
-
-### Workflow consequences
-
-An updated ComfyUI constraint set may change
-`comfyui-workflow-templates-json`. If its package version or resources change,
-follow [the workflow update procedure](content-catalog.md#add-or-update-a-curated-workflow).
-
-Frontend changes can alter exported API-format benchmark graphs even if the
-visual workflow is unchanged. Re-export and repin benchmarks deliberately;
-never change a benchmark hash merely to silence a failure.
-
-Verify CPU startup on loopback and load the web UI. On GPU hosts, verify that
-all curated core node types still exist and run at least one representative
-workflow from each family.
-
-Also start once with `-- --enable-manager` on loopback. Confirm that Manager
-permits a small registered custom node to be installed and removed, and that a
-dependency lands below
-`apps/comfyui/custom-node-python/` rather than `/opt/venv`. Repeat startup on a
-non-loopback publication and confirm Manager refuses installation. The image
-root and image-owned Python environment must remain read-only in both cases.
-
-`applications/comfyui/patch_manager.py` is an exact-match patch against the
-pinned Manager package. Review all three adaptations when changing Manager:
-
-- host publication, rather than the container wildcard bind, controls its
-  loopback security decision;
-- the legacy UI uses the same effective address; and
-- package installation uses the persistent child environment's `pip`, which
-  can see both image and custom-node packages.
-
-An upstream text mismatch must fail the image build. Update the patch only
-after checking whether upstream now provides an equivalent container-aware
-mechanism.
-
-## Upgrade bundled ComfyUI extensions
-
-Bundled extensions are immutable parts of the ComfyUI image. They do not
-update themselves at runtime. Keep each extension update separate unless an
-upstream compatibility change genuinely couples them, and bump the ComfyUI
-image revision after changing either pin.
-
-### ComfyUI-GGUF
-
-Update `COMFYUI_GGUF_COMMIT` to a reviewed full commit. Check:
-
-- its current license;
-- its Python requirements;
-- compatibility with the pinned ComfyUI;
-- whether explicit `gguf` and `protobuf` pins remain correct;
-- whether its directory and disable behavior still match the entrypoint.
-
-Build ComfyUI without cache and verify `python -m pip check`. Test both normal
-startup and:
-
-```bash
-./paracetamol run comfyui --profile cpu \
-  --listen 127.0.0.1 --disable-bundled-extensions
-```
-
-### rgthree-comfy
-
-Resolve the current upstream head, then compare it with the pinned commit:
-
-```bash
-git ls-remote https://github.com/rgthree/rgthree-comfy.git HEAD
-rg -n 'RGTHREE_COMMIT' Containerfile
-```
-
-Review the complete commit range, `LICENSE`, `requirements.txt`, and the
-`project.dependencies` list in `pyproject.toml`. The image build currently
-requires both dependency lists to remain empty. If rgthree gains a dependency,
-pin its complete closure deliberately rather than deleting that guard.
-
-Update `RGTHREE_COMMIT`, bump the ComfyUI image revision in
-`internal/application/registry.go`, and build:
-
-```bash
-./paracetamol build comfyui --no-layer-cache
-podman run --rm --entrypoint /opt/venv/bin/python CURRENT_COMFY_IMAGE \
-  -m pip check
-```
-
-For the final validation, use `--no-cache` as required by the standard upgrade
-loop. Start the image on loopback and allow rgthree during the CPU probe:
-
-```bash
-./paracetamol run comfyui --profile cpu --listen 127.0.0.1 \
-  -- --whitelist-custom-nodes rgthree-comfy
-```
-
-Confirm that rgthree imports without failed nodes and that the startup summary
-lists it under `bundled nodes`. Also test with a persistent
-`custom_nodes/rgthree-comfy` directory. Startup must list it under
-`persistent overrides` and omit the bundled copy, without changing the
-persistent directory.
-
 ## Upgrade ordinary Python dependencies
 
 Do not mix opportunistic dependency upgrades into an unrelated feature.
@@ -618,16 +443,9 @@ requirements or constraints file.
 
 ## Upgrade Hugging Face tooling
 
-There are two distinct Hugging Face roles:
-
-1. The dedicated content-tools image's `hf` CLI performs all managed Hugging
-   Face artifact downloads.
-2. Application libraries use `huggingface-hub`, Transformers, and Diffusers
-   at runtime, normally in offline mode against already installed content.
-
-Do not synchronize their versions automatically. Content transport and
-ComfyUI may use different Hugging Face generations because their
-responsibilities and upstream compatibility ranges differ.
+There is one Hugging Face role: the dedicated content-tools image's `hf` CLI
+performs all managed Hugging Face artifact downloads. No application image
+links the Hub at runtime; managed presets read already installed content.
 
 When changing the content-tools `huggingface-hub` pin, verify the exact command
 shapes constructed by `internal/content/`:
@@ -648,8 +466,8 @@ Use a small public file at a pinned revision for an actual downloader smoke
 test before trusting a multi-hundred-GiB installation. Include a nested
 repository path so relative staging paths are verified.
 
-For application-side client upgrades, start the application with its network
-policy intact and prove that it loads local paths without contacting the Hub.
+For a direct llama.cpp run, keep its network policy intact and prove that it
+loads local paths without contacting the Hub.
 
 Model repository revisions, file metadata, and license changes are catalog
 work, not Python dependency work. Follow
@@ -668,7 +486,7 @@ Add every new build-context input to the `.containerignore` allowlist.
 Search for stale tags:
 
 ```bash
-rg -n 'localhost/paracetamol:|rocm[0-9]|COMFYUI_VERSION|_COMMIT' .
+rg -n 'localhost/paracetamol:|rocm[0-9]|_COMMIT' .
 ```
 
 Old locally built images are not removed automatically by a tag change.

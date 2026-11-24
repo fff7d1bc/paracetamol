@@ -140,6 +140,20 @@ stop any running instance with that checkout. Remove `dwarfstar` from saved
 application selections and user-owned content packs. Its existing models,
 state and images remain untouched.
 
+## Retired image-generation application
+
+The image-generation application, its framework base image, and the models,
+workflows, benchmark suites and license agreements it owned are retired.
+llama.cpp is the only managed application. Commands and image targets that
+belonged to the retired application no longer exist.
+
+Downloaded models, workflows, verification receipts, outputs and locally built
+images are untouched, and no current command deletes them. Back up anything
+under `apps/comfyui/` or `content/comfyui/` before manual cleanup, remove the
+retired application from saved selections and scripts, and see the
+[retirement record](../research/comfyui-retirement-2026-11-24.md) for the
+removed command names, pins, image identities and reinstatement requirements.
+
 ## State identity and checkpoint compatibility
 
 The Paracetamol command, configuration prefix, default data directory, image
@@ -150,12 +164,13 @@ normal installer so it can validate the bytes. Existing files are not deleted.
 See [persistent data](operations.md#persistent-data) before moving any state.
 
 The Go transition changed command shapes and checkpoint formats. `acceptance`
-is a direct leaf command. Benchmarks use `comfyui run`, `comfyui suite`,
-`llama-cpp throughput` and `llama-cpp speculative`. Older benchmark and
+is a direct leaf command. Benchmarks are `llama-cpp throughput` and
+`llama-cpp speculative`. Older benchmark and
 acceptance JSON remains historical evidence but cannot resume a current run.
 
-Hardware acceptance and ComfyUI suite checkpoints now use v3, with durable
+Hardware acceptance checkpoints now use schema
+`paracetamol.hardware-acceptance.v4`, with two cases and durable
 per-workload attempt identities and previous-attempt history. Start a new run
-instead of passing a v2 checkpoint to `--resume`. Existing checkpoint files,
-child results and media remain untouched. Individual ComfyUI benchmark result
-and native throughput result formats are unchanged.
+instead of passing an older checkpoint to `--resume`. Existing checkpoint
+files and child results remain untouched. Native throughput and speculative
+result formats are unchanged.

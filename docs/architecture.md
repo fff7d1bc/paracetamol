@@ -19,7 +19,7 @@ host control plane
 
 application images
   ├── shared minimal ROCm runtime
-  ├── ROCm/PyTorch prerequisite only where needed
+  ├── optional native build stage for pinned application source
   ├── separate pinned application sources and dependencies
   └── entrypoints enforcing paths, profiles and application policy
 
@@ -31,10 +31,10 @@ persistent storage
 
 The host control plane is a Linux Go binary. Building it normally requires
 Go, GNU Make, a C compiler and glibc development headers, not Podman or GPU
-access. It does not import ROCm, PyTorch or application dependencies.
+access. It does not import ROCm or application dependencies.
 Managed execution needs rootless Podman and, for GPU workloads, access to
-the selected devices. Python belongs to containers and focused container-policy
-or archived evaluation fixtures, not host command dispatch.
+the selected devices. Python belongs to containers and focused archived
+evaluation fixtures, not host command dispatch.
 
 ## Command flow
 
@@ -51,8 +51,8 @@ They fail when CGO is disabled. `make static` is the explicit pure-Go
 alternative. All Go build, cache, module, temporary and telemetry state stays
 below the anchored ignored `build/` tree.
 
-`internal/project/` discovers the checkout containing the catalog,
-Containerfile and workflow resources. A copied bare binary is not an
+`internal/project/` discovers the checkout containing the catalog and
+Containerfile resources. A copied bare binary is not an
 installation contract. `bin/paracetamol` is the maintained PATH-friendly
 delegate to the checkout launcher.
 
@@ -64,8 +64,9 @@ changes during a complete rename.
 
 `internal/cli/` owns the command tree, leaf parsing, validation and
 orchestration. Flags may occur before or after positionals; `--` is the
-upstream boundary. Only ComfyUI currently accepts passthrough arguments,
-under its reviewed allow/deny policy.
+upstream boundary. No managed application currently forwards trailing
+arguments upstream: an application would need a reviewed allow/deny policy
+before it could.
 
 `internal/ui/` owns semantic output, context-cancellable prompts, TTY
 progress and bounded redirected progress. `NO_COLOR`, `TERM=dumb` and
@@ -94,25 +95,22 @@ constraints.
 ```text
 pinned Ubuntu + modular ROCm
   └── rocm-runtime
-        ├── rocm-base + PyTorch
-        │     └── comfyui
-        └── llama-cpp native builder and final runtime
+        ├── native-rocm-sdk and llama-builder
+        │     └── llama-cpp final runtime
 
 pinned download dependencies
   └── content-tools
 ```
 
 The minimal runtime owns shared ROCm and supported architecture payloads, not
-PyTorch or a compiler toolchain. The higher base adds PyTorch for applications
-that need it. Native llama.cpp starts its builder and final stage from the
-lower runtime; development tools stay in the builder. Its final payload
-contains the reviewed HIP/Vulkan CLI, server and benchmark binaries, not
-unrelated PyTorch, RPC or remote UI assets.
+a compiler toolchain. The native llama.cpp stages start from it; development
+tools stay in the builder. Its final payload contains the reviewed
+HIP/Vulkan CLI, server and benchmark binaries, not RPC or remote UI assets.
 
 Every managed GPU application follows the single project `ROCM_VERSION`.
 A native development stage cannot select another release. Upgrade the shared
-runtime, PyTorch base and native toolchain together, then validate the tuple
-on applicable hardware.
+runtime and native toolchain together, then validate the tuple on applicable
+hardware.
 
 `internal/buildplan/` validates dependency closure before execution and
 builds prerequisites first. Managed base references use local tags with
@@ -187,17 +185,18 @@ physical device. Multiple nodes require an application's `MultiGPU`
 capability and one supported architecture.
 
 Canonical profiles and host validation live in `internal/platform/`.
-Container Python validates what PyTorch sees; native llama.cpp independently
-checks `rocminfo` and maps only selected devices to explicit backend names.
-Forced profiles are assertions, not compatibility overrides. Host,
-Containerfile targets and container mappings must agree.
+The llama.cpp container independently checks `rocminfo` and maps only selected
+devices to explicit backend names. Forced profiles are assertions, not
+compatibility overrides. Host, Containerfile targets and container mappings
+must agree.
 
-Web applications bind to a wildcard only inside a private rootless network
-namespace. Podman publishes exactly one TCP port, on loopback by default.
-Non-loopback publication remains visibly warned about. IPv4 wildcard
-publication uses IPv4-only pasta; IPv6 publication uses an internal IPv6 bind.
-Direct applications remain unauthenticated unless a reviewed mode provides
-otherwise. `--unconfined` relaxes only seccomp, not mounts or capabilities.
+The direct application server binds to a wildcard only inside a private
+rootless network namespace. Podman publishes exactly one TCP port, on loopback
+by default. Non-loopback publication remains visibly warned about. IPv4
+wildcard publication uses IPv4-only pasta; IPv6 publication uses an internal
+IPv6 bind. Direct applications remain unauthenticated unless a reviewed mode
+provides otherwise. `--unconfined` relaxes only seccomp, not mounts or
+capabilities.
 
 External GGUFs use exact read-only file mounts, including validated shards.
 Never mount or recursively SELinux-relabel their parent. Managed presets use
@@ -276,21 +275,18 @@ rather than merge. `config init` creates once without replacing a file.
 describe supported fields and forms.
 
 ```text
-apps/comfyui/       workflows, input/output, custom nodes and child Python env,
-                    home, caches and benchmarks
-apps/llama-cpp/     home, caches, generated router INI and benchmarks
-apps/gateway/      private daily statistics
-apps/acceptance/   checkpointed results and review artifacts
-content/comfyui/   managed model files
-content/llama-cpp/ managed GGUF files
+apps/llama-cpp/       home, caches, generated router INI and benchmarks
+apps/gateway/         private daily statistics
+apps/acceptance/      checkpointed results
+content/llama-cpp/    managed GGUF files
 content/.paracetamol/ verification receipts
-staging/           per-consumer downloads and downloader-only scratch
+staging/              per-consumer downloads and downloader-only scratch
 ```
 
-Application inputs, outputs, workflows, custom models, state and benchmark
-results can be irreplaceable. Managed bytes and generated caches are
-reconstructible but may be costly or unavailable to fetch again. Retirement
-does not delete old data, images, client state or credentials. Follow
+Application inputs, outputs, local models, state and benchmark results can be
+irreplaceable. Managed bytes and generated caches are reconstructible but may
+be costly or unavailable to fetch again. Retirement does not delete old data,
+images, client state or credentials. Follow
 [operations](guides/operations.md#persistent-data) before backup or cleanup.
 
 Artifact destinations must be regular files, not links or unexpected types.
@@ -316,51 +312,43 @@ Installer-owned data mutation, runtime startup admission and destructive data,
 download and runtime-cache cleanup share a nonblocking directory-inode lock
 owned by `internal/storage/`.
 `internal/content/` retains one reservation from artifact installation through
-curated workflow publication and the final readiness report. Standalone workflow
-installation uses the same mutation boundary without requiring a downloader.
-Cleanup holds its reservation across planning, confirmation and removal,
-including when an offline install has no downloader container. This protects
-moved mirror files while they are staged or verified. Directory aliases share
-the same lock. Process exit releases it without a persistent lock file. The
-gateway's lifecycle reservation is separate and remains required for cleanup.
+the final readiness report. Cleanup holds its reservation across planning,
+confirmation and removal, including when an offline install has no downloader
+container. This protects moved mirror files while they are staged or verified.
+Directory aliases share the same lock. Process exit releases it without a
+persistent lock file. The gateway's lifecycle reservation is separate and
+remains required for cleanup.
 
-This exclusion does not roll back completed work. If workflow publication fails
-after model verification, verified models and any completed workflows remain in
-place for inspection and retry. Failure must not print the final ready message.
+This exclusion does not roll back completed work. Verified models remain in
+place for inspection and retry after a later failure. Failure must not print
+the final ready message.
 
 `internal/atomicfile/` has two publication policies. Final results, archives
-and immutable resources are create-once. Exact owned checkpoints, reports,
-router files or explicitly forced workflows may replace only a singly linked
-regular file. Both policies sync data and the parent directory; links,
-directories and multiply linked destinations fail closed.
+and immutable resources are create-once. Exact owned checkpoints, reports or
+router files may replace only a singly linked regular file. Both policies sync
+data and the parent directory; links, directories and multiply linked
+destinations fail closed.
 
 ## Content trust chain
 
-The built-in catalog owns immutable identities, licenses, agreements,
-bundles, serving presets, sampling policies and workflow/benchmark provenance.
+The built-in catalog owns immutable identities, licenses, bundles, serving
+presets, sampling policies and llama.cpp runtime policy.
 Direct artifacts and bounded archive collections produce independently
 verified files. Unsafe definitions and inconsistent relationships fail loading.
 Missing license evidence stays `NOASSERTION`; a base model's license is not
 automatically a repack's license.
 
-Remote import resolves one allowlisted provider file into a schema-valid
+Remote import resolves one allowlisted Hugging Face file into a schema-valid
 ignored local pack and uses the normal content installer. It is not an
 arbitrary-URL downloader. Tokens are scoped to initial provider requests,
 not forwarded across redirects. Local packs cannot add serving presets,
-executable code or arbitrary workflow renderers.
+executable code or router entries.
 
-Curated workflows retain pinned upstream provenance and reviewed JSON under
-`catalog/workflows/`. Bundle installation preflights every selected workflow
-before approval and model installation, and rechecks before mutation and again
-when publishing workflows. Dry runs use that same validation without creating
-data. Installation checks the rendered hash and copies exact
-bytes; it does not extract or transform an image template. Source and rendered
-hashes identify different provenance stages. The
-[authoring procedure](content-catalog.md#add-or-update-a-curated-workflow)
-must preserve transformation evidence. Differing installed workflows remain
-user modifications unless replacement is forced. Imported workflow artifacts
-occupy a separate directory and do not imply runnable graphs or installed
-dependencies.
+Managed presets, templates and companion files are catalog inputs, not loose
+host configuration. Installation verifies exact bytes and records a receipt;
+runtime readiness consumes that receipt rather than rehashing large files. The
+[authoring procedure](content-catalog.md#add-a-direct-artifact) owns preset policy
+and its validation boundaries.
 
 ## Gateway and client boundary
 
@@ -391,8 +379,8 @@ their checks and mutations. Benchmark and acceptance controllers retain it
 across inter-trial gaps, host checkpoint/report publication and final cleanup,
 when no workload container may exist. These maintenance runs are exclusive
 with the gateway and with one another within the same HOME. Ordinary direct
-ComfyUI runs and shells do not take this lifetime reservation and can coexist
-with the gateway.
+application runs and shells do not take this lifetime reservation and can
+coexist with the gateway.
 
 An idle gateway blocks exclusive operations even without a container.
 Direct router publication also waits for image and container preflight, so a
@@ -448,38 +436,35 @@ and state. The controller is not a client sandbox.
 ## Benchmarks and acceptance
 
 Runners preserve exact image/content/runtime identity, deterministic inputs,
-cache policy and cancellation-independent cleanup. ComfyUI uses pinned API
-graphs and a fresh process for its first request. Native throughput, backend
+cache policy and cancellation-independent cleanup. Native throughput, backend
 comparisons and speculative depth screens measure distinct things; none is
 interchangeable with quality evidence.
 
-Detached ComfyUI and speculative benchmark launches retain the full container
-ID and ownership labels captured at creation. Readiness and ComfyUI history
-polling use bounded metadata probes against that ID, not its reusable name.
-Missing, exited or identity-mismatched backends fail the run. Live workloads
-remain cancellable without an overall loading or inference deadline. Cleanup
-revalidates the same captured identity.
+Speculative benchmark launches retain the full container ID and ownership
+labels captured at creation. Readiness uses bounded metadata probes against
+that ID, not its reusable name. Missing, exited or identity-mismatched backends
+fail the run. Live workloads remain cancellable without an overall loading or
+inference deadline. Cleanup revalidates the same captured identity.
 
 Acceptance and speculative-benchmark checkpoint fingerprints bind run
 definitions, inputs, images, runtime policy and host source identity. Clean
 source uses the Git revision. Tracked or untracked changes add a content digest.
 Tracked changes use Git's binary diff with external diff helpers, text
 conversion and color disabled, so those renderers cannot hide changed bytes.
-ComfyUI suite signatures bind bundle, artifact and workflow identities plus
-image and runtime configuration, but not host source identity. Resume rejects
-incompatible checkpoints and validates paths/state before trusting progress.
-These checks establish compatibility, not authenticity of outcomes.
+Resume rejects incompatible checkpoints and validates paths/state before
+trusting progress. These checks establish compatibility, not authenticity of
+outcomes.
 
-Acceptance and ComfyUI suites checkpoint an attempt number before starting each
-workload. That identity selects new child result and media paths on every
-retry. Child results remain create-only, including when a crash leaves a
-published result without the parent's completion checkpoint. Resume retries
+Acceptance and speculative benchmarks checkpoint an attempt number before
+starting each workload. That identity selects new child result and media paths
+on every retry. Child results remain create-only, including when a crash leaves
+a published result without the parent's completion checkpoint. Resume retries
 that inconclusive attempt rather than treating the orphan as a pass or
 overwriting its evidence. Parent JSON retains earlier attempt status, errors
 and recorded evidence. A failed cleanup remains a failure and never authorizes
 automatic reclamation of another workload's container.
 
-Persisted acceptance and ComfyUI suite diagnostics escape controls and line
+Persisted acceptance and benchmark diagnostics escape controls and line
 breaks without dropping error causes. This keeps combined workload, evidence
 and cleanup failures compatible with strict checkpoint validation. Returned
 errors retain their original text and identity. Previously invalid checkpoints

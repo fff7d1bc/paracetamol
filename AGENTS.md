@@ -5,10 +5,12 @@
 Paracetamol bootstraps locally built, rootless ROCm application containers and
 verified persistent content for AMD `gfx1150` (Strix Point), `gfx1151` (Strix
 Halo), `gfx1200` (Radeon RX 9060 family), and `gfx1201` (Radeon AI PRO R9700
-and Radeon RX 9070 family). It currently manages ComfyUI and llama.cpp.
-llama.cpp is the only text-inference engine. The former opt-in Gufo engine is
-retired; see its [retirement record](docs/research/gufo-retirement-2026-11-24.md)
-before proposing a second engine again.
+and Radeon RX 9070 family). It manages llama.cpp, the only supported
+application and text-inference engine. The former ComfyUI application and the
+opt-in Gufo engine are retired; see their
+[ComfyUI](docs/research/comfyui-retirement-2026-11-24.md) and
+[Gufo](docs/research/gufo-retirement-2026-11-24.md) retirement records before
+proposing another application or engine.
 
 The project does not publish or depend on prebuilt Paracetamol application
 images. A successful build or CPU startup is not evidence that GPU inference
@@ -26,7 +28,7 @@ making every document mandatory startup reading.
 - Read [testing and release](docs/testing-and-release.md) before selecting
   higher-tier checks, release acceptance, or destructive housekeeping.
 - Read [upgrading](docs/upgrading.md) before changing external pins,
-  dependencies, base images, ROCm, PyTorch, or application sources.
+  dependencies, base images, ROCm, or application sources.
 - For llama.cpp refreshes or inference regressions, start with
   [llama.cpp maintenance](docs/llama-cpp-maintenance.md) for the accepted
   baseline, open issues, test sequence and evidence needed to resume work.
@@ -34,9 +36,9 @@ making every document mandatory startup reading.
   for production-path regression cases; a short suite alone is not source-update
   acceptance, and missing required gates remain BLOCKED/deferred.
 - Read [content catalog maintenance](docs/content-catalog.md) before changing
-  models, bundles, recipes, workflows, licenses, or benchmark resources.
+  models, bundles, recipes, licenses, or benchmark resources.
 - Read [extension points](docs/extending.md) before adding or changing an
-  application, command family, mode, profile, or renderer.
+  application, command family, mode, or profile.
 - Read the [archived coding-agent evaluation record](docs/research/coding-agent-evaluation.md)
   before changing frozen tasks or hidden fixtures. The Pi runner is retired.
 - Read [hardware acceptance](docs/hardware-acceptance.md) before making a new
@@ -78,16 +80,13 @@ Treat these as architectural invariants unless the task explicitly redesigns
 them:
 
 - Application images are built locally from immutable base, source, and
-  dependency pins. Separate applications have separate final images. PyTorch
-  applications use the explicitly tagged, locally built ROCm/PyTorch
-  prerequisite and never pull it. PyTorch and native images both derive from
-  the explicitly tagged minimal ROCm runtime; native applications do not
-  inherit the unrelated PyTorch payload.
+  dependency pins. Separate applications have separate final images. Every
+  managed GPU application derives from the explicitly tagged minimal ROCm
+  runtime and does not inherit an unrelated application or build payload.
 - Every managed GPU application follows the single project `ROCM_VERSION`.
   Native build tooling does not permit a second ROCm release. Upgrade the
-  shared runtime, PyTorch base, application tags, and native toolchains
-  together, then accept the resulting tuple on the applicable hardware
-  classes.
+  shared runtime, application tags, and native toolchains together, then
+  accept the resulting tuple on the applicable hardware classes.
 - Managed containers are rootless, read-only, capability-free, and use
   `no-new-privileges`. Each application receives only its own writable
   `/data`; managed content is mounted separately and read-only below
@@ -99,8 +98,8 @@ them:
 - Forced profiles are checked against the architecture applications see.
   Host profile identities come from `internal/platform/`; Containerfile target
   lists and container-side Python or shell mappings must agree with it.
-- Web applications use private rootless networking and publish exactly one
-  TCP port. The default host address is `127.0.0.1`. An explicit non-loopback
+- Network-facing applications use private rootless networking and publish
+  exactly one TCP port. The default host address is `127.0.0.1`. An explicit non-loopback
   address must remain visibly warned about. Direct applications remain
   unauthenticated unless their reviewed mode explicitly provides it. The
   gateway supports optional Bearer authentication, which does not encrypt HTTP
@@ -123,9 +122,8 @@ them:
   affecting gateway resources share a retained local ownership reservation,
   including while the gateway has no loaded backend. Data deletion must not
   remove or bypass that reservation.
-- Downloads use full Hugging Face revisions or exact Civitai model-version
-  IDs, plus exact byte sizes and SHA-256 hashes. Applications must not
-  silently fetch unpinned model content.
+- Downloads use full Hugging Face revisions, plus exact byte sizes and SHA-256
+  hashes. Applications must not silently fetch unpinned model content.
 - Managed content is runtime-ready only with a current verification receipt.
   Missing or stale receipts require a normal installer pass; runtime gates do
   not silently hash large files.
@@ -134,11 +132,8 @@ them:
 - Missing or ambiguous license information remains `NOASSERTION` and requires
   explicit acknowledgment. Do not infer a repack's license from its upstream
   base model.
-- Curated workflows derive from pinned licensed sources and retain source,
-  rendered-hash, and license provenance. Existing differing workflows are
-  user modifications unless replacement is explicitly forced.
-- Source patches, workflow renderers, catalog validation, and benchmark
-  transformations fail closed when upstream structure or pinned bytes change.
+- Source patches, catalog validation, and benchmark transformations fail
+  closed when upstream structure or pinned bytes change.
 - Cleanup is scoped to Paracetamol-owned resources. Direct-application stop
   and confirmed container cleanup verify ownership labels and remove captured
   full container IDs, not reusable names. Failed application or benchmark
@@ -150,8 +145,7 @@ Use project terminology precisely:
 - a **profile** selects hardware behavior;
 - an **application** is an independently built image or service;
 - a command **mode** is an operation such as llama.cpp `server` or `cli`;
-- a **bundle variant** selects model precision or behavior;
-- a workflow **renderer** deterministically adapts one pinned source graph.
+- a **bundle variant** selects model precision or behavior.
 
 Keep these dimensions orthogonal instead of encoding their cross-product in
 top-level commands or profile names.
@@ -202,15 +196,15 @@ mutation safety, verification, licensing, isolation, or testing requirements.
 - Preserve Go 1.26 compatibility. The host control plane should prefer the Go
   standard library; add a module dependency only for a concrete need that
   cannot be met cleanly by existing facilities. Python is allowed for
-  container-owned application logic, PyTorch checks, and frozen evaluation
-  fixtures, not for the host control plane.
+  container-owned application logic, pinning and download tooling, and frozen
+  evaluation fixtures, not for the host control plane.
 - Keep all generated Go binaries, caches, module state, and temporary build
   files below the anchored ignored `/build/` directory.
 - Container dependencies must be pinned and consistent. Do not loosen pins,
   add `--no-deps`, or weaken `pip check` merely to make an image build.
 - New build-context inputs must be added to the `.containerignore` allowlist.
-- Keep application, profile, mode, bundle, and renderer changes in their
-  documented extension points. Do not expose an upstream command surface
+- Keep application, profile, mode, and bundle changes in their documented
+  extension points. Do not expose an upstream command surface
   wholesale.
 - Update user documentation when commands, flags, defaults, state locations,
   exit behavior, or requirements change. Update maintainer docs when ownership
@@ -315,8 +309,7 @@ make check
 make test
 make static
 PYTHONPYCACHEPREFIX=/tmp/paracetamol-pycache python3 -m compileall -q applications containers evaluations tests
-bash -n applications/comfyui/entrypoint.sh \
-  applications/llama-cpp/entrypoint.sh
+bash -n applications/llama-cpp/entrypoint.sh
 find catalog -type f -name '*.json' -print0 | \
   xargs -0 -n1 python3 -m json.tool >/dev/null
 git diff --check
@@ -326,19 +319,19 @@ Also apply the relevant higher tier:
 
 - CLI changes: inspect `--help`, incomplete-command guidance, and affected
   CPU/dry-run command composition.
-- Catalog or workflow changes: load the full catalog and run
-  `./paracetamol content install all --dry-run`; check counts, sizes, licenses,
-  relationships, hashes, and rendered graphs.
+- Catalog changes: load the full catalog and run
+  `./paracetamol content install all --dry-run`; check counts, sizes,
+  licenses, relationships and hashes.
 - Container, dependency, patch, or entrypoint changes: build every affected
   target and run `pip check`; build all targets without cache for shared-base
   or release-sensitive changes.
-- Web application changes: perform CPU-only startup on loopback and confirm
-  clean stop/removal. CPU mode is not inference acceptance.
+- Application startup changes: perform CPU-only startup on loopback and
+  confirm clean stop/removal. CPU mode is not inference acceptance.
 - Runtime security changes: assert read-only root, dropped capabilities,
   exact mounts, networking, device exposure, and CPU device absence.
 - Benchmark changes: use deterministic dry-runs first, preserve result/suite
   compatibility rules, and test cleanup and resume failure paths.
-- Profile, ROCm, PyTorch, memory-policy, or inference changes: perform hardware
+- Profile, ROCm, memory-policy, or inference changes: perform hardware
   acceptance on `gfx1150`, `gfx1151`, `gfx1200`, and `gfx1201` as applicable.
 
 Ordinary development checks on a host without suitable target GPU capacity
@@ -370,7 +363,6 @@ refactor could break hidden behavior. Important hotspots include:
 - Podman confinement argument ordering and ownership;
 - content-addressed tree links and regular-file refusal;
 - resumable staging, atomic moves, and approximate progress accounting;
-- workflow source/rendered hashes and provenance fields;
 - benchmark signature inputs, incremental suite state, and cleanup.
 
 Comments should explain intent, coupling, operational limits, or revisit

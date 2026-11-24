@@ -9,8 +9,9 @@ build  ->  content install  ->  run
 ```
 
 Use the [README quick start](../../README.md#quick-start) when you just want one
-working setup. This page is for choosing between the applications and
-understanding the bits that differ once they are running.
+working setup. llama.cpp is currently the only managed application: it serves
+local GGUF text models through an OpenAI-compatible API, an interactive
+terminal, or the foreground inference gateway.
 Network examples use the documentation address `192.0.2.10` and hostname
 `gateway.example`; substitute your server's real address.
 
@@ -18,109 +19,8 @@ For a shorter walkthrough made of copyable commands, use the built-in guide:
 
 ```bash
 ./paracetamol guide
-./paracetamol guide comfyui
 ./paracetamol guide llama-cpp
 ```
-
-## ComfyUI
-
-ComfyUI is the flexible option. Use it for graph workflows, the broadest
-Paracetamol model selection, and imported models or workflows.
-
-Prepare and run the default image-generation recipe:
-
-```bash
-./paracetamol build comfyui
-./paracetamol build content-tools
-./paracetamol content install comfyui image
-./paracetamol run comfyui
-```
-
-The image includes pinned ComfyUI-GGUF, rgthree-comfy, and the exact Manager
-version required by the pinned ComfyUI source. These copies move with the
-locally built image, so a routine Paracetamol update does not depend on a custom
-node updating itself at startup. Enable Manager through ComfyUI's upstream
-flag after the argument separator:
-
-```bash
-./paracetamol run comfyui -- --enable-manager
-./paracetamol run comfyui \
-  --listen 192.0.2.10 \
-  -- --enable-manager
-```
-
-Arguments before `--` belong to Paracetamol; arguments after it are passed to
-ComfyUI. Paracetamol rejects forwarded versions of options it owns, including
-listen addresses, ports, data directories, and `--cpu`.
-
-The image remains read-only. Manager stores custom-node source under
-`apps/comfyui/custom_nodes/` and installs its Python dependencies into the
-separate persistent environment at `apps/comfyui/custom-node-python/`. That
-environment can override an image package for ComfyUI runs, but cannot modify
-the pinned environment inside the image. Custom nodes still execute arbitrary
-third-party code, so review what Manager proposes before installing it.
-
-A persistent custom node with the same directory name as a bundled node takes
-precedence. The startup summary reports it under `persistent overrides`.
-This keeps an existing Manager-installed copy usable and avoids loading two
-copies of the same node. Remove or relocate that persistent directory when
-you want the image-pinned copy to take over again.
-
-Manager decides whether installation is safe from the host address Paracetamol
-publishes, rather than ComfyUI's unavoidable wildcard bind inside the private
-container network. Registered custom-node installation is available when the
-host publication is loopback. A non-loopback listener can run already
-installed nodes, but Manager keeps software installation disabled because
-Paracetamol does not add authentication to ComfyUI.
-
-For remote administration, keep the default loopback publication and carry it
-through SSH:
-
-```bash
-# On the GPU host:
-./paracetamol run comfyui -- --enable-manager
-
-# On the workstation where the browser runs:
-ssh -N -L 8188:127.0.0.1:8188 gateway.example
-```
-
-Then open `http://127.0.0.1:8188`. Stop ComfyUI before switching between this
-loopback administration run and a deliberately exposed non-loopback run.
-
-Other ComfyUI options can be forwarded in the same way:
-
-```bash
-./paracetamol run comfyui --profile rdna4 -- --lowvram
-./paracetamol run comfyui --disable-bundled-extensions
-```
-
-`--disable-bundled-extensions` disables both ComfyUI-GGUF and rgthree-comfy.
-It does not disable nodes installed persistently through Manager.
-
-To expose two cards to one ComfyUI process, select both explicitly:
-
-```bash
-./paracetamol run comfyui \
-  --render-node /dev/dri/renderD128 \
-  --render-node /dev/dri/renderD129
-```
-
-Simply exposing both cards does not change an existing graph. Use ComfyUI's
-built-in nodes under `Advanced > multigpu` to make the graph place work:
-
-- `Select Model Device`, `Select CLIP Device`, and `Select VAE Device` put
-  those components on chosen cards. Splitting components this way is the
-  useful option when the complete workflow is too large for one card.
-- `MultiGPU CFG Split` distributes CFG work across cards. Add it after LoRA
-  loaders and other model-changing nodes so every worker sees the final model.
-  It clones the model to each selected card, so it is a throughput tool rather
-  than pooled VRAM for one oversized diffusion model.
-
-Use only cards with the same supported architecture in one process. Paracetamol
-checks that condition at startup.
-
-See [Content](content.md#comfyui-content) for curated and imported workflows,
-model families, and exact bundle installation.
 
 ## llama.cpp
 
@@ -301,7 +201,7 @@ change the exported Maki preference for Flash-Next when it is available.
 
 ```bash
 ./paracetamol content install llama-cpp qwen3.8-flash-next \
-  --accept-license --acknowledge-license-risk
+  --acknowledge-license-risk
 ./paracetamol run llama-cpp server \
   --preset unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2
 ```
@@ -429,7 +329,7 @@ Install either exact bundle, or both:
 
 ```bash
 ./paracetamol content install llama-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2 \
-  --accept-license --acknowledge-license-risk
+  --acknowledge-license-risk
 ./paracetamol content install llama-huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-dflash2 \
   --acknowledge-license-risk
 ```
@@ -633,7 +533,7 @@ Using `--port` without `--listen` selects loopback for that invocation, even
 when configuration or the environment normally publishes other addresses.
 CLI listen flags replace that entire address list. See [gateway
 configuration](../gateway.md#configuration) for environment and TOML lists;
-direct web applications still accept only one address.
+a direct llama.cpp server still accepts only one address.
 Use both flags when changing a remote publication. Optional
 [Bearer authentication](../gateway.md#optional-authentication) protects both
 inference and configuration downloads. Plain HTTP still exposes credentials
@@ -725,8 +625,8 @@ mixture-of-experts layout, and active parameter count all change the work each
 backend sees.
 
 Keep the model, context, profile, and render-node set the same when comparing
-them. The switch belongs to llama.cpp. ComfyUI uses PyTorch and remains a
-ROCm application.
+them. The switch belongs to llama.cpp, and the same image provides both
+backends.
 
 ### Multiple GPUs
 

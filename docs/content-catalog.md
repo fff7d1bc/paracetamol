@@ -1,35 +1,30 @@
-# Models, bundles, workflows, and benchmarks
+# Models, bundles, presets and sampling policy
 
-This guide covers content that is installed after an image is built. Read
-`catalog/README.md` first for the current catalog schema policy.
+This guide covers llama.cpp content that is installed after an image is built.
+Read `catalog/README.md` first for the current catalog schema policy.
 
 ## Find candidate content
 
 Start from canonical public sources:
 
 - the model author's or organization's official Hugging Face collection;
-- the application or model's official repository and documentation;
-- Comfy Org's official workflow template repository for ComfyUI graphs;
-- an acceleration project's canonical repository for LoRAs or distilled
-  weights.
+- the pinned llama.cpp project and its model documentation;
+- a publisher's official GGUF conversion repository.
 
 Treat third-party indexes only as leads for finding canonical sources. Do not
-copy their scripts, workflows, documentation, sample media, benchmark results,
-or inferred license claims.
+copy their scripts, documentation, sample media, benchmark results, or inferred
+license claims.
 
 For every candidate answer these questions before editing the catalog:
 
 1. What exact user-facing capability does it add?
-2. Which application consumes it?
+2. Which llama.cpp preset, bundle and companion tuple would consume it?
 3. Which direct files or bounded archive members are required?
 4. What is the canonical repository and full 40-character revision?
 5. Which files are strictly required for inference?
 6. What license applies to the exact hosted artifact or conversion?
-7. Are there separate model terms the user must accept?
-8. Does it duplicate an existing content-addressed file?
-9. Is there a licensed workflow source, or would a new graph have unclear
-   provenance?
-10. Can it be tested on all supported GPU classes?
+7. Does it duplicate an existing content-addressed file?
+8. Can it be tested on all supported GPU classes?
 
 If provenance, compatibility, or value is unclear, leave it out until it can
 be answered.
@@ -58,9 +53,9 @@ command output, or documentation.
 Metadata is necessary but not sufficient. Read the model card, repository
 license file, upstream lineage, and conversion notes at the exact revision.
 
-Four read-only Go probes print structured research metadata without modifying
-the catalog or persistent data. Run them from the checkout with Go state
-anchored below the ignored `build/` tree:
+The read-only Hugging Face probe prints structured research metadata without
+modifying the catalog or persistent data. Run it from the checkout with Go
+state anchored below the ignored `build/` tree:
 
 ```bash
 probe_go() (
@@ -76,20 +71,17 @@ probe_go() (
 probe_go ./tools/huggingface-probe repository OWNER/REPOSITORY
 probe_go ./tools/huggingface-probe revision OWNER/REPOSITORY FULL_REVISION
 probe_go ./tools/huggingface-probe file OWNER/REPOSITORY FULL_REVISION PATH
-probe_go ./tools/civitai-probe version MODEL_VERSION_ID
-probe_go ./tools/archive-probe --member EXACT/MEMBER archive.zip
-probe_go ./tools/workflow-probe workflow.json
 ```
 
 The wrapper controls compiler/module state, not provider side effects.
 Metadata calls need network access and are not part of offline Tier 1 checks.
 
-Set `HF_TOKEN` or `CIVITAI_TOKEN` only when the provider requires it. The
-provider probes attach a token to the intended API host; their unit tests use
-substituted HTTP clients. Probe output is research input, not catalog truth:
-review licensing and independently verify downloaded bytes before pinning.
+Set `HF_TOKEN` only when the provider requires it. The provider probe attaches
+a token to the intended API host; its unit tests use substituted HTTP clients.
+Probe output is research input, not catalog truth: review licensing and
+independently verify downloaded bytes before pinning.
 
-## License and agreement decisions
+## License decisions
 
 A verified license entry requires:
 
@@ -121,20 +113,15 @@ If the hosted repack or conversion has no clear license, use:
 Upstream lineage is context, not a license grant for the conversion. Do not
 promote an upstream license to the hosted artifact.
 
-Create an `agreements` entry when users must review non-permissive model terms.
-Attach its identifier to every affected artifact. Agreement
-acceptance and unverified-license acknowledgment are independent controls:
+Unresolved artifact licensing is a separate control from catalog ownership:
+`--acknowledge-license-risk` permits a download whose exact artifact licensing
+could not be verified. Only llama.cpp artifacts currently use it.
 
-- `--accept-license` confirms listed model terms;
-- `--acknowledge-license-risk` permits a download with unresolved artifact
-  licensing.
-
-When either approval is required and stdin is a terminal, omitting its flag
-must present a separate fail-closed confirmation question. Noninteractive
-callers should pass `--non-interactive` plus every applicable approval flag;
-missing approval must fail before any download. Keep this behavior identical
-for guided selectors, explicit selectors, local content packs, and benchmark
-commands.
+When that approval is required and stdin is a terminal, omitting the flag must
+present a fail-closed confirmation question. Noninteractive callers pass
+`--non-interactive` plus the approval flag; missing approval fails before any
+download. Keep this behavior identical for guided selectors, explicit
+selectors and local content packs.
 
 Update `THIRD_PARTY_NOTICES.md` for new third-party families and provenance.
 Update catalog policy documentation when the schema, license or risk handling
@@ -142,23 +129,17 @@ changes, without adding another per-model inventory to `catalog/README.md`.
 
 ## Add a direct artifact
 
-ComfyUI artifacts install below
-`content/comfyui/models/<destination>`. Add one object to
-`artifacts` in `catalog/catalog.json` containing:
+Managed llama.cpp artifacts install below
+`content/llama-cpp/models`. Add one object to `artifacts` in
+`catalog/catalog.json` containing:
 
 - a stable lowercase identifier;
 - a description;
 - repository, full revision, and safe relative source path;
-- a unique safe destination relative to `models/`;
+- a unique safe destination relative to the llama.cpp model root;
 - exact positive byte size;
 - lowercase 64-character SHA-256;
-- license record;
-- agreement IDs when applicable.
-
-Choose the ComfyUI destination category intentionally, such as
-`diffusion_models/`, `text_encoders/`, `vae/`, `loras/`, or
-`latent_upscale_models/`. It must agree with loader nodes and
-`applications/comfyui/extra-model-paths.yaml`.
+- license record.
 
 If a new revision changes bytes while keeping the same destination, existing
 installations will report a size or hash mismatch and Paracetamol will refuse to
@@ -221,12 +202,9 @@ existing-file verification and runtime bundle readiness.
 data-root directory descriptor. `content.WithMutation` owns root preparation
 and the reservation lifetime for installation. The artifact installer retains
 it across downloader checks, staging, verification, receipt publication,
-completed-staging cleanup and its `AfterInstall` callback. Bundled workflow
-publication and the final readiness report run inside that callback, not after
-the artifact install returns. Standalone workflow installation uses the same
-mutation boundary, with validation before root preparation and another check
-under the reservation. It does not require Podman or a downloader image.
-Destructive data, download and runtime-cache cleanup acquires the
+completed-staging cleanup and its `AfterInstall` callback, which publishes the
+final readiness report. Destructive data, download and runtime-cache cleanup
+acquires the
 same lock before subprocess checks, planning or approval and retains it through
 removal. Container checks alone cannot protect offline mirror moves or
 existing-file verification. A busy cleanup fails without prompting or deleting
@@ -243,7 +221,7 @@ an absent data root absent.
 `AfterInstall` is skipped for dry runs, rejected plans, failed artifact work
 and cancellation. A callback failure releases the reservation and returns the
 failure without the final ready report. This is exclusion, not rollback:
-verified models and already published workflows remain available for retry.
+verified models remain available for retry.
 
 The installer's separate `requireNoDownloaders` guard rejects any managed
 downloader container, regardless of its data root. This conservatively protects
@@ -251,17 +229,16 @@ against children left behind by an interrupted launcher. A container belonging
 to another live installation must be allowed to finish, not treated as stale
 or removed merely to bypass this guard.
 
-If an artifact filename appears in a curated workflow, update the reviewed
-JSON resource and its model provenance together. Installation copies that
-resource; it does not regenerate filenames from a host-side alias table.
+If an artifact filename appears in an installed derived file, update that
+reference and its provenance together. Installation never regenerates
+filenames from a host-side alias table.
 
 Managed GGUF files use `"target": "llama-models"` and a destination relative
 to `content/llama-cpp/models`. Text artifact IDs, destination directories,
 and destination filenames start with the lowercase owner of the pinned GGUF
 repository, as public preset and bundle IDs do. Keep the source path exactly
 as published; the destination name is independent of it. Add a bundle using
-application `llama-cpp` and groups `all` and `llama`, plus the intended public
-selection group, then
+application `llama-cpp` and groups `all` and `llama`, then
 connect it to a stable router identity:
 
 The following is a minimal built-in-catalog fragment; the referenced bundle
@@ -441,7 +418,7 @@ not imply that the model accepts a client-selectable reasoning control.
 Keep this distinction visible in agent metadata and user documentation.
 
 `sampling_policies` owns reusable thinking and non-thinking sampler defaults.
-Presets for any text engine can reference one through `sampling_policy`.
+A llama preset references one through `sampling_policy`.
 The gateway snapshots that exact policy with its verified inventory, resolves
 the request's thinking mode, and fills only omitted or null sampler fields.
 It rejects conflicting reasoning selectors before scheduling. Policy fields
@@ -502,10 +479,9 @@ A bundle connects content to a user-visible capability:
 ```json
 {
   "description": "...",
-  "application": "comfyui",
+  "application": "llama-cpp",
   "artifacts": ["..."],
-  "groups": ["all", "comfyui", "family-name"],
-  "workflow": "optional-workflow-id"
+  "groups": ["all", "llama"]
 }
 ```
 
@@ -513,14 +489,15 @@ Rules enforced by the loader include:
 
 - at least one artifact;
 - no duplicate references;
-- only known selector groups;
-- mandatory membership in `all`;
-- all referenced content and workflows must exist;
-- a workflow-bearing bundle must have a benchmark entry.
+- only the `all` and `llama` selector groups;
+- mandatory membership in `all`, and in `llama` for a llama.cpp bundle;
+- all referenced artifacts must exist.
 
 Bundle variants should say what changes in the identifier and description:
-family, model version, task, precision, and base/accelerated behavior. Reuse
-shared artifact IDs rather than duplicating entries.
+model version, precision, and base/accelerated behavior. Reuse shared artifact
+IDs rather than duplicating entries. A bundle is a selection, not a second
+model inventory: the serving policy that makes it runnable belongs to its
+`llama_presets` entry.
 
 ## Local content packs
 
@@ -550,8 +527,7 @@ planning share this destination-ownership check before installation mutates data
 
 Schema 2 accepts only `schema_version`, `artifacts` and `bundles`, with
 nonempty artifact and bundle objects. Unknown fields fail. It does not accept
-agreements, archive collections, curated workflows, benchmarks, serving
-presets, executable code or renderer definitions.
+archive collections, serving presets, executable code or router definitions.
 
 This complete shape uses fictional source identities. Replace them with
 independently verified metadata before installing; they are not downloadable
@@ -567,10 +543,10 @@ example bytes.
         "provider": "huggingface",
         "repository": "example-org/example-model",
         "revision": "1111111111111111111111111111111111111111",
-        "path": "example.safetensors"
+        "path": "example-q8_0.gguf"
       },
-      "target": "models",
-      "destination": "diffusion_models/imported/example.safetensors",
+      "target": "llama-models",
+      "destination": "example-org/example-model/example-q8_0.gguf",
       "size": 1234,
       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "license": {
@@ -584,62 +560,48 @@ example bytes.
   "bundles": {
     "local-example": {
       "description": "Local example selection",
-      "application": "comfyui",
+      "application": "llama-cpp",
       "artifacts": ["local-example"],
-      "groups": ["all", "comfyui"]
+      "groups": ["all", "llama"]
     }
   }
 }
 ```
 
-Artifact `target` is required: `models` for ComfyUI models,
-`workflows` for exact imported ComfyUI JSON, or `llama-models` for llama.cpp.
+Artifact `target` is required and currently limited to `llama-models` for
+llama.cpp GGUFs.
 The pack loader requires safe relative destinations, positive sizes, lowercase
 SHA-256, and explicit `NOASSERTION`/`unverified` metadata with a warning and
 HTTPS provenance URL. It does not accept a verified-license claim. Optional
 upstream lineage remains context, not an inherited license grant.
 
-Bundles declare `comfyui` with exactly the `all`/`comfyui` groups, or
-`llama-cpp` with exactly `all`/`llama`. Their distinct artifact references
+Bundles declare `llama-cpp` with exactly the `all`/`llama` groups. Their
+distinct artifact references
 must belong to that same application and pack. Normal destination planning,
 license-risk approval, resumable installation and verification still apply.
 Packs cannot add API model IDs to the gateway; use an exact local
 `--model` path for an isolated compatibility trial.
 
 Hugging Face source fields are `repository`, full `revision` and safe
-relative `path`. Civitai uses explicit `provider: "civitai"`, allowlisted
-`host`, positive `model_id`/`model_version_id`, basename `filename`
-and exact same-host `download_url` under
-`/api/download/models/VERSION`. Unlike the built-in source loader, the pack
-loader does not supply omitted Civitai host/URL defaults. Preserve the
-provider-returned format-selection query when present.
+relative `path`.
 
-Civitai can replace a hosted file behind an unchanged model-version ID.
-Exact size and SHA-256 prevent silent substitution, but a later install may
-fail because those bytes are gone. Keep Civitai artifacts in reviewed
-user-owned packs, not the built-in catalog. A model-version ID is not a claim
-of provider immutability.
-
-Environment tokens `HF_TOKEN` and `CIVITAI_TOKEN` remain outside packs,
-arguments and persistent data. Civitai authorization goes only to its initial
-endpoint, not object-storage redirects. Direct downloads resume using Range
+Environment token `HF_TOKEN` remains outside packs,
+arguments and persistent data. Direct downloads resume using Range
 and restart safely if the provider does not honor it.
 
 ### Remote imports and approval
 
-`content import URL` resolves one supported Hugging Face or Civitai file,
+`content import URL` resolves one supported Hugging Face GGUF file,
 infers a destination, builds a schema-valid pack and uses the normal installer.
 It is an authoring convenience, not another downloader or arbitrary URL
 surface. `internal/remoteimport/` owns provider parsing and metadata.
 
 Keep these boundaries:
 
-- Hosts are limited to `huggingface.co`, `civitai.com` and `civitai.red`.
+- Hosts are limited to `huggingface.co`.
 - Named Hugging Face revisions resolve to full commits; imported files need
   exact LFS size and SHA-256 metadata.
-- Civitai needs an exact version and supported file with size/hash and a
-  same-provider download URL.
-- Ambiguous versions, files and destinations need explicit selection;
+- Ambiguous files, revisions and destinations need explicit selection;
   inferred destinations remain overridable in guided terminal use.
 - Generated licensing stays `NOASSERTION`; metadata authorization is not
   forwarded across redirects.
@@ -655,27 +617,16 @@ retry after downstream failure. Do not move metadata publication ahead of
 approval or the destination plan. Status validation does not replace the
 installer's later parent-path, staging and mirror confinement checks.
 
-Keep `remoteimport.Kinds` aligned with artifact targets,
-`content.ArtifactPath`, ComfyUI extra model paths and workflow destinations.
-An archive, multi-file recipe, custom node or serving preset needs a reviewed
+Keep `remoteimport.Kinds` aligned with artifact targets and
+`content.ArtifactPath`.
+An archive, multi-file recipe or serving preset needs a reviewed
 integration change, not another import kind.
-
-### Exact imported workflows
-
-A `workflows` artifact must end in `.json` and installs below
-`apps/comfyui/user/default/workflows/imported/`, separate from curated
-resources. This installs exact bytes only. It does not execute or validate the
-graph, install nodes/dependencies, create a benchmark or claim runnable output.
-
-For research, inspect package declarations, pinned node versions, active and
-bypassed nodes, model references, core types and unattributed node types
-without executing the graph or resolving its dependencies.
 
 ## Bounded archive maintenance
 
-The built-in catalog and installer retain bounded Civitai ZIP-member
-transport and `archive_collections` support. The current local-pack schema
-does not expose either, and built-in policy excludes mutable Civitai content.
+The built-in catalog and installer retain bounded archive-member transport and
+`archive_collections` support. No current catalog entry uses either, and the
+local-pack schema does not expose them.
 Do not present ZIP-member installation as a currently supported pack/import
 operation. This implementation capability needs a deliberate schema/policy
 review before use through a new public content route.
@@ -706,7 +657,7 @@ The [content guide](guides/content.md) documents copy and move usage.
 Mirror candidates are regular files indexed without following symlinks,
 shortlisted by basename or hash name, and accepted only after exact size and
 SHA-256 verification. The mirror and destination roots cannot overlap.
-Agreement and license-risk gates still apply.
+License-risk gates still apply.
 
 Move mode is explicitly destructive to the old library: a validated source
 moves into resumable staging and is not restored on interruption. Failed or
@@ -737,145 +688,26 @@ To expose a new recipe:
   focused recipe-resolution tests.
 
 Do not use a recipe as a model-family inventory. Quantization alternatives,
-optional add-ons, imported workflow libraries, speculative-decoding
-mechanisms, smoke-test roles, and size classes remain exact bundles. A recipe
+optional add-ons, speculative-decoding mechanisms, smoke-test roles, and size
+classes remain exact bundles. A recipe
 that grows from one practical result into hundreds of GiB of choices has
 stopped serving its purpose.
 
-Catalog groups are internal tags for ownership, the literal `all` aggregate
-and explicit model-family selectors. The loader's `selectorGroups` map is in
-`internal/catalog/catalog.go`; public family selection and listing are
-explicit in `internal/cli/commands_content.go`. Change both only when users
-need a named family across several bundles, and test its complete selection.
-`content install APPLICATION all` derives its selection from each bundle's
+Catalog groups are internal tags for ownership and the literal `all` and
+`llama` aggregates. The loader's `selectorGroups` map is in
+`internal/catalog/catalog.go`; there are no public family selectors, so a new
+group is a schema and CLI decision rather than a content-only change.
+`content install llama-cpp all` derives its selection from each bundle's
 application ownership instead of adding a recipe or selector group.
-Application aggregates, families, and the literal global aggregate remain
+Application aggregates and the literal global aggregate remain
 absent from the guided installer.
 
 The guided exact-bundle browser is categorized separately from recipes.
 `categoryForExactBundle()` in `internal/cli/exact_bundles.go` maps every bundle to
-exactly one presentation category using its owning application and existing
-family groups. When adding a new application or ComfyUI family, update that
-mapping and its exhaustive coverage test. Category-local display names may
-remove redundant application prefixes, but catalog identifiers remain stable
-and globally unique.
-
-## Add or update a curated workflow
-
-The trust chain is pinned upstream provenance → reviewed checked-in JSON →
-hash-checked exact-byte installation. Curated resources are not arbitrary
-hand-authored graphs, but the current installer does not extract or render
-upstream templates. It reads `catalog/workflows/<workflow-id>.json` and
-checks `rendered_sha256` before publication.
-
-### Pin and review the source
-
-Record the official template's package/version, full upstream revision,
-resource path, `source_sha256`, license and immutable license URL.
-Extract the exact resource from the pinned ComfyUI image in a network-free
-temporary container, or otherwise obtain the same pinned upstream bytes with
-equivalent identity evidence. Verify the bytes before adapting them.
-
-### Preserve the transformation evidence
-
-The workflow's `renderer` field records provenance, not a currently executed
-host renderer. There is no maintained general curated-workflow regeneration
-command. Do not imply that catalog loading or installation independently
-reproduces that transformation.
-
-For a change, retain a reviewable derivation from the pinned source: exact
-model filename changes, removed dependencies, sampler changes, rewired links,
-cleared sample media and enabled/disabled stages. Preserve model-source and
-license provenance under `extra.paracetamol`. If a reusable authoring
-transform is introduced, keep it deterministic and fail closed on unexpected
-node types, counts and links; do not invent a permissive graph adapter.
-
-Check graph properties directly in focused tests rather than relying only on
-a hash. Keep source and final-byte evidence sufficient to review the change;
-an unavailable historical transform is a reproducibility limitation, not an
-invitation to silently recreate different bytes.
-
-### Publish the reviewed resource
-
-Store final bytes at `catalog/workflows/<workflow-id>.json`, calculate
-`sha256sum`, and update `rendered_sha256`. Do not commit placeholder hashes.
-Catalog tests check every resource's exact hash and JSON validity; they do not
-reexecute its original derivation.
-
-Install into disposable application data, inspect visually, queue on suitable
-hardware, and export the matching benchmark graph. Existing differing
-installed workflows remain user modifications unless explicitly replaced
-with `--force`. Imported exact workflow artifacts use their separate
-destination and make no runnable-graph claim.
-
-## Add or update a benchmark graph
-
-Every ComfyUI bundle with a workflow needs one API-format prompt under
-`catalog/benchmarks/`.
-
-1. Build the exact pinned ComfyUI image.
-2. Install the bundle and curated workflow.
-3. Start ComfyUI on loopback.
-4. Open the curated installed workflow.
-5. Export its API-format graph using the pinned frontend.
-6. Save it as `catalog/benchmarks/<bundle-id>.json`.
-7. Inspect every node and path; remove no nodes by hand unless the change is
-   deliberately reflected in the curated workflow and renderer.
-8. Confirm there is no sample media or external custom-node dependency.
-9. Compute `sha256sum` and add the resource/hash to `benchmarks` in the
-   catalog.
-
-When one reviewed upstream graph is the exact structural basis for multiple
-model variants, a benchmark entry may name a small allowlisted renderer and a
-`rendered_sha256`. The source hash still pins the exported upstream graph; the
-rendered hash pins the deterministic task/resolution/model transformation.
-Add renderer names in `internal/benchmark/`, implement them fail-closed, and
-test all changed node values. Do not use a renderer to
-paper over a substantially different workflow.
-
-`benchmark.PreparePrompt` rewrites deterministic seeds, the `LoadImage` path
-and output prefix; the runner supplies the generated 768×768 input. It rejects
-`LoadVideo`.
-
-Run:
-
-```bash
-./paracetamol benchmark comfyui run BUNDLE --dry-run
-```
-
-Then run both persistent-cache and isolated-cache benchmarks on supported
-hardware after installing the bundle. The first request always uses a fresh
-ComfyUI process; `--cache-mode isolated` additionally starts with empty
-generated compiler caches. Benchmark outputs and result JSON are local test
-evidence, not catalog source material.
-
-llama.cpp presets need no catalog benchmark graph. Run the pinned native
-binary directly:
-
-```bash
-./paracetamol benchmark llama-cpp throughput --preset PRESET --dry-run
-./paracetamol benchmark llama-cpp throughput --preset PRESET
-```
-
-Keep prompt tokens, generation tokens, repetitions, profile, render-node set,
-image, and model preset identical when comparing results. Catalog preset
-results retain the artifact revision, size, and SHA-256. Local-model results
-cannot make that immutable claim and should not be used as release evidence
-unless the exact file identity is recorded separately.
-
-For family-wide validation:
-
-```bash
-./paracetamol benchmark comfyui suite --family FAMILY --dry-run
-./paracetamol benchmark comfyui suite --family FAMILY --accept-license
-```
-
-The real suite requires every selected bundle to be installed and never
-downloads content. Preserve its JSON file to resume the exact same selection
-and runtime policy with `--resume`; start a new suite after changing a catalog
-hash, image build, profile, seed, run count, or memory/kernel policy. The suite
-records the image's immutable ID rather than trusting a mutable local tag.
-Cache mode is also part of the suite signature.
+exactly one presentation category using its owning application. When adding a
+new application, update that mapping and its exhaustive coverage test.
+Category-local display names may remove redundant application prefixes, but
+catalog identifiers remain stable and globally unique.
 
 ## Validate a catalog change
 
@@ -888,10 +720,10 @@ make test GO_PACKAGES='./internal/catalog ./internal/content ./internal/cli ./in
 ./paracetamol content install NEW_BUNDLE --dry-run
 ```
 
-For a selector:
+Check the application aggregate too:
 
 ```bash
-./paracetamol content install SELECTOR --dry-run
+./paracetamol content install llama-cpp all --dry-run
 ./paracetamol content install all --dry-run
 ```
 
@@ -906,5 +738,12 @@ Then perform an actual download into a test data directory, followed by:
 audit and does not refresh the durable receipt. The normal install command
 records successful verification for later runtime gates.
 
-For workflow bundles, also install, open, queue, and benchmark the workflow.
-Test on all supported hardware profiles before calling the content supported.
+For a new or changed preset, also start the exact direct server and run
+`benchmark llama-cpp throughput` with a matching non-speculative control. Keep
+prompt tokens, generation tokens, repetitions, profile, render-node set, image,
+and preset identical when comparing results. Catalog preset
+results retain the artifact revision, size, and SHA-256. Local-model results
+cannot make that immutable claim and should not be used as release evidence
+unless the exact file identity is recorded separately. Test on all supported
+hardware profiles before calling the content supported; a successful load or
+a short retrieval key is not inference acceptance.

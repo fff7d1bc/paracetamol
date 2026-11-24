@@ -167,7 +167,7 @@ listen = ["192.0.2.10", "198.51.100.20"]
 
 An existing scalar such as `listen = "192.0.2.10"` remains valid shorthand for
 one address. `listen = []` selects loopback-only publication. Multiple listen
-addresses are specific to `run gateway`; direct web applications still accept
+addresses are specific to `run gateway`; a direct llama.cpp server still accepts
 one `--listen` address.
 
 One command-line exception keeps an ad hoc port change local. An explicit
