@@ -29,7 +29,7 @@ func TestMakeConfinesRealGoStateAndPreservesApplicationConfig(t *testing.T) {
 			t.Errorf("remove isolated Go fixture: %v", err)
 		}
 	})
-	for _, dir := range []string{"tools", "tools/llama-acceptance", "internal/gateway/assets", "tests", "home", "user-config"} {
+	for _, dir := range []string{"tools", "tools/llama-acceptance", "tools/engine-smoke", "internal/gateway/assets", "tests", "home", "user-config"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}

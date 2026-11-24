@@ -35,7 +35,11 @@ For a pin move or patch change, use the
 [patch-refresh companion](llama-cpp-patch-maintenance.md) for guard locations,
 replay mechanics and patch-specific validation routes. The
 [campaign runbook](../tools/llama-acceptance/campaign.md) then orders the
-baseline/candidate inference checks.
+baseline/candidate inference checks. A short
+[`engine-smoke`](../tools/engine-smoke/README.md) run against the ordinary
+gateway can reject a candidate before the long campaign when it cannot
+retrieve, follow a literal, emit one tool call, stream, or compile a tiny Go
+task. It screens gross faults only and never qualifies a source update.
 
 Before runtime work, establish which host and render node are available,
 whether another workload is active, and who owns its gateway and containers.

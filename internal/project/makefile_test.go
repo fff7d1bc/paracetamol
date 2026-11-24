@@ -211,6 +211,11 @@ func testMakePublication(t *testing.T, makePath string, makefile []byte, target,
 	}
 	write("tools/llama-acceptance/main.go", []byte("package main\nfunc main() {}\n"), 0o644)
 	write("tools/llama-acceptance/fixture.txt", []byte("acceptance fixture\n"), 0o644)
+	if err := os.MkdirAll(filepath.Join(root, "tools", "engine-smoke", "coding_fixtures"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("tools/engine-smoke/main.go", []byte("package main\nfunc main() {}\n"), 0o644)
+	write("tools/engine-smoke/coding_fixtures/Containerfile", []byte("# screen sandbox fixture\n"), 0o644)
 	write("internal/gateway/assets/gateway.css", []byte("body {}\n"), 0o644)
 	write("internal/gateway/assets/gateway.js", []byte("// retained embedded fixture\n"), 0o644)
 	for _, dir := range []string{"internal/removed-source", "internal/removed-subtree"} {

@@ -666,6 +666,23 @@ and concurrent backend/controller logs; correlation IDs must match start and
 finish/reject lines and every physical line must retain one complete
 `gateway |` or `llama-cpp |` prefix.
 
+#### Fail-fast engine screen
+
+`tools/engine-smoke` is an optional manual pre-screen, not a validation tier.
+Build it with `make engine-smoke`, then run it against an already running
+gateway with `--route` matching the started preset and an immutable
+`--grader-image` built from `tools/engine-smoke/coding_fixtures/Containerfile`.
+It issues six greedy cases — identity, 4K retrieval, exact literal, one tool
+call, SSE, and a tiny compiled Go task graded in a CPU-only sandbox — inside a
+three-minute budget, then reads llama.cpp draft counters from the gateway
+request report. Gufo exposes no such counters, so an expected MTP route is
+reported as unobservable and needs `--allow-unobservable-speculation` together
+with the backend startup banner.
+
+A pass means no gross fault was found. It is not a quality, drift or
+performance result, and it never replaces the suites below. A failure stops
+the sequence before the long run.
+
 Request-report checks must use the ordinary inference path. Obtain the opaque
 `X-Paracetamol-Request-ID`, then fetch its authenticated
 `/paracetamol/v1/requests/REQUEST_ID` report. Verify receiving/waiting/upstream

@@ -37,6 +37,8 @@ GUFO_RECHECK_BIN := $(BIN_DIR)/gufo-recheck
 GUFO_RECHECK_ASSETS := tools/gufo-recheck tools/gufo-recheck/testdata tools/gufo-recheck/Containerfile.fragment $(wildcard tools/gufo-recheck/testdata/*.json)
 LLAMA_ACCEPTANCE_BIN := $(BIN_DIR)/llama-acceptance
 LLAMA_ACCEPTANCE_ASSETS := $(shell find tools/llama-acceptance ! -name '*.go' -print)
+ENGINE_SMOKE_BIN := $(BIN_DIR)/engine-smoke
+ENGINE_SMOKE_ASSETS := $(shell find tools/engine-smoke ! -name '*.go' -print)
 # Keep host packages explicit: frozen evaluation modules and ignored local
 # content are repository inputs, not control-plane packages.
 GO_SOURCE_ROOTS := main.go internal tools $(wildcard cmd)
@@ -74,7 +76,7 @@ export GOENV
 export GOFLAGS
 export GOTOOLCHAIN
 
-.PHONY: all build static gufo-recheck llama-acceptance test race check clean print-bin launcher-binary
+.PHONY: all build static gufo-recheck llama-acceptance engine-smoke test race check clean print-bin launcher-binary
 
 all: build
 
@@ -88,6 +90,9 @@ gufo-recheck: $(GUFO_RECHECK_BIN)
 # Explicit maintainer helper. Building it never starts an acceptance request.
 llama-acceptance: $(LLAMA_ACCEPTANCE_BIN)
 
+# Manual pre-acceptance screen. It is not part of all, build, or managed images.
+engine-smoke: $(ENGINE_SMOKE_BIN)
+
 $(LLAMA_ACCEPTANCE_BIN): $(GO_BUILD_INPUTS) $(LLAMA_ACCEPTANCE_ASSETS) | $(BIN_DIR) $(TMP_TARGET_DIR)
 	@set -eu; \
 	temporary="$$(mktemp "$(BIN_DIR)/.llama-acceptance.XXXXXX")"; \
@@ -97,6 +102,17 @@ $(LLAMA_ACCEPTANCE_BIN): $(GO_BUILD_INPUTS) $(LLAMA_ACCEPTANCE_ASSETS) | $(BIN_D
 	test -s "$$temporary"; \
 	chmod 0755 "$$temporary"; \
 	mv -f "$$temporary" "$(LLAMA_ACCEPTANCE_BIN)"; \
+	trap - EXIT INT TERM HUP
+
+$(ENGINE_SMOKE_BIN): $(GO_BUILD_INPUTS) $(ENGINE_SMOKE_ASSETS) | $(BIN_DIR) $(TMP_TARGET_DIR)
+	@set -eu; \
+	temporary="$$(mktemp "$(BIN_DIR)/.engine-smoke.XXXXXX")"; \
+	trap 'rm -f "$$temporary"' EXIT; \
+	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
+	$(GO_COMMAND) build -trimpath -ldflags "$(IDENTITY_LDFLAGS)" -o "$$temporary" ./tools/engine-smoke; \
+	test -s "$$temporary"; \
+	chmod 0755 "$$temporary"; \
+	mv -f "$$temporary" "$(ENGINE_SMOKE_BIN)"; \
 	trap - EXIT INT TERM HUP
 
 # Restoring XDG at execution differs from the Go driver's environment; do not
