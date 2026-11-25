@@ -16,8 +16,8 @@ with thinking off fails five of six sampled cases, returning the correct value,
 a closing `</think>` tag and the value again. The terminal choice is a
 documented near-tie and no checked arithmetic is wrong. The user workflow does
 not use no-thinking. Thinking, effort, tool, lifecycle, coding and DFlash2
-routes pass and remain required. The QSA selected-key graph path remains the
-structural suspect and is tracked separately; it does not block this refresh.
+routes pass and remain required. The QSA switch grid in this record did not
+make the graph path a demonstrated cause of the failure.
 
 ## Identities
 
@@ -127,32 +127,36 @@ DFlash2 passes 12/12. Neither state pins both, and no further pin is adopted.
 Scope: the acceptance applies to the plain completed-tool-call replay family
 with thinking off. Other no-thinking prompts are not waived. Any new failure
 in a thinking, effort, tool, lifecycle, coding, history, prefill or DFlash2
-case blocks. The limitation is revisited if the QSA investigation finds a
-token-visibility defect or upstream changes the QSA/speculative path. Do not
-use it to excuse a new failure or relabel a FAIL as PASS.
+case blocks. Revisit if upstream changes the QSA/speculative path or a new
+structural symptom appears. Do not use it to excuse a new failure or relabel a
+FAIL as PASS.
 
-## QSA investigation status
+## QSA switch grid (2026-11-25)
 
-The compact QSA graph path is the remaining structural suspect: with both QSA
-switches absent the historical six-case screen passed 6/6, with the kernel
-only it passed 5/6, and with the graph path it passed 1/6. The current refresh
-keeps the graph path and the QSA kernels. Staged, not yet executed:
+The grid ran on the r83 image through a private direct-launch diagnostic
+server (plain model, one slot, the managed router preset) with the six saved
+`off-replay` requests in the same order per mode.
 
-1. replay the saved fixture on r83 with `PARACETAMOL_QWEN4EXP_QSA_KERNEL` and
-   `PARACETAMOL_QWEN4EXP_QSA_GRAPH` combinations to confirm the graph path is
-   still the severe lever;
-2. if it is, build a private diagnostic that dumps per-layer selected IDs and
-   the shared mask for the fixture prompt, and compare the effective
-   visibility with the dense materialization of the same selection;
-3. fix the owning patch only on a demonstrated mismatch, with a tracked
-   native visibility test; otherwise record the near-tie conclusion.
+| Kernel | Graph | Failing cases |
+| --- | --- | --- |
+| 1 | 1 | seed 42, seed 1234, seed 99, temperature zero (4/6) |
+| 1 | 0 | seed 7 (1/6) |
+| 0 | 0 | seed 42, seed 1234, seed 99, temperature zero (4/6) |
 
-## Deferrals
+The compact graph path did not add any failure over the fully disabled mode;
+the same failure set appears with both QSA switches off. The selected-key
+kernel with the dense selection mask produced the fewest failures but a
+different trajectory (seed 7). The direct server's one-slot state differs from
+the four-slot managed gateway, so the exact per-seed sets are not comparable
+across the two harnesses; the graph-vs-disabled comparison is internally
+matched.
 
-`gfx1150`, `gfx1200` and `gfx1201` physical acceptance; GPU poisoned-reset;
-dispatch/physical-span trace; Responses API and direct CLI/router generation;
-and populated-history coverage beyond the executed suites remain deferred.
-The known near-limit retrieval failures and any coding REVIEW remain recorded,
+Conclusion: no graph-path-specific structural defect is demonstrated on
+`33aeb17`. The failure persists on the upstream selected-key path, supporting
+the near-tie explanation and the scoped plain limitation. The planned
+per-layer selected-ID/mask dump was not built because its decision gate (the
+graph path being the severe lever) was not met. Revisit only if upstream
+changes the QSA/speculative path or a new structural symptom appears.
 not waived.
 
 ## Evidence

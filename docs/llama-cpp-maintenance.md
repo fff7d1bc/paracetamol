@@ -67,8 +67,8 @@ cases. Its terminal choice is a documented near-tie: after ten identical
 sampled tokens the think-tag-minus-EOS margin flips sign, and no checked
 arithmetic is wrong. The user workflow does not use no-thinking. Thinking,
 effort, tool, lifecycle, coding and DFlash2 coverage remain required. The QSA
-selected-key graph path is the remaining structural suspect; its investigation
-is tracked in the record and does not block this refresh.
+switch grid in the record did not make the graph path a demonstrated cause of
+the failure.
 
 The same date advanced the image to `e300919-r80` for copy-first decode. The
 llama.cpp source, the fifteen patch files and the compiled libraries are
@@ -127,7 +127,7 @@ The following distinctions matter for the next investigation:
 | Area | Established result | What remains open |
 | --- | --- | --- |
 | HIP MMQ sums | Upstream's corrected Q8_1 auxiliary sums are accepted in r83. The former compatibility patch was retired after the refresh reproduced the frozen replay effect without it and the pin no longer preserved the fixture. | No incorrect upstream arithmetic was demonstrated. The scoped no-thinking limitation is a numerical-trajectory near-tie, not a general accuracy verdict. |
-| No-thinking terminal tag | The **plain** completed-tool-call replay with thinking off can append `</think>` and repeat the value (5/6 in the r83 fast gate); DFlash2 passed 12/12. The content is still correct and terminates naturally; this is a scoped acceptance, not a general no-thinking quality claim. | Revisit if the QSA path is shown to change token visibility, or if upstream changes the QSA/speculative path. Do not use the limitation to excuse a new failure in another route. |
+| No-thinking terminal tag | The **plain** completed-tool-call replay with thinking off can append `</think>` and repeat the value (5/6 in the r83 fast gate); DFlash2 passed 12/12. The content is still correct and terminates naturally; this is a scoped acceptance, not a general no-thinking quality claim. | Revisit if upstream changes the QSA/speculative path or a new structural symptom appears. Do not use the limitation to excuse a new failure in another route. |
 | Convolution fallback | Upstream's overlapping rollback windows and `SET_ROWS` stopped matching the carried optimization. The adapted matcher restores the fast path and preserves stored state. | Future graph changes need matcher, lifetime and observed kernel-activation checks, even if the patch still applies. |
 | MoE scheduling | Folded traversal of upstream descriptors improves the measured prefill workload, including its Q5_1 tensors. | Packing and an extra outer kernel did not justify adoption. The later [J48/activation-prefetch screen](research/strix-llama-reverse-ablation.md) passes bounded numerical and replay checks but does not establish a repeatable speed gain. The full-fork performance comparison is held on its replay failure. |
 | Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | GPU poisoned-reset remains BLOCKED. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
