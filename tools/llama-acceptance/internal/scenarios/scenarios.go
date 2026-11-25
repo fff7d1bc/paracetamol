@@ -161,7 +161,7 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 		}
 		result := outcome(name, response, err)
 		results = append(results, result)
-		if result.Status != contract.Pass {
+		if result.Status != contract.Pass && !opts.DiagnosticContinue {
 			return results
 		}
 	}
@@ -174,7 +174,7 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 		}
 		result := outcome(name, response, err)
 		results = append(results, result)
-		if result.Status != contract.Pass {
+		if result.Status != contract.Pass && !opts.DiagnosticContinue {
 			return results
 		}
 	}
@@ -188,13 +188,13 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 	}
 	result := outcome("omitted-effort", defaultResponse, defaultErr)
 	results = append(results, result)
-	if result.Status != contract.Pass {
+	if result.Status != contract.Pass && !opts.DiagnosticContinue {
 		return results
 	}
 	for _, stream := range []bool{false, true} {
 		result = toolRoundTrip(ctx, opts, call, stream)
 		results = append(results, result)
-		if result.Status != contract.Pass {
+		if result.Status != contract.Pass && !opts.DiagnosticContinue {
 			return results
 		}
 	}

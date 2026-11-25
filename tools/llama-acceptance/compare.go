@@ -80,6 +80,9 @@ func loadSummary(dir string) (summary, error) {
 	if result.Schema != contract.Version || result.Model == "" || len(result.Cases) == 0 || len(result.Fixtures) == 0 || len(result.Evidence) == 0 || !fullID.MatchString(result.ToolSHA256) {
 		return result, fmt.Errorf("run lacks required suite/fixture/tool/evidence identities")
 	}
+	if result.Diagnostic {
+		return result, fmt.Errorf("diagnostic enumeration runs cannot support acceptance comparison")
+	}
 	// The initial manifest precedes inference. In particular the tolerated
 	// regression cannot be relabelled by editing only the final summary after
 	// seeing candidate timings. Evidence hashing alone does not compare these
@@ -114,7 +117,7 @@ func loadSummary(dir string) (summary, error) {
 }
 
 func matchesPlan(final, planned summary) bool {
-	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Control == planned.Control && final.Suite == planned.Suite && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
+	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Diagnostic == planned.Diagnostic && final.Control == planned.Control && final.Suite == planned.Suite && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
 }
 
 func runCompare(args []string, stdout, stderr io.Writer) error {
@@ -467,6 +470,9 @@ func prefillInputs(run summary) map[string]string {
 }
 
 func validateObservation(run summary) error {
+	if run.Diagnostic {
+		return fmt.Errorf("diagnostic enumeration runs cannot qualify an acceptance comparison")
+	}
 	if !gateway.ValidInstanceID(run.Backend.GatewayInstance) || run.Backend.GatewayInstance != run.Instance {
 		return fmt.Errorf("run gateway instance is not bound to its inspected backend")
 	}

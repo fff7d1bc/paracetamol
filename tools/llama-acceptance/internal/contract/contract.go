@@ -8,7 +8,7 @@ import (
 	"paracetamol/internal/gateway"
 )
 
-const Version = "paracetamol.llama-acceptance.v3"
+const Version = "paracetamol.llama-acceptance.v4"
 
 type Status string
 
@@ -70,6 +70,10 @@ type Options struct {
 	Model    string
 	Slots    ProbeSlots
 	Tokenize Tokenize
+	// DiagnosticContinue keeps running after a short-suite failure. Only an
+	// explicitly non-qualifying diagnostic run sets it; acceptance still stops
+	// at the first non-PASS case.
+	DiagnosticContinue bool
 }
 
 func Worst(results []Result) Status {

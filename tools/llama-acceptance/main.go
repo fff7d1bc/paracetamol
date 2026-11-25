@@ -49,13 +49,14 @@ source-update sequence, native gates, long-context cases and comparison rules.
 
 type runOptions struct {
 	trace                                       bool
+	diagnosticContinue                          bool
 	control                                     string
 	endpoint, model, output, keyFile, suite     string
 	containerID, imageID, dataRoot, graderImage string
 	prefillTolerance                            float64
 }
 
-func parseRun(args []string, stderr io.Writer) (runOptions, bool, error) {
+func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bool, error) {
 	var opts runOptions
 	set := flag.NewFlagSet("llama-acceptance", flag.ContinueOnError)
 	set.SetOutput(stderr)
@@ -71,6 +72,7 @@ func parseRun(args []string, stderr io.Writer) (runOptions, bool, error) {
 	set.Float64Var(&opts.prefillTolerance, "prefill-regression-percent", -1, "predeclared prefill tolerance from baseline variability; required for prefill/all")
 	set.StringVar(&opts.control, "control", "", "diagnostic image only: mmq-sum (short) or qsa-host-span (prefill)")
 	set.BoolVar(&opts.trace, "trace", false, "explicit diagnostic trace image (short/prefill); never normal acceptance")
+	set.BoolVar(&opts.diagnosticContinue, "diagnostic-continue", false, "record every short case in an explicitly non-qualifying enumeration")
 	if err := set.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return opts, true, nil
@@ -105,6 +107,9 @@ func parseRun(args []string, stderr io.Writer) (runOptions, bool, error) {
 	if opts.trace && (opts.suite != "short" && opts.suite != "prefill" || opts.control == "mmq-sum") {
 		return opts, false, fmt.Errorf("trace diagnostics require short or prefill, optionally qsa-host-span with prefill")
 	}
+	if opts.diagnosticContinue && (operation != "check" || opts.suite != "short" || opts.control != "" || opts.trace) {
+		return opts, false, fmt.Errorf("--diagnostic-continue requires check with --suite short, without --control or --trace; it cannot qualify an upgrade")
+	}
 	return opts, false, nil
 }
 
@@ -132,7 +137,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	switch args[0] {
 	case "preflight", "check":
-		opts, done, err := parseRun(args[1:], stderr)
+		opts, done, err := parseRun(args[0], args[1:], stderr)
 		if err != nil || done {
 			return err
 		}

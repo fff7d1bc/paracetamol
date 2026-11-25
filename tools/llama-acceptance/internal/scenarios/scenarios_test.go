@@ -174,6 +174,47 @@ func TestShortStopsAfterFirstFailedRequiredCase(t *testing.T) {
 	}
 }
 
+func TestShortDiagnosticEnumerationRecordsEveryCase(t *testing.T) {
+	sequence := []string{"off-replay-seed-42", "off-replay-seed-1234", "off-replay-seed-2026", "off-replay-seed-7", "off-replay-seed-99", "off-replay-temperature-zero", "effort-low", "effort-medium", "effort-xhigh", "omitted-effort", "nested-tool-stream-false-call", "nested-tool-stream-false-result", "nested-tool-stream-true-call", "nested-tool-stream-true-result"}
+	wantNames := []string{"off-replay-seed-42", "off-replay-seed-1234", "off-replay-seed-2026", "off-replay-seed-7", "off-replay-seed-99", "off-replay-temperature-zero", "effort-low", "effort-medium", "effort-xhigh", "omitted-effort", "nested-tool-stream-false", "nested-tool-stream-true"}
+	var called []string
+	results := Short(context.Background(), contract.Options{DiagnosticContinue: true}, func(_ context.Context, current string, _ map[string]any) (contract.Response, error) {
+		called = append(called, current)
+		if strings.HasPrefix(current, "off-replay-") {
+			return fakeResponse("WRONG", 400, 0), nil
+		}
+		if strings.HasSuffix(current, "-call") {
+			return contract.Response{Finish: "tool_calls", Message: map[string]any{"role": "assistant", "reasoning_content": "preserved"}, Tools: []contract.ToolCall{{ID: "tool-1", Name: "lookup_record", Arguments: map[string]any{"query": map[string]any{"key": "ALDER"}}}}}, nil
+		}
+		want := "ALDER_937261"
+		if strings.HasPrefix(current, "effort-") {
+			want = "EFFORT_271828"
+		}
+		if current == "omitted-effort" {
+			want = "DEFAULT_161803"
+		}
+		return fakeResponse(want, 400, 0), nil
+	})
+	if !reflect.DeepEqual(called, sequence) {
+		t.Fatalf("diagnostic enumeration skipped requests: calls=%v", called)
+	}
+	if len(results) != len(wantNames) {
+		t.Fatalf("diagnostic enumeration returned %d cases", len(results))
+	}
+	for i, result := range results {
+		if result.Name != wantNames[i] {
+			t.Fatalf("case %d is %q, want %q", i, result.Name, wantNames[i])
+		}
+		want := contract.Pass
+		if strings.HasPrefix(result.Name, "off-replay-") {
+			want = contract.Fail
+		}
+		if result.Status != want {
+			t.Fatalf("case %q status %s, want %s", result.Name, result.Status, want)
+		}
+	}
+}
+
 func TestShortTruncationAndMalformedToolFail(t *testing.T) {
 	results := Short(context.Background(), contract.Options{}, func(_ context.Context, name string, _ map[string]any) (contract.Response, error) {
 		r := fakeResponse("ALDER_937261", 400, 0)

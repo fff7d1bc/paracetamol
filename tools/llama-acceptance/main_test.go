@@ -33,20 +33,20 @@ func TestHelpAndSourceOnlyNeedNoGatewayOrPodman(t *testing.T) {
 func TestRunRequiresExplicitIdentityAndTimingTolerance(t *testing.T) {
 	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", "sha256:" + strings.Repeat("b", 64), "--data-dir", "/example/content"}
 	for _, tail := range [][]string{{"--suite", "mystery"}, {"--suite", "all"}, {"--suite", "prefill"}} {
-		if _, _, err := parseRun(append(append([]string{}, base...), tail...), io.Discard); err == nil {
+		if _, _, err := parseRun("check", append(append([]string{}, base...), tail...), io.Discard); err == nil {
 			t.Fatalf("accepted %v", tail)
 		}
 	}
-	if _, _, err := parseRun(append(base, "--suite", "prefill", "--prefill-regression-percent", "10"), io.Discard); err != nil {
+	if _, _, err := parseRun("check", append(base, "--suite", "prefill", "--prefill-regression-percent", "10"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := parseRun(append(append([]string{}, base...), "--suite", "lifecycle"), io.Discard); err != nil {
+	if _, _, err := parseRun("check", append(append([]string{}, base...), "--suite", "lifecycle"), io.Discard); err != nil {
 		t.Fatalf("standalone lifecycle suite should need neither a grader nor timing tolerance: %v", err)
 	}
 }
 
 func TestOldRunSchemaIsNotRelabeledForNewCoverage(t *testing.T) {
-	for _, version := range []string{"paracetamol.llama-acceptance.v1", "paracetamol.llama-acceptance.v2"} {
+	for _, version := range []string{"paracetamol.llama-acceptance.v1", "paracetamol.llama-acceptance.v2", "paracetamol.llama-acceptance.v3"} {
 		run := comparisonFixture("history", 0, false)
 		run.Schema = version
 		if err := validateObservation(run); err == nil {
@@ -58,14 +58,35 @@ func TestOldRunSchemaIsNotRelabeledForNewCoverage(t *testing.T) {
 func TestTraceRunIsExplicitAndDiagnosticOnly(t *testing.T) {
 	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", "sha256:" + strings.Repeat("b", 64), "--data-dir", "/example/content", "--trace"}
 	for _, tail := range [][]string{{"--suite", "coding"}, {"--suite", "all", "--prefill-regression-percent", "10"}, {"--control", "mmq-sum"}} {
-		if _, _, err := parseRun(append(append([]string{}, base...), tail...), io.Discard); err == nil {
+		if _, _, err := parseRun("check", append(append([]string{}, base...), tail...), io.Discard); err == nil {
 			t.Fatalf("invalid trace campaign accepted: %v", tail)
 		}
 	}
 	for _, tail := range [][]string{{}, {"--suite", "prefill", "--prefill-regression-percent", "10", "--control", "qsa-host-span"}} {
-		if opts, _, err := parseRun(append(append([]string{}, base...), tail...), io.Discard); err != nil || !opts.trace {
+		if opts, _, err := parseRun("check", append(append([]string{}, base...), tail...), io.Discard); err != nil || !opts.trace {
 			t.Fatalf("explicit trace diagnostic refused: opts=%+v err=%v", opts, err)
 		}
+	}
+}
+
+func TestDiagnosticContinueIsExplicitAndNonQualifying(t *testing.T) {
+	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", "sha256:" + strings.Repeat("b", 64), "--data-dir", "/example/content", "--diagnostic-continue"}
+	if _, _, err := parseRun("preflight", append(base, "--suite", "short"), io.Discard); err == nil {
+		t.Fatal("preflight accepted diagnostic enumeration")
+	}
+	for _, tail := range [][]string{
+		{"--suite", "lifecycle"},
+		{"--suite", "all", "--prefill-regression-percent", "10"},
+		{"--suite", "short", "--trace"},
+		{"--suite", "prefill", "--prefill-regression-percent", "10", "--control", "qsa-host-span"},
+	} {
+		if _, _, err := parseRun("check", append(append([]string{}, base...), tail...), io.Discard); err == nil {
+			t.Fatalf("accepted diagnostic enumeration %v", tail)
+		}
+	}
+	opts, _, err := parseRun("check", append(base, "--suite", "short"), io.Discard)
+	if err != nil || !opts.diagnosticContinue {
+		t.Fatalf("explicit short diagnostic refused: opts=%+v err=%v", opts, err)
 	}
 }
 

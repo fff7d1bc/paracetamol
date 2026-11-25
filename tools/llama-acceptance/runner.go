@@ -24,6 +24,7 @@ import (
 
 type summary struct {
 	Control          string            `json:"diagnostic_control,omitempty"`
+	Diagnostic       bool              `json:"diagnostic,omitempty"`
 	Schema           string            `json:"schema"`
 	Suite            string            `json:"suite"`
 	Model            string            `json:"model"`
@@ -117,7 +118,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	if err != nil {
 		return err
 	}
-	record := summary{Schema: contract.Version, Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Cases: []contract.Result{}}
+	record := summary{Schema: contract.Version, Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue, Cases: []contract.Result{}}
 	record.PrefillTolerance = opts.prefillTolerance
 	record.Control = opts.control
 	if err := savePrivateJSON(filepath.Join(dir, "manifest.json"), record); err != nil {
@@ -144,6 +145,9 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 			returnedErr = errors.Join(returnedErr, err)
 		}
 		fmt.Fprintf(stdout, "%s  suite %s\nEvidence  %s\n", record.Status, opts.suite, dir)
+		if record.Diagnostic {
+			fmt.Fprintln(stdout, "Diagnostic enumeration only; this run cannot qualify an upgrade.")
+		}
 		if returnedErr == nil && record.Status != contract.Pass {
 			returnedErr = errIncomplete
 		}
@@ -173,7 +177,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 		record.Cases = append(record.Cases, results...)
 		printResults(stdout, results)
 	}
-	options := contract.Options{Model: opts.model, Slots: client.Slots, Tokenize: client.Tokenize}
+	options := contract.Options{Model: opts.model, Slots: client.Slots, Tokenize: client.Tokenize, DiagnosticContinue: opts.diagnosticContinue}
 	if opts.suite == "short" || opts.suite == "all" {
 		appendResults(scenarios.Short(ctx, options, call))
 	}
@@ -182,7 +186,9 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	}
 	// Deterministic failures stop expensive work. A separately classified coding
 	// miss remains REVIEW, not permission to discard it and retry until green.
-	if len(record.Cases) != 0 && (contract.Worst(record.Cases) == contract.Fail || contract.Worst(record.Cases) == contract.Blocked) {
+	// An explicit diagnostic enumeration records every short case instead; it
+	// never qualifies an upgrade and the comparator refuses it.
+	if !opts.diagnosticContinue && len(record.Cases) != 0 && (contract.Worst(record.Cases) == contract.Fail || contract.Worst(record.Cases) == contract.Blocked) {
 		return errIncomplete
 	}
 	// Exercise independently meaningful session/protocol checks before costly

@@ -51,6 +51,13 @@ executed; QSA timing/rejected-host-span qualification was deferred. This
 runbook supplies none of that missing evidence. Keep those gates BLOCKED until
 actually implemented/executed/qualified; do not weaken oracles to finish.
 
+During patch development, a non-qualifying
+`check --suite short --diagnostic-continue` enumeration records every short
+case after a known failure so it cannot hide the rest. It is diagnostic only:
+the summary is marked, the command still exits non-zero on a failure, and
+`compare` refuses it. Use it to choose the next investigation, then run the
+normal fail-fast arms for the acceptance record.
+
 ## 2. Build one checker and one grader
 
 In the clean checker checkout, bootstrap without old `build/` artifacts:

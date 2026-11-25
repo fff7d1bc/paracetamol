@@ -123,6 +123,27 @@ CI also builds `make llama-acceptance` and invokes the resulting helper's
 process; the separate invocation checks executable bootstrap without Podman,
 model content or inference.
 
+### Fast development loop and release gate
+
+Keep the complete source-update gate intact, but schedule it in three tiers so
+cheap deterministic checks run first and a known failure cannot hide the rest
+of the short suite:
+
+- **Tier A (minutes):** Tier 1, the matching-source native probes and image
+  label/library checks.
+- **Tier B (under one hour):** the short suite for both presets on the
+  baseline and candidate, plus one 32K prefill timing pair. When a known short
+  failure would stop the suite, the kit's explicit `--diagnostic-continue`
+  enumeration records every case; that run is marked diagnostic, remains
+  non-qualifying and is refused by `compare`.
+- **Tier C (under three hours after reviewed images exist):** lifecycle,
+  history, populated prefill, coding and the frozen baseline/candidate
+  comparison.
+
+Image and source builds are tracked separately from the three-hour target. A
+tier boundary is a scheduling choice, not permission to drop required evidence
+or to relabel a FAIL.
+
 Package-local Go tests cover catalog invariants, download command confinement,
 benchmark preparation, CLI resolution, profile detection,
 Podman command construction, persistent verification, and client-config exports.

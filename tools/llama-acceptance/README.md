@@ -376,15 +376,25 @@ invented as zero. This is test preparation inside `check`, not hidden
 inference in `preflight` or the build. Lifecycle requires 18 cases and 21
 requests, including these four initialization cases.
 
-Saved gateway-run summaries use `paracetamol.llama-acceptance.v3`. Version 3
-binds the backend to the live gateway instance; version 2 separated lifecycle
-coverage from history and made both mandatory in `all`. Earlier v1/v2 results
-remain historical evidence; do not edit their schema or treat them as complete
-v3 coverage. The current comparator rejects them. Coding task and corpus
-identities have not been relaxed.
+Saved gateway-run summaries use `paracetamol.llama-acceptance.v4`. Version 4
+adds the explicit non-qualifying diagnostic binding: a run created with
+`--diagnostic-continue` records `diagnostic: true`, and the comparator refuses
+it. Version 3 binds the backend to the live gateway instance; version 2
+separated lifecycle coverage from history and made both mandatory in `all`.
+Earlier v1/v2/v3 results remain historical evidence; do not edit their schema
+or treat them as complete v4 coverage. The current comparator rejects them.
+Coding task and corpus identities have not been relaxed.
 Short checks also stop at their first non-PASS case. A truncated strict
 replay remains FAIL because natural completion is part of its oracle; it
 does not receive the coding screen's output-ceiling REVIEW classification.
+
+A failed short case normally stops the suite. Use
+`check --suite short --diagnostic-continue` to record every short case when a
+known failure would otherwise hide the rest. The run is explicitly
+non-qualifying: its cases retain their real PASS/FAIL status, the summary is
+marked diagnostic, the command still exits non-zero on a failure, and
+`compare` refuses the run. Never use it as an acceptance arm, and never
+relabel its failures as PASS.
 
 Calibration uses the native tokenizer with a finite adjustment budget and then
 requires actual request work counts. Missing token/cache/slot observations,

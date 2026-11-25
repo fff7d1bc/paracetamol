@@ -149,6 +149,26 @@ func TestDiagnosticControlNeverQualifiesNormalUpdate(t *testing.T) {
 	}
 }
 
+func TestDiagnosticEnumerationNeverQualifiesComparison(t *testing.T) {
+	old, next := comparisonArms("short")
+	next[0].Diagnostic = true
+	if status, messages := compareRuns(old, next); status != contract.Blocked {
+		t.Fatalf("diagnostic enumeration arm qualified a comparison: %s %v", status, messages)
+	}
+	run := comparisonFixture("short", 0, false)
+	run.Diagnostic = true
+	if err := validateObservation(run); err == nil {
+		t.Fatal("diagnostic observation validated for acceptance")
+	}
+	planned := run
+	planned.Complete, planned.FinishedAt, planned.Status, planned.Cases, planned.Evidence = false, "", contract.Blocked, nil, nil
+	final := run
+	final.Diagnostic = false
+	if matchesPlan(final, planned) {
+		t.Fatal("diagnostic flag was relabeled without a new manifest")
+	}
+}
+
 func TestDiagnosticTraceNeverQualifiesNormalUpdateOrHidesFailure(t *testing.T) {
 	old, next := comparisonArms("short")
 	for i := range next {
