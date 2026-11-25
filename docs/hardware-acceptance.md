@@ -4,17 +4,15 @@ A successful build, CPU startup or unit test is not GPU inference acceptance.
 This reference defines the current bounded smoke, manual matrix and result
 requirements for `gfx1150`, `gfx1151`, `gfx1200` and `gfx1201`.
 
-The latest bounded llama.cpp acceptance is the 2026-11-22 Strix Halo r79
-[master refresh record](research/llama-cpp-master-refresh-2026-11-22.md).
-It accepts the tested regular Flash-Next tuple and short controls, not every
-model or target GPU, and retains the known near-limit retrieval failure and
-deferred coding, Vulkan and broader performance coverage. The later r80
-[copy-first decode screen](research/qwen3.8-flash-next-copy-first-decode-2026-11-22.md)
-makes copy-first the regular Flash-Next default on `gfx1151` and keeps a copy
-opt-out; it does not extend the GPU matrix. The 2026-11-24
-[ROCm 10.2.0 upgrade](research/rocm-10.2-upgrade-2026-11-24.md) rebuilds the
-runtime and llama.cpp images and accepts the bounded smoke on `gfx1151` only;
-`gfx1150`, `gfx1200` and `gfx1201` remain deferred for that tuple. See
+The latest bounded llama.cpp acceptance is the 2026-11-25 Strix Halo r83
+[refresh record](research/llama-cpp-refresh-2026-11-24.md). It accepts the
+tested regular Flash-Next tuple and short controls on the `33aeb17` source, not
+every model or target GPU, and retains the known near-limit retrieval failure,
+the scoped no-thinking completed-tool-call failure, and deferred coding,
+Vulkan and broader performance coverage. The earlier r79/r80 records and the
+2026-11-24 [ROCm 10.2.0 upgrade](research/rocm-10.2-upgrade-2026-11-24.md)
+remain the prior lineage; `gfx1150`, `gfx1200` and `gfx1201` remain deferred for
+that tuple. See
 [llama.cpp maintenance](llama-cpp-maintenance.md) for the exact baseline,
 known exceptions and what must be rerun after a change.
 The matrix below keeps uncompleted coverage explicit.
@@ -98,8 +96,8 @@ across hardware classes so the rows remain comparable.
 | Workload | Exact content or comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
 | --- | --- | --- | --- | --- | --- |
 | llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0`, ROCm and Vulkan, 32 prompt / 16 generated tokens | pending | pending | pending | pending |
-| llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-22 within the [r79 refresh scope](research/llama-cpp-master-refresh-2026-11-22.md), not the near-limit retrieval oracle | N/P by backend/profile policy |
-| llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-11-22 for the bounded [r79 controls](research/llama-cpp-master-refresh-2026-11-22.md), not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
+| llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-25 within the [r83 refresh scope](research/llama-cpp-refresh-2026-11-24.md); 12/12 short cases, lifecycle and coding passed; not the near-limit retrieval oracle | N/P by backend/profile policy |
+| llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-11-25 for the bounded [r83 controls](research/llama-cpp-refresh-2026-11-24.md); plain thinking-off completed-tool-call replay is the scoped known failure; not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
 | llama.cpp regular dense Qwen3.8 | `unsloth-qwen3.8-27b-ud-q8-k-xl`, short completion and nested tool round trip without speculation | pending, subject to model/context capacity | pending, subject to model/context capacity | short ROCm reply/tool control accepted 2026-11-14; not full dense-model acceptance | pending |
 | llama.cpp Huihui dense Qwen3.8 | `huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl`, ordinary dense policy without MTP | pending | pending | accepted 2026-10-22 for ROCm 32K retrieval and short Vulkan/API compatibility at 256K allocation; native Maki off passes, xhigh final-answer miss recorded | pending |
 | llama.cpp Huihui Flash-Next | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl`, shared regular Flash-Next policy with off, low, medium and xhigh | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-10-16 on ROCm at 256K capacity and Vulkan at 32K input | ROCm N/P by model policy, Vulkan pending |

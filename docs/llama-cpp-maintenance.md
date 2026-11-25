@@ -50,13 +50,25 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The accepted 2026-11-22 state is `e300919-r79` with fifteen applied patches and
-source tree `3feef8890541d6aea680114e71b56599841b268d`. It moves upstream from
-`ded522f` to `e300919` and retires four formerly local corrections that are
-now upstream. The [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md)
-records the matched 32K performance screen, quality suites, native probes,
-removal gates and coverage limits. The r78 lineage below remains the prior
-accepted baseline and is not rewritten by that refresh.
+The accepted 2026-11-25 state is `33aeb17-r83` with fourteen applied patches
+and source tree `86116dba417f845ba928895ac77d6d1431ec76db`. It moves upstream
+from `e300919` to `33aeb17` and retires the temporary HIP MMQ activation-sum
+compatibility patch, keeping upstream's corrected Q8_1 auxiliary sums. The
+[refresh record](research/llama-cpp-refresh-2026-11-24.md) records the
+identities, patch dispositions, gate results and the scoped limitation. The
+r79/r80 lineage below remains the prior accepted baseline and is not rewritten
+by this refresh.
+
+The refresh accepts one scoped known limitation: the **plain**
+completed-tool-call replay fixture with thinking off can return the correct
+value, a closing `</think>` tag and the value again. In the r83 fast gate this
+failed five of six sampled cases in plain mode; DFlash2 passed all twelve short
+cases. Its terminal choice is a documented near-tie: after ten identical
+sampled tokens the think-tag-minus-EOS margin flips sign, and no checked
+arithmetic is wrong. The user workflow does not use no-thinking. Thinking,
+effort, tool, lifecycle, coding and DFlash2 coverage remain required. The QSA
+selected-key graph path is the remaining structural suspect; its investigation
+is tracked in the record and does not block this refresh.
 
 The same date advanced the image to `e300919-r80` for copy-first decode. The
 llama.cpp source, the fifteen patch files and the compiled libraries are
@@ -114,7 +126,8 @@ The following distinctions matter for the next investigation:
 
 | Area | Established result | What remains open |
 | --- | --- | --- |
-| HIP MMQ sums | Corrected upstream sums change the numerical trajectory on the local optimized path. The temporary compatibility patch restores the frozen replay. | No incorrect upstream arithmetic was demonstrated. Removing the workaround requires its unchanged removal gates, not a cleaner-looking source diff. |
+| HIP MMQ sums | Upstream's corrected Q8_1 auxiliary sums are accepted in r83. The former compatibility patch was retired after the refresh reproduced the frozen replay effect without it and the pin no longer preserved the fixture. | No incorrect upstream arithmetic was demonstrated. The scoped no-thinking limitation is a numerical-trajectory near-tie, not a general accuracy verdict. |
+| No-thinking terminal tag | The **plain** completed-tool-call replay with thinking off can append `</think>` and repeat the value (5/6 in the r83 fast gate); DFlash2 passed 12/12. The content is still correct and terminates naturally; this is a scoped acceptance, not a general no-thinking quality claim. | Revisit if the QSA path is shown to change token visibility, or if upstream changes the QSA/speculative path. Do not use the limitation to excuse a new failure in another route. |
 | Convolution fallback | Upstream's overlapping rollback windows and `SET_ROWS` stopped matching the carried optimization. The adapted matcher restores the fast path and preserves stored state. | Future graph changes need matcher, lifetime and observed kernel-activation checks, even if the patch still applies. |
 | MoE scheduling | Folded traversal of upstream descriptors improves the measured prefill workload, including its Q5_1 tensors. | Packing and an extra outer kernel did not justify adoption. The later [J48/activation-prefetch screen](research/strix-llama-reverse-ablation.md) passes bounded numerical and replay checks but does not establish a repeatable speed gain. The full-fork performance comparison is held on its replay failure. |
 | Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | GPU poisoned-reset remains BLOCKED. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
@@ -140,7 +153,9 @@ raising #31274's priority. #29166 is superseded because its API is absent in
 `e300919`; #32299/#32297 are insulated by the local canonical QSA kernels.
 A no-compat recheck on r79 reproduced the exact `off-replay-seed-42` failure
 in plain and DFlash2, so the temporary HIP MMQ activation-sum compatibility
-patch remains required. Its removal gate is unchanged.
+patch was retained at that time. It was retired in the 2026-11-25
+`33aeb17-r83` refresh; see the
+[refresh record](research/llama-cpp-refresh-2026-11-24.md).
 See the [screening record](research/llama-pr-screening-2026-11-22.md).
 
 A separate workflow finding is fixed: managed models were mounted with the

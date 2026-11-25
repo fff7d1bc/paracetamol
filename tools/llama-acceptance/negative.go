@@ -19,8 +19,8 @@ import (
 //go:embed negative.Containerfile.fragment
 var negativeFragment []byte
 
-const controlCommit = "e300919cc704ddde3a8a8346a8714f57eeeee71b"
-const controlBaseTree = "3feef8890541d6aea680114e71b56599841b268d"
+const controlCommit = "33aeb17f85869279e3821f746bc645357139bc2c"
+const controlBaseTree = "86116dba417f845ba928895ac77d6d1431ec76db"
 
 type controlPreparation struct {
 	Schema           string            `json:"schema"`
@@ -39,15 +39,15 @@ func runPrepareControl(ctx context.Context, args []string, stdout, stderr io.Wri
 	set := flag.NewFlagSet("llama-acceptance prepare-control", flag.ContinueOnError)
 	set.SetOutput(stderr)
 	out := set.String("out", "", "fresh private control recipe directory below checkout build/")
-	control := set.String("control", "", "required fixed diagnostic: mmq-sum or qsa-host-span")
+	control := set.String("control", "", "required fixed diagnostic: qsa-host-span")
 	if err := set.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
 		return err
 	}
-	if set.NArg() != 0 || *out == "" || (*control != "mmq-sum" && *control != "qsa-host-span") {
-		return fmt.Errorf("prepare-control requires --out and --control mmq-sum|qsa-host-span, without positional arguments")
+	if set.NArg() != 0 || *out == "" || *control != "qsa-host-span" {
+		return fmt.Errorf("prepare-control requires --out and --control qsa-host-span, without positional arguments")
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -64,15 +64,6 @@ func runPrepareControl(ctx context.Context, args []string, stdout, stderr io.Wri
 		return err
 	}
 	inputs := map[string]string{}
-	if *control == "mmq-sum" {
-		for _, path := range controlMMQPaths {
-			data, e := nativeReadInput(root, path)
-			if e != nil {
-				return e
-			}
-			inputs[path] = hashBytes(data)
-		}
-	}
 	recipe, manifest, err := composeControlRecipe(production, negativeFragment, *control, inputs)
 	if err != nil {
 		return err
@@ -94,8 +85,6 @@ func runPrepareControl(ctx context.Context, args []string, stdout, stderr io.Wri
 	fmt.Fprintln(stdout, "Diagnostic only: never use normal image tags or treat this as upgrade acceptance. Build llama-acceptance-control-builder first; extract /opt/control/source-tree.txt using an exact temporary container ID. Then build llama-acceptance-control with mandatory --build-arg ACCEPTANCE_CONTROL_TREE=THE_EXTRACTED_TREE. Inspect and retain both image IDs and /opt/control/evidence.")
 	return nil
 }
-
-var controlMMQPaths = []string{"applications/llama-cpp/hip-mmq-activation-sum-compat.patch", "applications/llama-cpp/build-mmq-activation-sum-test.sh", "applications/llama-cpp/test-mmq-activation-sum.cpp"}
 
 func composeControlRecipe(production, fragment []byte, control string, inputs map[string]string) ([]byte, controlPreparation, error) {
 	var manifest controlPreparation
@@ -138,34 +127,12 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 	file, digest, target, library, numstat, hunks, mutation := "", "", "", "", "", "", ""
 	var inputLines []string
 	switch control {
-	case "mmq-sum":
-		file = "ggml/src/ggml-cuda/quantize.cu"
-		digest = "d0c26b03c0812a6c70006dfdaea42bff559584b5dac68c9ba541d396b2985a56"
-		target = "ggml-hip"
-		library = "libggml-hip.so"
-		numstat = "0\\t18\\t" + file
-		hunks = "3"
-		mutation = mmqControlMutation
-		if len(inputs) != 3 || inputs[controlMMQPaths[0]] != "2f07ceb5957bd26b5f0c14dfb9660d11e418baa72b6ddf760bc26926e1e703be" {
-			return nil, manifest, fmt.Errorf("MMQ control requires exact compatibility patch and source-policy inputs")
-		}
-		for i, path := range controlMMQPaths {
-			hash := inputs[path]
-			if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(hash) {
-				return nil, manifest, fmt.Errorf("invalid control input hash")
-			}
-			name := filepath.Base(path)
-			if i == 0 {
-				name = "llama-hip-mmq-activation-sum-compat.patch"
-			}
-			inputLines = append(inputLines, "'"+hash+"  /opt/paracetamol/"+name+"'")
-		}
 	case "qsa-host-span":
 		if len(inputs) != 0 {
 			return nil, manifest, fmt.Errorf("unexpected QSA control inputs")
 		}
 		file = "src/models/qwen4exp.cpp"
-		digest = "f26871fe5e5896f62d61f531da7df3f3ce49169048d07c8d1571b04c652217f0"
+		digest = "33441cef2c835addd87bef07d9d374099491a5da60c4e49e66f06242579a4464"
 		target = "llama"
 		library = "libllama.so"
 		numstat = "1\\t1\\t" + file
@@ -183,22 +150,12 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 	return recipe, manifest, nil
 }
 
-// Before/after source-policy execution distinguishes an intentional policy
-// rejection from an initially broken compiler or fixture. It is not model math.
-const mmqControlMutation = `bash /opt/paracetamol/build-mmq-activation-sum-test.sh /opt/llama.cpp /tmp/control-mmq-before > /opt/control/evidence/mmq-policy-before.log 2>&1; \
-    grep -Fx 'MMQ activation-sum HIP compatibility CPU source check PASS (3 layouts)' /opt/control/evidence/mmq-policy-before.log; \
-    git apply --reverse --check /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch; \
-    git apply --reverse /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch; \
-    if bash /opt/paracetamol/build-mmq-activation-sum-test.sh /opt/llama.cpp /tmp/control-mmq-after > /opt/control/evidence/mmq-policy-after.log 2>&1; then \
-        echo 'Modified MMQ source unexpectedly passed compatibility policy' >&2; exit 1; \
-    fi; printf '%s\n' 'expected-source-policy-rejection' > /opt/control/evidence/mmq-policy-after.status;`
-
 // This deliberately narrows the owning host matcher, retaining the correct HIP
 // backend. It is not a historical r62 reconstruction or a production proposal.
 const qsaControlMutation = `printf '%s\n' \
         'diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp' \
         '--- a/src/models/qwen4exp.cpp' '+++ b/src/models/qwen4exp.cpp' \
-        '@@ -1093,7 +1093,7 @@' \
+        '@@ -1099,7 +1099,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(' \
         '         cparams.flash_attn && n_embd_head == 256 && n_head_kv > 0 && n_head == 12*n_head_kv &&' \
         '         cache_k->type == GGML_TYPE_F16 && cache_v->type == GGML_TYPE_F16 &&' \
         '         cache_k->ne[3] == 1 && cache_v->ne[3] == 1 && cache_v->nb[1] < cache_v->nb[2] &&' \

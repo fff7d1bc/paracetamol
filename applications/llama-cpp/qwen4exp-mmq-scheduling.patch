@@ -8,7 +8,7 @@ F16/BF16 matrix mode or unrelated upstream scheduling changes. The upstream
 master stream-k/row-innermost code remains authoritative outside this subset.
 
 diff --git a/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh b/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh
-index ead3825d213ca89c15b3a9767f404dff80ce6311..d7f4af4908756d18eac4ac7c0ea9fc9c3a7ded48 100644
+index ead3825..d7f4af4 100644
 --- a/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh
 +++ b/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh
 @@ -87,7 +87,11 @@ static constexpr __host__ __device__ ggml_cuda_mmq_config ggml_cuda_mmq_get_conf
@@ -24,7 +24,7 @@ index ead3825d213ca89c15b3a9767f404dff80ce6311..d7f4af4908756d18eac4ac7c0ea9fc9c
  // ---------------------------------------------------------------------------------------------
  
 diff --git a/ggml/src/ggml-cuda/mmq-vec-dot.cuh b/ggml/src/ggml-cuda/mmq-vec-dot.cuh
-index a75dd046e5c36edf9b05ea09c278c2b24742ed5b..47a99005cad5bcb0662557d987d8716331f6a44f 100644
+index a75dd04..47a9900 100644
 --- a/ggml/src/ggml-cuda/mmq-vec-dot.cuh
 +++ b/ggml/src/ggml-cuda/mmq-vec-dot.cuh
 @@ -151,8 +151,18 @@ static __device__ __forceinline__ void ggml_cuda_mmq_vec_dot_q8_0_q8_1_mma(
@@ -79,7 +79,7 @@ index a75dd046e5c36edf9b05ea09c278c2b24742ed5b..47a99005cad5bcb0662557d987d87163
  }
 -
 diff --git a/ggml/src/ggml-cuda/mmq.cu b/ggml/src/ggml-cuda/mmq.cu
-index c9bcbc2aa3a91451ba3d1f290759c426c8873c74..6efabea28e788b3e2d912fcfbb8b8c21f94642a8 100644
+index c9bcbc2..6efabea 100644
 --- a/ggml/src/ggml-cuda/mmq.cu
 +++ b/ggml/src/ggml-cuda/mmq.cu
 @@ -5,6 +5,8 @@
@@ -178,7 +178,7 @@ index c9bcbc2aa3a91451ba3d1f290759c426c8873c74..6efabea28e788b3e2d912fcfbb8b8c21
  }
  
 diff --git a/ggml/src/ggml-cuda/mmq.cuh b/ggml/src/ggml-cuda/mmq.cuh
-index be2f114300792978be798e04b7dfc09793f20926..371551ec304fd7a2bfda4b189e455b5b9ff873b3 100644
+index 5030ae1..ed73451 100644
 --- a/ggml/src/ggml-cuda/mmq.cuh
 +++ b/ggml/src/ggml-cuda/mmq.cuh
 @@ -524,7 +524,19 @@ static __device__ __forceinline__ void ggml_cuda_mmq_write_back_mma(
@@ -462,7 +462,7 @@ index be2f114300792978be798e04b7dfc09793f20926..371551ec304fd7a2bfda4b189e455b5b
              (args.x, (const char *) args.fusion.gate, args.y, args.ids_dst, args.tile_spec, args.dst, nullptr,
               args.y_scale, args.fusion.glu_op, args.fusion.glu_limit, (const float *) args.fusion.x_scale, (const float *) args.fusion.gate_scale,
               blocks_per_ne00_fd, args.nrows_x, args.ncols_dst, args.stride_row_x, args.ncols_y, args.nrows_dst,
-@@ -1548,8 +1707,8 @@ static void launch_mul_mat_q(ggml_backend_cuda_context & ctx, const mmq_args & a
+@@ -1550,8 +1709,8 @@ static void launch_mul_mat_q(ggml_backend_cuda_context & ctx, const mmq_args & a
  
      if (force_tiling) {
          GGML_ASSERT(nti <= 65535);
@@ -473,7 +473,7 @@ index be2f114300792978be798e04b7dfc09793f20926..371551ec304fd7a2bfda4b189e455b5b
              (args.x, (const char *) args.fusion.gate, args.y, args.ids_dst, args.tile_spec, args.dst, nullptr,
               args.y_scale, args.fusion.glu_op, args.fusion.glu_limit, (const float *) args.fusion.x_scale, (const float *) args.fusion.gate_scale,
               blocks_per_ne00_fd, args.nrows_x, args.ncols_dst, args.stride_row_x, args.ncols_y, args.nrows_dst,
-@@ -1583,7 +1742,7 @@ static void launch_mul_mat_q(ggml_backend_cuda_context & ctx, const mmq_args & a
+@@ -1585,7 +1744,7 @@ static void launch_mul_mat_q(ggml_backend_cuda_context & ctx, const mmq_args & a
      const int nwarps_fixup = GGML_CUDA_CC_IS_GCN(cc) ? nwarps : nwarps/2;
      const dim3 block_dims_fixup(block_dims.x, nwarps_fixup, block_dims.z);
  
@@ -484,7 +484,7 @@ index be2f114300792978be798e04b7dfc09793f20926..371551ec304fd7a2bfda4b189e455b5b
           blocks_per_ne00_fd, args.nrows_x, args.ncols_dst, args.stride_row_x, args.ncols_y, args.nrows_dst,
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cu b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cu
 new file mode 100644
-index 0000000000000000000000000000000000000000..0bb06bc8a1c46d00fbaf8a2af0c4f9e8aac439d0
+index 0000000..0bb06bc
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cu
 @@ -0,0 +1,26 @@
@@ -516,7 +516,7 @@ index 0000000000000000000000000000000000000000..0bb06bc8a1c46d00fbaf8a2af0c4f9e8
 +}
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cuh b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cuh
 new file mode 100644
-index 0000000000000000000000000000000000000000..3bdf7058078e2e9bffab5ae642ed1f9ad8648cfd
+index 0000000..3bdf705
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cuh
 @@ -0,0 +1,99 @@

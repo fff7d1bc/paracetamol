@@ -137,9 +137,10 @@ func composeTraceRecipe(production []byte, control string) ([]byte, tracePrepara
 // Owning-file SHA-256 is checked before either mutation. Context is deliberately
 // independent of the optional ceiling change so both arms receive the same log.
 const traceSpanPatch = `diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 0c94071..eea686a 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -1098,6 +1098,15 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
+@@ -1104,6 +1104,15 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
          inp_kpool->n_sel > 0 && inp_kpool->n_sel <= 2560 &&
          causal && causal->ne[2] == 1 && causal->ne[3] == 1;
      const bool compact_selection = selected_keys && graph && std::string(graph) == "1";

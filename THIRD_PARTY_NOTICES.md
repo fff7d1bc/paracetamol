@@ -46,11 +46,10 @@ linked or distributed by the current checkout.
   It counts tensor elements rather than quantization blocks when copying
   saved sequence state. No separate state-copy patch is applied. Managed
   presets still use F16 KV.
-  A temporary local HIP-only MMQ compatibility patch preserves the auxiliary
-  activation-sum calculation preceding upstream PR 31247 at
-  `8fc0376721e9662d498a5706d7ee8e7574ce99f4`. The scalar quantizer and non-HIP
-  paths retain the upstream correction. This is a downstream compatibility
-  workaround, not a claim that the upstream correction is incorrect.
+  Upstream's corrected Q8_1 auxiliary activation sums from PR 31247 at
+  `8fc0376721e9662d498a5706d7ee8e7574ce99f4` are used unchanged. The former
+  temporary HIP compatibility workaround was retired on 2026-11-25; see
+  `docs/research/llama-cpp-refresh-2026-11-24.md`.
   A local server-only reporting patch exposes the existing speculative
   verification-round counter in completion timings. It does not change
   inference, sampling, counters or arithmetic.

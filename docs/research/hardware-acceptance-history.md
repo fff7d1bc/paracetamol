@@ -311,7 +311,7 @@ sum on HIP. Scalar quantization, the newer few-row MMQ producer and non-HIP
 paths retain the upstream correction. This is an intentional numerical-path
 compatibility workaround, not proof of an upstream arithmetic defect or
 general quality equivalence. Its scope and removal gate are recorded in
-[upgrading](../upgrading.md#llamacpp-hip-mmq-compatibility-refresh-2026-11-13).
+[upgrading](../upgrading.md#llamacpp-hip-mmq-compatibility-retirement-2026-11-25).
 Upstream now owns the quantized-KV state-copy correction, so that local patch
 is removed after repeating its device-copy regression checks.
 
@@ -7224,3 +7224,15 @@ removed after model-native sampling, chat templates, harness versions, and
 managed defaults changed materially. They are not a current baseline. New
 comparisons must be generated from the frozen runner under newly declared
 conditions; no model-quality conclusion is carried forward.
+
+## llama.cpp 33aeb17 refresh (2026-11-25)
+
+Accepted on `gfx1151` for the bounded regular Flash-Next tuple using the
+`33aeb17-r83` source, fourteen rebased patches and the r83 image. The plain
+completed-tool-call replay with thinking off remains a scoped known failure
+(5/6); DFlash2 passed all twelve short cases, lifecycle and both coding tasks.
+The known near-limit retrieval FAILs are unchanged. The HIP MMQ activation-sum
+compatibility patch was retired and upstream's corrected sums are used. The
+[refresh record](llama-cpp-refresh-2026-11-24.md) holds identities, gate
+results, the near-tie evidence and deferrals. Other GPU classes, the GPU
+poisoned-reset fixture and dispatch/physical-span coverage remain deferred.

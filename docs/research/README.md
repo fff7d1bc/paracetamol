@@ -31,6 +31,9 @@ without the relevant acceptance checks.
 - [llama.cpp master refresh, 2026-11-22](llama-cpp-master-refresh-2026-11-22.md)
   records the `e300919-r79` source update, retired upstreamed patches,
   matched performance screen, native probes and remaining coverage limits.
+- [llama.cpp refresh, 2026-11-24](llama-cpp-refresh-2026-11-24.md)
+  records the `33aeb17-r83` source update, the fourteen remaining patches, the
+  HIP MMQ workaround retirement and the scoped no-thinking limitation.
 - [llama.cpp PR screening, 2026-11-22](llama-pr-screening-2026-11-22.md)
   records the post-r79 long-context/prefill baselines, the #32455 and #32224
   experiments, audits and non-carry decisions.

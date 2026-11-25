@@ -197,7 +197,7 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 			}
 			messages = append(messages, "Diagnostic trace arm only; instrumented timing cannot qualify a normal source update.")
 		}
-		if run.Control != run.Backend.Control || run.Control != "" && run.Control != "mmq-sum" && run.Control != "qsa-host-span" {
+		if run.Control != run.Backend.Control || run.Control != "" && run.Control != "qsa-host-span" {
 			return contract.Blocked, []string{"Invalid diagnostic control identity."}
 		}
 		if run.Control != "" {

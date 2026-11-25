@@ -1,7 +1,8 @@
 diff --git a/common/arg.cpp b/common/arg.cpp
+index 9e4d4af..d8c6f8b 100644
 --- a/common/arg.cpp
 +++ b/common/arg.cpp
-@@ -1310,6 +1310,17 @@ bool common_params_parse(int argc, char ** argv, common_params & params, llama_e
+@@ -1290,6 +1290,17 @@ bool common_params_parse(int argc, char ** argv, common_params & params, llama_e
              exit(0);
          }
          params.lr.init();
@@ -19,7 +20,7 @@ diff --git a/common/arg.cpp b/common/arg.cpp
      } catch (const std::invalid_argument & ex) {
          fprintf(stderr, "%s\n", ex.what());
          ctx_arg.params = params_org;
-@@ -2436,6 +2447,13 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+@@ -2417,6 +2428,13 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
              params.no_host = true;
          }
      ).set_env("LLAMA_ARG_NO_HOST"));
@@ -34,9 +35,10 @@ diff --git a/common/arg.cpp b/common/arg.cpp
          {"-ctk", "--cache-type-k"}, "TYPE",
          string_format(
 diff --git a/common/common.h b/common/common.h
+index a8e89ed..51dc304 100644
 --- a/common/common.h
 +++ b/common/common.h
-@@ -588,6 +588,7 @@ struct common_params {
+@@ -609,6 +609,7 @@ struct common_params {
      bool no_op_offload     = false; // globally disable offload host tensor operations to device
      bool no_extra_bufts    = false; // disable extra buffer types (used for weight repacking)
      bool no_host           = false; // bypass host buffer allowing extra buffers to be used

@@ -70,7 +70,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	set.StringVar(&opts.dataRoot, "data-dir", "", "explicit existing verified Paracetamol data root")
 	set.StringVar(&opts.graderImage, "grader-image", "", "locally built immutable CPU grading image ID (coding/all)")
 	set.Float64Var(&opts.prefillTolerance, "prefill-regression-percent", -1, "predeclared prefill tolerance from baseline variability; required for prefill/all")
-	set.StringVar(&opts.control, "control", "", "diagnostic image only: mmq-sum (short) or qsa-host-span (prefill)")
+	set.StringVar(&opts.control, "control", "", "diagnostic image only: qsa-host-span (prefill)")
 	set.BoolVar(&opts.trace, "trace", false, "explicit diagnostic trace image (short/prefill); never normal acceptance")
 	set.BoolVar(&opts.diagnosticContinue, "diagnostic-continue", false, "record every short case in an explicitly non-qualifying enumeration")
 	if err := set.Parse(args); err != nil {
@@ -101,11 +101,11 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 			return opts, false, fmt.Errorf("prefill/all requires --prefill-regression-percent in 0..100, chosen before running the candidate")
 		}
 	}
-	if opts.control != "" && !(opts.control == "mmq-sum" && opts.suite == "short" || opts.control == "qsa-host-span" && opts.suite == "prefill") {
-		return opts, false, fmt.Errorf("diagnostic controls require mmq-sum with short or qsa-host-span with prefill; they cannot qualify a normal upgrade")
+	if opts.control != "" && !(opts.control == "qsa-host-span" && opts.suite == "prefill") {
+		return opts, false, fmt.Errorf("diagnostic controls require qsa-host-span with prefill; they cannot qualify a normal upgrade")
 	}
-	if opts.trace && (opts.suite != "short" && opts.suite != "prefill" || opts.control == "mmq-sum") {
-		return opts, false, fmt.Errorf("trace diagnostics require short or prefill, optionally qsa-host-span with prefill")
+	if opts.trace && (opts.suite != "short" && opts.suite != "prefill") {
+		return opts, false, fmt.Errorf("trace diagnostics require short or prefill")
 	}
 	if opts.diagnosticContinue && (operation != "check" || opts.suite != "short" || opts.control != "" || opts.trace) {
 		return opts, false, fmt.Errorf("--diagnostic-continue requires check with --suite short, without --control or --trace; it cannot qualify an upgrade")

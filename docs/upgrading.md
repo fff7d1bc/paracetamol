@@ -274,32 +274,32 @@ Review Ubuntu's `glslc`, SPIR-V headers, Vulkan loader, and Mesa RADV versions
 together. The shader compiler changes generated code at build time, while
 Mesa changes the runtime driver.
 
-### llama.cpp HIP MMQ compatibility refresh (2026-11-13)
+### llama.cpp HIP MMQ compatibility retirement (2026-11-25)
 
-The compatibility patch retains the pre-`8fc0376` floating-input auxiliary
-sum only in `quantize_mmq_q8_1`, for normal and scatter instantiations.
-Its `GGML_USE_HIP` guard applies to every HIP device, not only Strix Halo or
-Qwen4exp. Quantized activation bytes and scales stay unchanged. The scalar
-Q8_1 quantizer, newer few-row producer and non-HIP paths retain upstream's
-corrected behavior. F16 KV, model files, matrix precision, samplers and
-runtime settings are unchanged. There is no new switch or output filter.
+The temporary HIP MMQ activation-sum compatibility patch was retired with the
+`33aeb17-r83` refresh. The image now keeps upstream's corrected Q8_1 auxiliary
+sums; its source, patch list and image identity are recorded in the
+[refresh record](research/llama-cpp-refresh-2026-11-24.md). The old workaround
+reproduced the frozen replay only while it happened to pin a trajectory, and it
+no longer preserved that trajectory at `33aeb17`. Removing it is an
+upstream-following decision, not a finding that the corrected formula is
+inaccurate: the upstream reference measurements favour the correction, and the
+historical mechanism record found no wrong arithmetic.
 
-This is a temporary compatibility mitigation for an observed local
-execution-path regression, not a mathematical correction or evidence that
-upstream is wrong. Remove it only when the corrected HIP sum passes the
-unchanged replay, speculative and non-speculative gateway checks, numerical
-and state tests, populated long context and applicable hardware acceptance.
-Do not weaken exact-output or numerical gates to remove it. Results and
-coverage limits belong in the [hardware acceptance record](hardware-acceptance.md).
-
-The [dated refresh and investigation](research/upgrade-history.md#llamacpp-hip-mmq-compatibility-refresh-2026-11-13)
-preserve the accepted candidate's source identity, regression controls and
-coverage limits. Do not infer broader acceptance from a source build.
+The scoped consequence is the no-thinking completed-tool-call replay failure
+documented in the [refresh record](research/llama-cpp-refresh-2026-11-24.md)
+and [llama.cpp maintenance](llama-cpp-maintenance.md). Thinking, effort, tool
+and lifecycle routes remain required. The older
+[compatibility investigation](research/upgrade-history.md#llamacpp-hip-mmq-compatibility-refresh-2026-11-13)
+remains historical evidence; do not reintroduce the patch without a new
+reviewed source and its own acceptance.
 
 ### llama.cpp downstream patch ledger
 
-The current image carries fifteen patches. Four former corrections are now
+The current image carries fourteen patches. Four former corrections are now
 upstream and their local patches were retired after their removal gates passed.
+The temporary HIP MMQ activation-sum compatibility patch was retired on
+2026-11-25; see the [refresh record](research/llama-cpp-refresh-2026-11-24.md).
 The [contracts](#current-patch-contracts) below define scope and removal gates;
 the Containerfile owns exact application order.
 [Historical packaging and source reviews](research/upgrade-history.md) do not
@@ -322,8 +322,7 @@ protected behavior is fixed.
 | `hip-qwen4exp-qsa-kernels.patch` | Adds selected-key F16 QSA prefill and short-query kernels adapted from `halo-box/strix-llama.cpp` at `7a9196dad8b13b70fb3420886aadaf98fc09b849`. Dispatch requires exact `gfx1151` geometry. Canonical sorting and deduplication make attention independent of upstream top-k ordering. The Qwen4exp graph supplies selected IDs only when `PARACETAMOL_QWEN4EXP_QSA_KERNEL=1`; the entrypoint enables it by default only for Strix Halo ROCm. A container-level value of `0` disables it. | Upstream provides equivalent selected-key attention with the order-invariance and numerical operator tests, Flash-Next correctness, near-256K checks, and paired prefill gain intact, without changing older Qwen paths. |
 | `process-allocation-policy.patch` | Adds a native `--no-unified-memory` startup option. Preset inspection is pure, while the selected model process removes the inherited CUDA/HIP allocation variable before loading. | Upstream supports an equivalent per-model allocator opt-out without modifying sibling processes. Recheck ordinary models before and after a Flash-Next router switch. |
 | `hip-qwen4exp-graph-optimizations.patch` | Intersects upstream's visibility-filtered selected IDs with its shared causal/sequence mask, avoiding a dense per-layer selection mask. Uses upstream pooled-cache state rather than a private prefix or derived-key cache. Requires supported single-stream F16 geometry and both QSA switches. CPU fallback honors the intersection, and unsupported accelerators decline it. A container-level `PARACETAMOL_QWEN4EXP_QSA_GRAPH=0` disables this and the scoped pipeline fusions. | Upstream equivalents pass the independent selected-mask oracle, unsupported-layout fallback, populated state restore, near-256K retrieval and prefix reuse, and older-model/backend checks. Never silently substitute a private reduced-precision matrix path or persistent derived cache. |
-| `hip-qwen4exp-pipeline.patch` | Scoped Qwen4exp convolution, normalization/injection, expert routing/reduction and Q8 scheduling on `gfx1151`. Retains F16 KV and F32 residuals. The separate temporary MMQ compatibility patch below owns the auxiliary-sum exception. The injection dot product remains F32 with numerical reference tests. The 512/10 routing helper rejects invalid expert IDs in both passes and emits upstream tile descriptors, with independent bounds/map/guard fixtures. Selected MMQ shapes traverse those descriptors in folded row-major order without repacking or changing tile arithmetic. The convolution matcher recognizes current overlapping rollback windows and preserves their `SET_ROWS` stores. Unsupported shapes, precision overrides and unsafe fusions fall back. | Upstream equivalents pass the operator and fusion-lifetime checks, current rollback-window fixture and observed kernel activation, near-256K retrieval, state/cancellation screens, and older-model/backend regression checks. No BF16/F16 matrix or residual downcast belongs in this precision-preserving patch. |
-| `hip-mmq-activation-sum-compat.patch` | Temporarily retains the pre-`8fc0376` floating-input auxiliary sum in normal/scatter MMQ on all HIP devices. Scalar, non-HIP and newer few-row corrections remain. Quantized bytes and scales are unchanged. This is local numerical-trajectory compatibility, not a mathematical fix or general accuracy claim. | The corrected HIP sum passes the unchanged compact-graph replay, speculative and non-speculative gateway checks, numerical/state gates, populated long context and applicable hardware acceptance without oracle relaxation. |
+| `hip-qwen4exp-pipeline.patch` | Scoped Qwen4exp convolution, normalization/injection, expert routing/reduction and Q8 scheduling on `gfx1151`. Retains F16 KV and F32 residuals. Upstream owns the corrected Q8_1 auxiliary sums. The injection dot product remains F32 with numerical reference tests. The 512/10 routing helper rejects invalid expert IDs in both passes and emits upstream tile descriptors, with independent bounds/map/guard fixtures. Selected MMQ shapes traverse those descriptors in folded row-major order without repacking or changing tile arithmetic. The convolution matcher recognizes current overlapping rollback windows and preserves their `SET_ROWS` stores. Unsupported shapes, precision overrides and unsafe fusions fall back. | Upstream equivalents pass the operator and fusion-lifetime checks, current rollback-window fixture and observed kernel activation, near-256K retrieval, state/cancellation screens, and older-model/backend regression checks. No BF16/F16 matrix or residual downcast belongs in this precision-preserving patch. |
 | `topk-moe-boundaries.patch` | Uses the inclusive allocation-lifetime endpoint from Strix fork commit `f6ade7dc76c400067c2918b4132fede4198615cf`. Local bounds checks protect terminal and partial normalization groups in the same matcher. No kernel arithmetic or fusion eligibility is widened. | Upstream passes `test-topk-moe-lifetime.cpp` with actual dependency callbacks in all eight terminal/suffix cases, plus numerical top-k MoE and model-level checks. |
 | `hip-qwen4exp-decode.patch` | Fuses the single-token Qwen4exp convolution, q/k normalization, gates, recurrent update and weighted norm on exact `gfx1151`. Folds HC gates into the existing norm/injection fusion. Matches upstream's F32 normalization order and retains F16 KV and the existing QSA policy, with explicit shape, consumer, lifetime and alias guards. | An upstream equivalent passes the positive and fallback operator cases, actual model activation, populated state restore, near-256K requests and older-model controls while retaining the measured decode benefit. Do not substitute a post-only HC fusion that displaces the larger prefill fusion. |
 | `qwen4exp-mmq-scheduling.patch` | Local performance subset derived from `halo-box/strix-llama.cpp`: row-major traversal for the exact `gfx1151` 512-expert/10-used small-MoE geometry plus the Q8_0 prefetch path, combined with upstream #30022 stream-k/row-innermost behavior. No matrix precision, shadow-weight or residual downcast changes. | Removing it must keep the matched Qwen4Exp prefill comparison within the declared tolerance and pass the convolution rollback, numerical operator, state and populated-context checks. Do not replace it with a broader fork scheduling import. |

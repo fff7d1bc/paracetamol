@@ -151,7 +151,7 @@ normal performance images. Follow the
 [native gates](../../docs/testing-and-release.md#native-build-regression-gates)
 for expected cases, full-model state, cache types and applicable backend checks.
 Use the separate [trace/control protocol](trace.md) for dispatch/physical-span
-qualification, never for normal timing. MMQ/QSA source controls and real grader
+qualification, never for normal timing. source controls and real grader
 negative controls qualify detectors; compiling them alone does not qualify them.
 
 ## 4. Start, warm and inspect one ordinary gateway
@@ -244,6 +244,11 @@ authorized diagnostics may use `--suite lifecycle`, `coding`, `history` or
 `prefill` with the same explicit flags and fresh `build/campaign-diagnostic-*`
 paths after confirming safe prerequisites. They preserve their own evidence;
 they do not resume/repair `all`, erase its FAIL or waive a missing gate.
+
+Run the `prefill` diagnostic in its own gateway observation, or before
+`short`/`lifecycle` requests on the same gateway. The 32K cold retrieval case
+can change on the unchanged baseline when it follows earlier slot work; a
+fresh gateway restores it. Preserve such an ordering failure as evidence.
 
 Coding misses/output ceilings are REVIEW, with the fixed first attempt, repair
 and fresh seeds retained. Review matched attempts for deterioration; an inherited

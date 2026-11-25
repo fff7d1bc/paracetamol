@@ -80,7 +80,7 @@ func TestTraceRejectsUnknownSourceAndControl(t *testing.T) {
 			t.Fatal("unknown source accepted")
 		}
 	}
-	if _, _, err := composeTraceRecipe([]byte(controlProductionFixture()), "mmq-sum"); err == nil {
+	if _, _, err := composeTraceRecipe([]byte(controlProductionFixture()), "unknown"); err == nil {
 		t.Fatal("unknown control accepted")
 	}
 }

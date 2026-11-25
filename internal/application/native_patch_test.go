@@ -10,7 +10,7 @@ import (
 
 func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
 	const relative = "applications/llama-cpp/dflash-mtmd-position-gap.patch"
-	const digest = "c299f24df7c580ccbe013224dbba50c6adc64eaf513afff918c9f5d8cebce91d"
+	const digest = "ddc9e91065942fc7861dab10e0bc4d3c2e0da5f9b154c880d77e915425a06b5e"
 	patch, err := os.ReadFile("../../" + relative)
 	if err != nil {
 		t.Fatal(err)
@@ -57,12 +57,12 @@ func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
 		t.Fatal("native patch provenance label omits or reorders the late correction")
 	}
 	spec, ok := ByID(string(LlamaCPP))
-	if !ok || !strings.HasSuffix(spec.Image, "-e300919-r81") {
+	if !ok || !strings.HasSuffix(spec.Image, "-33aeb17-r83") {
 		t.Fatalf("native patch packaging must use its current image identity: %q", spec.Image)
 	}
 }
 
-func TestHIPMMQCompatibilityPackaging(t *testing.T) {
+func TestObsoleteStateCopyPatchAbsent(t *testing.T) {
 	read := func(path string) string {
 		t.Helper()
 		value, err := os.ReadFile("../../" + path)
@@ -73,26 +73,6 @@ func TestHIPMMQCompatibilityPackaging(t *testing.T) {
 	}
 	containerfile := read("Containerfile")
 	allowlist := read(".containerignore")
-	for _, name := range []string{
-		"hip-mmq-activation-sum-compat.patch",
-		"test-mmq-activation-sum.cpp",
-		"build-mmq-activation-sum-test.sh",
-	} {
-		path := "applications/llama-cpp/" + name
-		if !strings.Contains(allowlist, "\n!"+path+"\n") || !strings.Contains(containerfile, path) {
-			t.Errorf("missing build-context input %s", path)
-		}
-	}
-	for _, required := range []string{
-		"git apply --check /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch",
-		"git apply /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch",
-		"bash /opt/paracetamol/build-mmq-activation-sum-test.sh",
-		",hip-mmq-activation-sum-compat,",
-	} {
-		if !strings.Contains(containerfile, required) {
-			t.Errorf("missing HIP compatibility packaging %q", required)
-		}
-	}
 	if strings.Contains(containerfile, "quantized-kv-state-copy") || strings.Contains(allowlist, "quantized-kv-state-copy") {
 		t.Fatal("upstream-owned state-copy correction must not remain in the local build")
 	}

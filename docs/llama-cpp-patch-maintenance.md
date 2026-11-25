@@ -55,14 +55,14 @@ changing it; unrelated historical references are not active guards.
 | Application image reference and short-pin/`rN` suffix | [registry.go](../internal/application/registry.go); the native suffix assertion in [native_patch_test.go](../internal/application/native_patch_test.go) |
 | Build-context inputs | [.containerignore](../.containerignore) and explicit `COPY` instructions |
 | Frozen patch bytes, permitted subsets and packaging/ABI ordering | [native_patch_test.go](../internal/application/native_patch_test.go) and the current Containerfile guards |
-| MMQ/routing/rollback extraction, pin and region guards | `applications/llama-cpp/build-{mmq-activation-sum,routing,conv-rollback}-test.sh` and their fixtures |
+| Routing/convolution-rollback extraction, pin and region guards | `applications/llama-cpp/build-{routing,conv-rollback}-test.sh` and their fixtures |
 | MMQ scheduling and native/QSA operator fixtures | `applications/llama-cpp/qwen4exp-mmq-scheduling.patch`, the tracked native fixtures and the numerical manifest |
 | Matching-source native recipe, final-tree and fixture contracts | [native.go](../tools/llama-acceptance/native.go) and [native fragment](../tools/llama-acceptance/native.Containerfile.fragment) |
-| Frozen MMQ/QSA controls, mutation scope, owning-file and unaffected-library guards | [negative.go](../tools/llama-acceptance/negative.go) and [control fragment](../tools/llama-acceptance/negative.Containerfile.fragment) |
+| Frozen QSA control, mutation scope, owning-file and unaffected-library guards | [negative.go](../tools/llama-acceptance/negative.go) and [control fragment](../tools/llama-acceptance/negative.Containerfile.fragment) |
 | Owning-source/tree guards for dispatch and physical-span diagnostics | [trace.go](../tools/llama-acceptance/trace.go), [trace fragment](../tools/llama-acceptance/trace.Containerfile.fragment) and [trace protocol](../tools/llama-acceptance/trace.md) |
 | Current accepted baseline/open issues and third-party attribution | [llama.cpp maintenance](llama-cpp-maintenance.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
 
-The fixed `controlCommit`/`controlBaseTree` in `negative.go` guard both control
+The fixed `controlCommit`/`controlBaseTree` in `negative.go` guard control
 and trace preparation; its owning-file hashes and the trace fragment's
 `qwen4exp.cpp` digest are separate guards. Review recipe contracts with
 [native_test.go](../tools/llama-acceptance/native_test.go),
@@ -239,10 +239,9 @@ expectations are preserved only in the dated refresh record.
 | `hip-qwen4exp-qsa-kernels.patch` | [Numerical manifest](../tools/llama-acceptance/README.md#numerical-case-manifest): `QSA_ORDER` 9, `QSA_PREFILL` 10, `QSA_DECODE` 5; independent order/numerical oracles plus actual dispatch and normal-image populated-context/prefill comparison. |
 | `hip-qwen4exp-pipeline.patch` | `build-routing-test.sh` CPU oracle and extracted production helper; `QWEN_MOE_TILES` 26, `QWEN_MOE_REDUCE` 6, `QWEN_Q8_GROUP` 12, `QWEN_Q8_MMV` 23, convolution/HC groups in the manifest. Rollback fixture requires 40 cases/160 rounds on ROCm, followed by observed kernel activation, not just a safe fallback. |
 | `hip-qwen4exp-graph-optimizations.patch` | `QSA_INTERSECTION` 7, `QSA_END_BLOCK` 4, `QSA_MASKLESS` 7; independent selected-mask oracle, unsupported-layout fallback, populated restore/prefix reuse, older-model/backend checks and [dispatch/span protocol](../tools/llama-acceptance/trace.md). |
-| `hip-mmq-activation-sum-compat.patch` | `bash applications/llama-cpp/build-mmq-activation-sum-test.sh SOURCE_DIR build/NEW`: all three HIP/non-HIP layouts. Then unchanged compact replay, speculative/plain gateway, numerical/state and populated-context checks; applicability is all HIP devices. |
 | `topk-moe-boundaries.patch` | `test-topk-moe-lifetime`: eight cases with nonzero valid dependency callbacks; `test-backend-ops -b ROCm0 -o TOPK_MOE`, then model-level checks. See [native execution](../tools/llama-acceptance/README.md#execute-exported-probes). |
 | `hip-qwen4exp-decode.patch` | `QWEN_GDN_DECODE` 260, `QWEN_NARROW_NORM` 66, HC positive/fallback cases; check shapes, consumers, aliases/lifetimes, actual decode activation, state restore, older-model controls and matched normal-image decode timing. |
-| `qwen4exp-mmq-scheduling.patch` | `build-mmq-activation-sum-test.sh` plus the convolution fixture, `QWEN_MOE_TILES`/`QWEN_MOE_REDUCE`/`QWEN_Q8_GROUP`/`QWEN_Q8_MMV` operator cases, observed tensor paths where the schedule changed, and the matched 32K prefill comparison. Remove only if the matched tolerance and quality gates still pass without it. |
+| `qwen4exp-mmq-scheduling.patch` | The convolution fixture, `QWEN_MOE_TILES`/`QWEN_MOE_REDUCE`/`QWEN_Q8_GROUP`/`QWEN_Q8_MMV` operator cases, observed tensor paths where the schedule changed, and the matched 32K prefill comparison. Remove only if the matched tolerance and quality gates still pass without it. |
 | `server-speculative-metrics.patch` | Containerfile's `test-server-speculative-metrics.cpp` checks matching-source serialization. Recheck optional gateway `timings.draft_verif_steps` reporting; do not infer rounds from draft-token counts. |
 | `dflash-mtmd-position-gap.patch` | [Late native image checks](testing-and-release.md#tier-3-image-builds), policy/serializer reruns, image decode, identical/changed-image histories, actual prefix reuse and natural text recovery; distinguish MTMD tokens from M-RoPE positions. |
 
@@ -457,7 +456,6 @@ For every patch retain both digests even when unchanged; explain absent new valu
 | hip-qwen4exp-qsa-kernels.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | hip-qwen4exp-pipeline.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | hip-qwen4exp-graph-optimizations.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
-| hip-mmq-activation-sum-compat.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | topk-moe-boundaries.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | hip-qwen4exp-decode.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | qwen4exp-mmq-scheduling.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |

@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cuda/fattn-tile.cu b/ggml/src/ggml-cuda/fattn-tile.cu
-index accef6315a1b1adaebfd520454ab6df6640a7cd0..63f15118a6cfcb71c4c8e9ab3b50a5c6a38e7232 100644
+index accef63..63f1511 100644
 --- a/ggml/src/ggml-cuda/fattn-tile.cu
 +++ b/ggml/src/ggml-cuda/fattn-tile.cu
 @@ -11,7 +11,13 @@ void ggml_cuda_flash_attn_ext_tile(ggml_backend_cuda_context & ctx, ggml_tensor
@@ -48,7 +48,7 @@ index accef6315a1b1adaebfd520454ab6df6640a7cd0..63f15118a6cfcb71c4c8e9ab3b50a5c6
          case 320: {
              GGML_ASSERT(V->ne[0] == 256);
 diff --git a/ggml/src/ggml-cuda/fattn-tile.cuh b/ggml/src/ggml-cuda/fattn-tile.cuh
-index 177b2f0653bf9f1c754cbd15d5ecc53db635cb6e..59bf67d12ac9cb3a60f6806011c60c2776a5cee9 100644
+index 177b2f0..59bf67d 100644
 --- a/ggml/src/ggml-cuda/fattn-tile.cuh
 +++ b/ggml/src/ggml-cuda/fattn-tile.cuh
 @@ -479,14 +479,96 @@ static __device__ __forceinline__ void flash_attn_tile_load_tile(
@@ -452,10 +452,10 @@ index 177b2f0653bf9f1c754cbd15d5ecc53db635cb6e..59bf67d12ac9cb3a60f6806011c60c27
  extern DECL_FATTN_TILE_CASE( 64,  64);
  extern DECL_FATTN_TILE_CASE( 72,  72);
 diff --git a/ggml/src/ggml-cuda/fattn.cu b/ggml/src/ggml-cuda/fattn.cu
-index 10aa5af1586336f3da5bb9943de8c6730e252fc5..44572516767106626773c21bec54612f40d28d4a 100644
+index b37065c..f302d5b 100644
 --- a/ggml/src/ggml-cuda/fattn.cu
 +++ b/ggml/src/ggml-cuda/fattn.cu
-@@ -774,6 +774,17 @@ static best_fattn_kernel ggml_cuda_get_best_fattn_kernel(const int device, const
+@@ -778,6 +778,17 @@ static best_fattn_kernel ggml_cuda_get_best_fattn_kernel(const int device, const
                  }
              }
          } else {
@@ -474,7 +474,7 @@ index 10aa5af1586336f3da5bb9943de8c6730e252fc5..44572516767106626773c21bec54612f
                  return BEST_FATTN_KERNEL_VEC;
              }
 diff --git a/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq128-dv128.cu b/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq128-dv128.cu
-index 1da18105508acc35cf2013640ecf3b319944a139..b229c4d6e9ac45ca0000245fead303b523eda875 100644
+index 1da1810..b229c4d 100644
 --- a/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq128-dv128.cu
 +++ b/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq128-dv128.cu
 @@ -3,3 +3,5 @@
@@ -484,7 +484,7 @@ index 1da18105508acc35cf2013640ecf3b319944a139..b229c4d6e9ac45ca0000245fead303b5
 +DECL_FATTN_TILE_CASE_Q(128, 128, GGML_TYPE_Q4_0, GGML_TYPE_Q4_0);
 +DECL_FATTN_TILE_CASE_Q(128, 128, GGML_TYPE_Q8_0, GGML_TYPE_Q8_0);
 diff --git a/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq256-dv256.cu b/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq256-dv256.cu
-index bc65c723eca9df5323feb38c4a5c792ce31dafbc..c25ddd8064ee9c3334e39f6133bd0a913d2b17c2 100644
+index bc65c72..c25ddd8 100644
 --- a/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq256-dv256.cu
 +++ b/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq256-dv256.cu
 @@ -3,3 +3,5 @@
@@ -494,7 +494,7 @@ index bc65c723eca9df5323feb38c4a5c792ce31dafbc..c25ddd8064ee9c3334e39f6133bd0a91
 +DECL_FATTN_TILE_CASE_Q(256, 256, GGML_TYPE_Q4_0, GGML_TYPE_Q4_0);
 +DECL_FATTN_TILE_CASE_Q(256, 256, GGML_TYPE_Q8_0, GGML_TYPE_Q8_0);
 diff --git a/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq64-dv64.cu b/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq64-dv64.cu
-index 5caffac0467d880be9dcf5e7808f319f661f9808..da5e2a46ec39509837cd88f9edaec6b35fc95840 100644
+index 5caffac..da5e2a4 100644
 --- a/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq64-dv64.cu
 +++ b/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq64-dv64.cu
 @@ -3,3 +3,5 @@

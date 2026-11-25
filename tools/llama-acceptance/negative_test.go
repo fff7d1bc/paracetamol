@@ -20,11 +20,11 @@ func controlProductionFixture() string {
 	return s + "LABEL io.github.fff7d1bc.paracetamol.llama-cpp.patches=\"baseline\"\n"
 }
 
-func controlFixtureInputs() map[string]string {
-	return map[string]string{controlMMQPaths[0]: "2f07ceb5957bd26b5f0c14dfb9660d11e418baa72b6ddf760bc26926e1e703be", controlMMQPaths[1]: strings.Repeat("a", 64), controlMMQPaths[2]: strings.Repeat("b", 64)}
+func unexpectedControlInputs() map[string]string {
+	return map[string]string{"applications/llama-cpp/unrelated.patch": strings.Repeat("a", 64)}
 }
 
-func TestControlRecipeCurrentInputsAndTwoFixedMutations(t *testing.T) {
+func TestControlRecipeCurrentInputsAndFixedMutation(t *testing.T) {
 	root, err := project.Root()
 	if err != nil {
 		t.Fatal(err)
@@ -33,60 +33,37 @@ func TestControlRecipeCurrentInputsAndTwoFixedMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, control := range []string{"mmq-sum", "qsa-host-span"} {
-		inputs := map[string]string{}
-		if control == "mmq-sum" {
-			for _, path := range controlMMQPaths {
-				data, e := nativeReadInput(root, path)
-				if e != nil {
-					t.Fatal(e)
-				}
-				inputs[path] = hashBytes(data)
-			}
+	recipe, manifest, err := composeControlRecipe(production, negativeFragment, "qsa-host-span", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(recipe, production) || manifest.ProductionSHA256 != hashBytes(production) || manifest.GeneratedSHA256 != hashBytes(recipe) || manifest.FragmentSHA256 != hashBytes(negativeFragment) {
+		t.Fatal("lost current recipe identity")
+	}
+	if manifest.Control != "qsa-host-span" || manifest.SourceCommit != controlCommit || manifest.BaseTree != controlBaseTree {
+		t.Fatal(manifest)
+	}
+	for _, required := range []string{"FROM llama-builder AS llama-acceptance-control-builder", "FROM llama-cpp AS llama-acceptance-control", "ARG ACCEPTANCE_CONTROL_TREE", `test "$ACCEPTANCE_CONTROL_TREE" = "$(cat /opt/control/source-tree.txt)"`, identity.LabelNamespace + `.llama-acceptance.control="` + "qsa-host-span" + `"`, `diagnostic/` + "qsa-host-span", "unaffected-installed.sha256", "installed-layout.txt", "cmp /opt/control/evidence/unaffected-installed.sha256", "git write-tree > /opt/control/source-tree.txt"} {
+		if !bytes.Contains(recipe, []byte(required)) {
+			t.Fatalf("missing %s", required)
 		}
-		recipe, manifest, err := composeControlRecipe(production, negativeFragment, control, inputs)
-		if err != nil {
-			t.Fatal(err)
+	}
+	if strings.Contains(string(recipe), "@CONTROL@") || strings.Contains(string(recipe), "@MUTATION@") {
+		t.Fatal("unresolved placeholders")
+	}
+	for _, required := range []string{"--target llama --verbose", "cache_k->ne[2] <= 262140", "1\\t1\\tsrc/models/qwen4exp.cpp"} {
+		if !bytes.Contains(recipe, []byte(required)) {
+			t.Fatal(required)
 		}
-		if !bytes.HasPrefix(recipe, production) || manifest.ProductionSHA256 != hashBytes(production) || manifest.GeneratedSHA256 != hashBytes(recipe) || manifest.FragmentSHA256 != hashBytes(negativeFragment) {
-			t.Fatal("lost current recipe identity")
-		}
-		if manifest.Control != control || manifest.SourceCommit != controlCommit || manifest.BaseTree != controlBaseTree {
-			t.Fatal(manifest)
-		}
-		for _, required := range []string{"FROM llama-builder AS llama-acceptance-control-builder", "FROM llama-cpp AS llama-acceptance-control", "ARG ACCEPTANCE_CONTROL_TREE", `test "$ACCEPTANCE_CONTROL_TREE" = "$(cat /opt/control/source-tree.txt)"`, identity.LabelNamespace + `.llama-acceptance.control="` + control + `"`, `diagnostic/` + control, "unaffected-installed.sha256", "installed-layout.txt", "cmp /opt/control/evidence/unaffected-installed.sha256", "git write-tree > /opt/control/source-tree.txt"} {
-			if !bytes.Contains(recipe, []byte(required)) {
-				t.Fatalf("missing %s", required)
-			}
-		}
-		if strings.Contains(string(recipe), "@CONTROL@") || strings.Contains(string(recipe), "@MUTATION@") {
-			t.Fatal("unresolved placeholders")
-		}
-		if control == "mmq-sum" {
-			for _, required := range []string{"git apply --reverse --check", "--target ggml-hip --verbose", "MMQ activation-sum HIP compatibility CPU source check PASS", "Modified MMQ source unexpectedly passed compatibility policy", "expected-source-policy-rejection", "0\\t18\\tggml/src/ggml-cuda/quantize.cu"} {
-				if !bytes.Contains(recipe, []byte(required)) {
-					t.Fatal(required)
-				}
-			}
-			if !strings.Contains(string(recipe), `test "$(grep -c '^@@ ' /opt/control/evidence/mutation.diff)" = '3'`) {
-				t.Fatal("inverse compatibility patch must retain its three separate diff hunks")
-			}
-		} else {
-			for _, required := range []string{"--target llama --verbose", "cache_k->ne[2] <= 262140", "1\\t1\\tsrc/models/qwen4exp.cpp"} {
-				if !bytes.Contains(recipe, []byte(required)) {
-					t.Fatal(required)
-				}
-			}
-			if bytes.Contains(recipe[len(production):], []byte("qsa-prefill.cu")) {
-				t.Fatal("host control must not narrow HIP backend")
-			}
-		}
+	}
+	if bytes.Contains(recipe[len(production):], []byte("qsa-prefill.cu")) {
+		t.Fatal("host control must not narrow HIP backend")
 	}
 }
 
 func TestControlPreparationRejectsUnknownSourceAndModifiers(t *testing.T) {
 	valid := controlProductionFixture()
-	for _, control := range []string{"", "hip-only-span", "arbitrary", "mmq-sum;bad"} {
+	for _, control := range []string{"", "hip-only-span", "arbitrary", "qsa-host-span;bad"} {
 		if _, _, err := composeControlRecipe([]byte(valid), negativeFragment, control, nil); err == nil {
 			t.Fatal("unknown control accepted")
 		}
@@ -104,15 +81,7 @@ func TestControlPreparationRejectsUnknownSourceAndModifiers(t *testing.T) {
 			}
 		})
 	}
-	inputs := controlFixtureInputs()
-	inputs[controlMMQPaths[0]] = strings.Repeat("0", 64)
-	if _, _, err := composeControlRecipe([]byte(valid), negativeFragment, "mmq-sum", inputs); err == nil {
-		t.Fatal("wrong reverse patch accepted")
-	}
-	if _, _, err := composeControlRecipe([]byte(valid), negativeFragment, "mmq-sum", nil); err == nil {
-		t.Fatal("missing input accepted")
-	}
-	if _, _, err := composeControlRecipe([]byte(valid), negativeFragment, "qsa-host-span", controlFixtureInputs()); err == nil {
+	if _, _, err := composeControlRecipe([]byte(valid), negativeFragment, "qsa-host-span", unexpectedControlInputs()); err == nil {
 		t.Fatal("unneeded inputs accepted")
 	}
 	changed := append(append([]byte(nil), negativeFragment...), []byte("\nRUN true\n")...)
@@ -122,26 +91,20 @@ func TestControlPreparationRejectsUnknownSourceAndModifiers(t *testing.T) {
 }
 
 func TestControlGeneratedShellSyntax(t *testing.T) {
-	for _, control := range []string{"mmq-sum", "qsa-host-span"} {
-		inputs := map[string]string{}
-		if control == "mmq-sum" {
-			inputs = controlFixtureInputs()
-		}
-		recipe, _, err := composeControlRecipe([]byte(controlProductionFixture()), negativeFragment, control, inputs)
-		if err != nil {
-			t.Fatal(err)
-		}
-		instructions, err := nativeInstructions(recipe)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, instruction := range instructions {
-			if instruction[0] == "RUN" {
-				command := exec.Command("bash", "-n")
-				command.Stdin = strings.NewReader(instruction[1])
-				if output, err := command.CombinedOutput(); err != nil {
-					t.Fatalf("%s shell syntax: %s: %v", control, output, err)
-				}
+	recipe, _, err := composeControlRecipe([]byte(controlProductionFixture()), negativeFragment, "qsa-host-span", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	instructions, err := nativeInstructions(recipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, instruction := range instructions {
+		if instruction[0] == "RUN" {
+			command := exec.Command("bash", "-n")
+			command.Stdin = strings.NewReader(instruction[1])
+			if output, err := command.CombinedOutput(); err != nil {
+				t.Fatalf("%s shell syntax: %s: %v", instruction[1], output, err)
 			}
 		}
 	}

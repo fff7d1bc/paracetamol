@@ -8,7 +8,7 @@ operator cases for tile tails, layouts, grouped heads and recurrent snapshots.
 No model, cache precision, allocation policy or single-token decode change.
 
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cu b/ggml/src/ggml-cuda/gated_delta_net.cu
-index ae2374cbc..6cee2ccc3 100644
+index 5260300..99d5cbc 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cu
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cu
 @@ -4,6 +4,40 @@
@@ -51,8 +51,8 @@ index ae2374cbc..6cee2ccc3 100644
 +
  constexpr int gdn_cols_per_warp = 4;
  
- template <int S_v, bool KDA, bool keep_rs_t, int cols_per_warp = gdn_cols_per_warp>
-@@ -178,6 +212,171 @@ gated_delta_net_cuda(const float * q,
+ // replay: pending tokens to run before the new ones (see ggml_gated_delta_net_ext)
+@@ -273,6 +307,171 @@ gated_delta_net_cuda(const float * q,
      }
  }
  
@@ -221,15 +221,15 @@ index ae2374cbc..6cee2ccc3 100644
 +    }
 +}
 +
- template <bool KDA, bool keep_rs_t>
+ template <bool KDA, bool keep_rs_t, bool replay = false>
  static void launch_gated_delta_net(
          const float * q_d, const float * k_d, const float * v_d,
-@@ -205,6 +404,20 @@ static void launch_gated_delta_net(
+@@ -300,6 +499,20 @@ static void launch_gated_delta_net(
  
      const uint3 neqk1_magic = init_fastdiv_values(neqk1);
      const uint3 rq3_magic   = init_fastdiv_values(rq3);
-+    if constexpr (!KDA) {
-+        // Keep untested architectures on the existing kernel.
++    if constexpr (!KDA && !replay) {
++        // Keep untested architectures and the replay path on the existing kernel.
 +        if (gdn_use_strix_halo_tiled(ggml_cuda_get_device(), KDA, S_v, H, n_seqs, n_tokens)) {
 +            const dim3 tiled_grid(H, n_seqs, 2);
 +            const dim3 tiled_block(warp_size, 8, 1);
@@ -245,8 +245,8 @@ index ae2374cbc..6cee2ccc3 100644
  
      const ggml_cuda_kernel_launch_params launch_params = ggml_cuda_kernel_launch_params(grid_dims, block_dims, 0, stream);
      switch (S_v) {
-@@ -356,6 +569,11 @@ static void ggml_cuda_op_gated_delta_net_impl(
-     {
+@@ -489,6 +702,11 @@ static void ggml_cuda_op_gated_delta_net_impl(
+     if (!src_pend) {
          ggml_cuda_gdn_mma_args args = ggml_cuda_gdn_mma_args_from_tensor(dst);
          args.state_out = state_d;
 +        // Keep the accepted F32 tile for its exact Strix Halo geometry.
@@ -258,23 +258,20 @@ index ae2374cbc..6cee2ccc3 100644
              return;
          }
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 0d7a7ed81..55f4fdb84 100644
+index 772c9f0..dbf1427 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -11919,6 +11919,16 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -14159,6 +14159,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
      test_cases.emplace_back(new test_moe_reduce(2048, 15, 40, false, true));
      test_cases.emplace_back(new test_moe_reduce(2048, 16, 32, false, true));
  
 +    for (int nt : {15, 16, 17, 31, 32, 127, 512, 1024}) {
 +        for (bool permuted : {false, true}) {
-+            for (int snapshots : {1, 4}) {
-+                test_cases.emplace_back(new test_gated_delta_net(
-+                    GGML_TYPE_F32, 48, 128, nt, 1, 1, permuted, false, snapshots));
-+            }
++            test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 48, 128, nt, 1, 1, permuted));
 +        }
 +    }
 +    test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 16, 128, 32, 1, 3));
-+    test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 48, 128, 32, 1, 4));
++    test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 48, 128, 32, 1));
      test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 32, 128, 1, 1));
-     test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 32, 16, 1, 1));
-     test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 32, 16, 1, 1, 1, true, true));
+     for (bool keep : { true, false }) {
+         test_cases.emplace_back(new test_gated_delta_net_replay(4, 32,  4, 1, 1, false, 4, keep));

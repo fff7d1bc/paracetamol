@@ -356,6 +356,13 @@ Neither the checker nor comparison owns that transition.
 | `prefill` | Measured cold 32K prefill and a versioned multi-slot conditioning sequence followed by cold 16K work. |
 | `all` | All five families, starting with short and lifecycle checks and stopping further work after a deterministic failure. |
 
+Run `prefill` in its own gateway observation, or before `short`/`lifecycle`
+requests on the same gateway. The 32K cold retrieval case is sensitive to the
+preceding slot/request state: on the unchanged r81 baseline, running `prefill`
+after `short` changed `prefill-32k-cold` from PASS to a wrong-value sampled
+answer with an identical request, and a fresh gateway restored PASS. This is a
+kit-state requirement, not an engine-validation tolerance.
+
 Coding tasks use protocol `paracetamol.toy-coding.v2`: Go 32768 output
 tokens, Python 8192. The v1 identity used 8192 for both, which is below
 Qwen's xhigh thinking length on the Go prompts. The grader image label must
@@ -416,19 +423,17 @@ and complete source-update acceptance stay separate.
 
 ## Fixed diagnostic controls
 
-`prepare-control` preserves two deliberately changed source controls, not
-production options. `mmq-sum` removes the temporary HIP activation-sum
-compatibility policy; this does not assert that upstream arithmetic is wrong.
-`qsa-host-span` narrowly reduces the host matcher span while retaining the
-normal HIP backend and precision. Both require the exact reviewed production
-source/owning-file guards. A future refresh needs deliberate control review,
-not automatic replacement of hashes or relaxation until the control builds.
+`prepare-control` preserves one deliberately changed source control, not a
+production option. `qsa-host-span` narrowly reduces the host matcher span
+while retaining the normal HIP backend and precision. It requires the exact
+reviewed production source/owning-file guards. A future refresh needs
+deliberate control review, not automatic replacement of hashes or relaxation
+until the control builds.
 
-Prepare and build one control at a time. The following example selects
-`mmq-sum`; repeat with `CONTROL=qsa-host-span` for the other control:
+Prepare and build the control:
 
 ```bash
-CONTROL=mmq-sum
+CONTROL=qsa-host-span
 "$CHECKER" prepare-control --control "$CONTROL" \
   --out "build/control-$CONTROL-recipe"
 podman build --pull=never --layers --target llama-acceptance-control-builder \
@@ -500,8 +505,7 @@ With the inference prerequisites above and explicit reviewed `PROFILE` and
 This is the same production gateway/sampling path, not a control proxy. Warm
 the selected `MODEL`, inspect its exact gateway-owned container, set
 `CONTAINER_ID` and `IMAGE_ID=$CONTROL_IMAGE_ID`, and run the explicit diagnostic
-check. For MMQ use `--control mmq-sum --suite short`; for QSA use
-`--control qsa-host-span --suite prefill` and the same predeclared
+check. Use `--control qsa-host-span --suite prefill` and the same predeclared
 `--prefill-regression-percent` as its normal baseline. Supply the ordinary
 gateway/data/model/image/container and fresh output flags shown above.
 

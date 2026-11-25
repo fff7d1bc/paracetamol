@@ -9,7 +9,7 @@ mkdir -p -- "$3"
 output_dir=$(cd -- "$3" && pwd)
 # The fixture uses a private backend ABI and the current upstream rollback
 # graph. A new pin or a removed owning matcher needs deliberate fixture review.
-test "$(git -C "$source_dir" rev-parse HEAD)" = e300919cc704ddde3a8a8346a8714f57eeeee71b
+test "$(git -C "$source_dir" rev-parse HEAD)" = 33aeb17f85869279e3821f746bc645357139bc2c
 tail_source="$source_dir/ggml/src/ggml-cuda/conv-tail.cuh"
 graph_source="$source_dir/src/llama-graph.cpp"
 cuda_source="$source_dir/ggml/src/ggml-cuda/ggml-cuda.cu"

@@ -137,7 +137,7 @@ func TestInitializationCoverageAndPrefillWorkCannotBeOmitted(t *testing.T) {
 func TestDiagnosticControlNeverQualifiesNormalUpdate(t *testing.T) {
 	old, next := comparisonArms("short")
 	for i := range next {
-		next[i].Control, next[i].Backend.Control = "mmq-sum", "mmq-sum"
+		next[i].Control, next[i].Backend.Control = "qsa-host-span", "qsa-host-span"
 	}
 	status, messages := compareRuns(old, next)
 	if status != contract.Review || !strings.Contains(strings.Join(messages, " "), "Diagnostic") {

@@ -1337,3 +1337,20 @@ acceptance collapsed with both Q4_K_M and Q8_0. A future llama.cpp update that
 merges or materially changes DFlash2 is therefore a retest trigger, not
 permission to integrate it. Follow the snapshot's backend, context, quality,
 and fail-closed promotion gate before adding a managed preset.
+
+## llama.cpp 33aeb17 refresh and HIP MMQ workaround retirement (2026-11-25)
+
+The r83 refresh moves the upstream pin from `e300919` to
+`33aeb17f85869279e3821f746bc645357139bc2c` and applies fourteen rebased
+patches with patched tree `86116dba417f845ba928895ac77d6d1431ec76db`. The
+temporary HIP MMQ activation-sum compatibility patch and its build-time policy
+fixture are retired; upstream's corrected Q8_1 auxiliary sums are kept. The
+change follows upstream rather than proving the correction wrong: the
+historical controls found no wrong arithmetic and the reference measurements
+favour the correction, while the old workaround no longer preserved the frozen
+replay. The plain completed-tool-call replay with thinking off remains a
+scoped known failure (5/6); DFlash2 passes 12/12. The
+[refresh record](llama-cpp-refresh-2026-11-24.md) owns the gate results,
+evidence and revisit conditions. The r82 image and campaign are retained as
+intermediate evidence. Only `gfx1151` physical acceptance is covered; other
+classes remain deferred.

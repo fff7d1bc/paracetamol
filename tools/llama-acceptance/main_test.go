@@ -57,7 +57,7 @@ func TestOldRunSchemaIsNotRelabeledForNewCoverage(t *testing.T) {
 
 func TestTraceRunIsExplicitAndDiagnosticOnly(t *testing.T) {
 	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", "sha256:" + strings.Repeat("b", 64), "--data-dir", "/example/content", "--trace"}
-	for _, tail := range [][]string{{"--suite", "coding"}, {"--suite", "all", "--prefill-regression-percent", "10"}, {"--control", "mmq-sum"}} {
+	for _, tail := range [][]string{{"--suite", "coding"}, {"--suite", "all", "--prefill-regression-percent", "10"}, {"--control", "qsa-host-span"}} {
 		if _, _, err := parseRun("check", append(append([]string{}, base...), tail...), io.Discard); err == nil {
 			t.Fatalf("invalid trace campaign accepted: %v", tail)
 		}

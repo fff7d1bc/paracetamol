@@ -287,7 +287,7 @@ ROCm. They retain quantized matrix paths, F32 residuals and F16 KV cache.
 There is no mixed-math option to enable. The reduced-precision experiment is
 retired, so its historical rates do not describe the supported path.
 Implementation rationale and the temporary HIP compatibility patch are tracked
-in the [upgrade ledger](../upgrading.md#llamacpp-hip-mmq-compatibility-refresh-2026-11-13).
+in the [upgrade ledger](../upgrading.md#llamacpp-hip-mmq-compatibility-retirement-2026-11-25).
 Use the [hardware acceptance record](../hardware-acceptance.md) for measured
 workloads and correctness limits.
 

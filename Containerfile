@@ -3,7 +3,7 @@ ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.2-r1
 ARG UBUNTU_IMAGE=docker.io/library/ubuntu@sha256:66b8084a0d45bd4877992bd38e04b51bfa99bd57293364cb6391fb674771846e
 ARG ROCM_PACKAGE_INDEX=https://stable.repo.amd.com/rocm/whl-next/
 ARG ROCM_VERSION=10.2.0
-ARG LLAMA_CPP_COMMIT=e300919cc704ddde3a8a8346a8714f57eeeee71b
+ARG LLAMA_CPP_COMMIT=33aeb17f85869279e3821f746bc645357139bc2c
 
 FROM ${UBUNTU_IMAGE} AS content-tools
 
@@ -129,8 +129,6 @@ COPY applications/llama-cpp/hip-qwen4exp-graph-optimizations.patch \
     /opt/paracetamol/llama-hip-qwen4exp-graph-optimizations.patch
 COPY applications/llama-cpp/hip-qwen4exp-pipeline.patch \
     /opt/paracetamol/llama-hip-qwen4exp-pipeline.patch
-COPY applications/llama-cpp/hip-mmq-activation-sum-compat.patch \
-    /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch
 COPY applications/llama-cpp/topk-moe-boundaries.patch \
     /opt/paracetamol/llama-topk-moe-boundaries.patch
 COPY applications/llama-cpp/hip-qwen4exp-decode.patch \
@@ -139,8 +137,6 @@ COPY applications/llama-cpp/qwen4exp-mmq-scheduling.patch \
     /opt/paracetamol/llama-qwen4exp-mmq-scheduling.patch
 COPY applications/llama-cpp/process-allocation-policy.patch \
     /opt/paracetamol/llama-process-allocation-policy.patch
-COPY applications/llama-cpp/test-mmq-activation-sum.cpp \
-    applications/llama-cpp/build-mmq-activation-sum-test.sh /opt/paracetamol/
 RUN git init . && \
     git remote add origin https://github.com/ggml-org/llama.cpp.git && \
     git fetch --depth=1 origin "${LLAMA_CPP_COMMIT}" && \
@@ -165,16 +161,12 @@ RUN git init . && \
     git apply /opt/paracetamol/llama-hip-qwen4exp-pipeline.patch && \
     git apply --check /opt/paracetamol/llama-hip-qwen4exp-graph-optimizations.patch && \
     git apply /opt/paracetamol/llama-hip-qwen4exp-graph-optimizations.patch && \
-    git apply --check /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch && \
-    git apply /opt/paracetamol/llama-hip-mmq-activation-sum-compat.patch && \
     git apply --check /opt/paracetamol/llama-topk-moe-boundaries.patch && \
     git apply /opt/paracetamol/llama-topk-moe-boundaries.patch && \
     git apply --check /opt/paracetamol/llama-hip-qwen4exp-decode.patch && \
     git apply /opt/paracetamol/llama-hip-qwen4exp-decode.patch && \
     git apply --check /opt/paracetamol/llama-qwen4exp-mmq-scheduling.patch && \
     git apply /opt/paracetamol/llama-qwen4exp-mmq-scheduling.patch && \
-    bash /opt/paracetamol/build-mmq-activation-sum-test.sh \
-        /opt/llama.cpp /tmp/mmq-activation-sum-test && \
     rocm_root="$(rocm-sdk path --root)" && \
     site_packages="$(python -c \
         'import sysconfig; print(sysconfig.get_paths()["purelib"])')" && \
@@ -267,7 +259,7 @@ RUN git apply --check /opt/paracetamol/llama-server-speculative-metrics.patch &&
 COPY applications/llama-cpp/dflash-mtmd-position-gap.patch \
     /opt/paracetamol/llama-dflash-mtmd-position-gap.patch
 RUN printf '%s\n' \
-        'c299f24df7c580ccbe013224dbba50c6adc64eaf513afff918c9f5d8cebce91d  /opt/paracetamol/llama-dflash-mtmd-position-gap.patch' \
+        'ddc9e91065942fc7861dab10e0bc4d3c2e0da5f9b154c880d77e915425a06b5e  /opt/paracetamol/llama-dflash-mtmd-position-gap.patch' \
         | sha256sum -c - && \
     export GIT_OPTIONAL_LOCKS=0 \
         GIT_INDEX_FILE=/tmp/paracetamol-dflash-position-gap.index && \
@@ -286,7 +278,7 @@ RUN printf '%s\n' \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics && \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
-    test "$(git write-tree)" = 3feef8890541d6aea680114e71b56599841b268d
+    test "$(git write-tree)" = 86116dba417f845ba928895ac77d6d1431ec76db
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
@@ -334,8 +326,8 @@ LABEL org.opencontainers.image.title="Paracetamol llama.cpp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}" \
       io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="3feef8890541d6aea680114e71b56599841b268d" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,hip-mmq-activation-sum-compat,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,server-speculative-metrics,dflash-mtmd-position-gap" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="86116dba417f845ba928895ac77d6d1431ec76db" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,server-speculative-metrics,dflash-mtmd-position-gap" \
       io.github.fff7d1bc.paracetamol.gpu.targets="gfx1150,gfx1151,gfx1200,gfx1201"
 
 WORKDIR /data
