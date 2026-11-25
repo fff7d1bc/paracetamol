@@ -274,6 +274,25 @@ Review Ubuntu's `glslc`, SPIR-V headers, Vulkan loader, and Mesa RADV versions
 together. The shader compiler changes generated code at build time, while
 Mesa changes the runtime driver.
 
+### Source-update performance and tier gate
+
+Every source refresh runs the four cumulative tiers in
+[testing and release](testing-and-release.md#fast-development-loop-and-release-gate).
+Tier 0 is the fail-fast screen: host static/unit checks, `engine-smoke` and a
+128K `perf-smoke`. Tiers 1-3 add the short suite, one 128K observation per
+preset, lifecycle/coding, the ABBA performance comparison and finally the full
+campaign.
+
+The 128K gate is relative to the previous fully accepted image: plain and
+DFlash2 pp/s and decode must stay within 5% with at least two ABBA/BAAB
+observations per arm; the absolute floors are 500 pp/s and 5 tok/s. The
+accepted r83 baseline is plain 739.60 pp/s / 20.25 tok/s decode and DFlash2
+713.42 / 29.81 (130,852-token cold prompt, 64-token decode). The
+[baseline record](research/llama-cpp-performance-baseline-2026-11-25.md) owns
+the observations and limitations. A larger drop, a within-image spread above
+the tolerance or disagreeing order directions stops the update for
+investigation; do not move the baseline or relabel the result.
+
 ### llama.cpp HIP MMQ compatibility retirement (2026-11-25)
 
 The temporary HIP MMQ activation-sum compatibility patch was retired with the

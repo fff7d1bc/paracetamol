@@ -354,7 +354,9 @@ Neither the checker nor comparison owns that transition.
 | `coding` | CPU grader self-test and original Go/Python generated-code cases with the predeclared attempt policy below. |
 | `history` | Measured near-limit distributed retrieval, exact repeat, isolated edit and true appends preserving reasoning. |
 | `prefill` | Measured cold 32K prefill and a versioned multi-slot conditioning sequence followed by cold 16K work. |
-| `all` | All five families, starting with short and lifecycle checks and stopping further work after a deterministic failure. |
+| `perf` | One cold 128K prompt and a 64-token decode through the ordinary gateway; pp/s, decode tok/s and draft counters; absolute floors 500 pp/s and 5 tok/s. |
+| `perf-smoke` | Diagnostic Tier 0 variant of `perf` with an 8-token decode; it never qualifies an upgrade. |
+| `all` | All five functional families, starting with short and lifecycle checks and stopping further work after a deterministic failure. The `perf` suite is separate and is not included in `all`. |
 
 Run `prefill` in its own gateway observation, or before `short`/`lifecycle`
 requests on the same gateway. The 32K cold retrieval case is sensitive to the
@@ -362,6 +364,29 @@ preceding slot/request state: on the unchanged r81 baseline, running `prefill`
 after `short` changed `prefill-32k-cold` from PASS to a wrong-value sampled
 answer with an identical request, and a fresh gateway restored PASS. This is a
 kit-state requirement, not an engine-validation tolerance.
+
+`perf` is the 128K performance gate:
+
+```bash
+"$CHECKER" check --suite perf --perf-regression-percent 5   --gateway-url "$GATEWAY_URL" --container-id "$CONTAINER_ID"   --image-id "$IMAGE_ID" --data-dir "$DATA_DIR" --model "$MODEL"   --out build/campaign-<arm>-perf
+```
+
+It sends one calibrated 128K prompt (130,560-131,584 prompt tokens) with
+`cache_prompt:false`, temperature 0 and a 64-token decode. The case records
+`prompt_tokens`, `prompt_ms`, `prompt_tokens_per_second`, `generated_tokens`,
+`generated_ms`, `generated_tokens_per_second` and `cache_n`, and fails below
+500 pp/s or 5 tok/s. An output-limit finish at the declared decode budget is
+expected for this case, not an oracle failure; fewer than 8 generated tokens
+is BLOCKED.
+
+`compare` requires complete ABBA/BAAB blocks with at least two observations
+per arm. A candidate mean pp/s or decode rate more than the declared 5% below
+the accepted image is FAIL; a within-image spread above the tolerance or
+disagreeing order directions is REVIEW/BLOCKED, not acceptance. The accepted
+baseline observations are in the
+[performance baseline record](../../docs/research/llama-cpp-performance-baseline-2026-11-25.md).
+`perf-smoke` is the diagnostic 8-token Tier 0 variant; it is marked
+diagnostic and refused by `compare`.
 
 Coding tasks use protocol `paracetamol.toy-coding.v2`: Go 32768 output
 tokens, Python 8192. The v1 identity used 8192 for both, which is below
@@ -383,14 +408,17 @@ invented as zero. This is test preparation inside `check`, not hidden
 inference in `preflight` or the build. Lifecycle requires 18 cases and 21
 requests, including these four initialization cases.
 
-Saved gateway-run summaries use `paracetamol.llama-acceptance.v4`. Version 4
-adds the explicit non-qualifying diagnostic binding: a run created with
+Saved gateway-run summaries use `paracetamol.llama-acceptance.v5`. Version 5
+adds the 128K `perf`/`perf-smoke` suites, `perf_regression_percent` and the
+relative/absolute performance checks. Version 4 adds the explicit
+non-qualifying diagnostic binding: a run created with
 `--diagnostic-continue` records `diagnostic: true`, and the comparator refuses
 it. Version 3 binds the backend to the live gateway instance; version 2
 separated lifecycle coverage from history and made both mandatory in `all`.
-Earlier v1/v2/v3 results remain historical evidence; do not edit their schema
-or treat them as complete v4 coverage. The current comparator rejects them.
-Coding task and corpus identities have not been relaxed.
+Earlier v1-v4 results remain historical evidence; do not edit their schema or
+treat them as complete v5 coverage. The current comparator rejects them.
+Coding task and corpus identities have not been relaxed. The 128K prompt is a
+synthetic regression probe, not a task benchmark or a cross-hardware claim.
 Short checks also stop at their first non-PASS case. A truncated strict
 replay remains FAIL because natural completion is part of its oracle; it
 does not receive the coding screen's output-ceiling REVIEW classification.

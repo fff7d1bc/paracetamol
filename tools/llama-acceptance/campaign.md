@@ -58,6 +58,15 @@ the summary is marked, the command still exits non-zero on a failure, and
 `compare` refuses it. Use it to choose the next investigation, then run the
 normal fail-fast arms for the acceptance record.
 
+The accepted 128K performance baseline is the r83 image: plain 739.60 pp/s /
+20.25 tok/s decode, DFlash2 713.42 / 29.81, with a 5% relative gate and
+500 pp/s / 5 tok/s floors. A normal refresh uses the four cumulative tiers:
+Tier 0 `engine-smoke` + `perf-smoke` (<10 min), Tier 1 both presets' short
+suite and one 128K perf observation (<1 h), Tier 2 lifecycle/coding plus the
+ABBA perf comparison (<3 h), and Tier 3 the full campaign (<8 h). See
+[testing and release](../../docs/testing-and-release.md#fast-development-loop-and-release-gate)
+and the [baseline record](../../docs/research/llama-cpp-performance-baseline-2026-11-25.md).
+
 ## 2. Build one checker and one grader
 
 In the clean checker checkout, bootstrap without old `build/` artifacts:
@@ -244,6 +253,25 @@ authorized diagnostics may use `--suite lifecycle`, `coding`, `history` or
 `prefill` with the same explicit flags and fresh `build/campaign-diagnostic-*`
 paths after confirming safe prerequisites. They preserve their own evidence;
 they do not resume/repair `all`, erase its FAIL or waive a missing gate.
+
+`all` does not include the 128K `perf` suite. Run the gate separately for the
+baseline and candidate image:
+
+```bash
+"$CHECKER" check --gateway-url "$GATEWAY_URL" \
+  --container-id "$CONTAINER_ID" --image-id "$IMAGE_ID" \
+  --data-dir "$DATA_DIR" --model "$MODEL" --suite perf \
+  --perf-regression-percent 5 \
+  --out build/campaign-baseline-plain-perf-1
+```
+
+Use fresh `perf` observations for both presets and both images in an
+ABBA/BAAB order (at least two per arm), then `compare` the matching perf runs.
+The candidate mean pp/s and decode rate must stay within 5% of the accepted
+image; the case fails below 500 pp/s or 5 tok/s. A within-image spread above
+the tolerance or disagreeing order directions is REVIEW/BLOCKED, not an
+acceptance claim. The perf prompt is a cold 128K synthetic document with a
+64-token decode; it is not a task benchmark.
 
 Run the `prefill` diagnostic in its own gateway observation, or before
 `short`/`lifecycle` requests on the same gateway. The 32K cold retrieval case

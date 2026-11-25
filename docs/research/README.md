@@ -37,6 +37,9 @@ without the relevant acceptance checks.
 - [DFlash2 prefill after the refresh, 2026-11-25](llama-cpp-dflash2-prefill-2026-11-25.md)
   records the fast/slow-mode measurements, the rejected tiled-GDN and
   pending-store attempts and the replay-convolution residual.
+- [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
+  records the accepted r83 pp/s and decode observations, the 5% relative gate
+  and the four-tier fail-fast workflow.
 - [llama.cpp PR screening, 2026-11-22](llama-pr-screening-2026-11-22.md)
   records the post-r79 long-context/prefill baselines, the #32455 and #32224
   experiments, audits and non-carry decisions.

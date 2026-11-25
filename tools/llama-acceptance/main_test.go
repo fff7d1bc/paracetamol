@@ -32,7 +32,7 @@ func TestHelpAndSourceOnlyNeedNoGatewayOrPodman(t *testing.T) {
 
 func TestRunRequiresExplicitIdentityAndTimingTolerance(t *testing.T) {
 	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", "sha256:" + strings.Repeat("b", 64), "--data-dir", "/example/content"}
-	for _, tail := range [][]string{{"--suite", "mystery"}, {"--suite", "all"}, {"--suite", "prefill"}} {
+	for _, tail := range [][]string{{"--suite", "mystery"}, {"--suite", "all"}, {"--suite", "prefill"}, {"--suite", "perf"}} {
 		if _, _, err := parseRun("check", append(append([]string{}, base...), tail...), io.Discard); err == nil {
 			t.Fatalf("accepted %v", tail)
 		}
@@ -40,13 +40,22 @@ func TestRunRequiresExplicitIdentityAndTimingTolerance(t *testing.T) {
 	if _, _, err := parseRun("check", append(base, "--suite", "prefill", "--prefill-regression-percent", "10"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, err := parseRun("check", append(base, "--suite", "perf", "--perf-regression-percent", "5"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := parseRun("check", append(base, "--suite", "perf-smoke"), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := parseRun("check", append(base, "--suite", "perf-smoke", "--perf-regression-percent", "5"), io.Discard); err == nil {
+		t.Fatal("perf-smoke accepted a regression tolerance")
+	}
 	if _, _, err := parseRun("check", append(append([]string{}, base...), "--suite", "lifecycle"), io.Discard); err != nil {
 		t.Fatalf("standalone lifecycle suite should need neither a grader nor timing tolerance: %v", err)
 	}
 }
 
 func TestOldRunSchemaIsNotRelabeledForNewCoverage(t *testing.T) {
-	for _, version := range []string{"paracetamol.llama-acceptance.v1", "paracetamol.llama-acceptance.v2", "paracetamol.llama-acceptance.v3"} {
+	for _, version := range []string{"paracetamol.llama-acceptance.v1", "paracetamol.llama-acceptance.v2", "paracetamol.llama-acceptance.v3", "paracetamol.llama-acceptance.v4"} {
 		run := comparisonFixture("history", 0, false)
 		run.Schema = version
 		if err := validateObservation(run); err == nil {

@@ -125,24 +125,34 @@ model content or inference.
 
 ### Fast development loop and release gate
 
-Keep the complete source-update gate intact, but schedule it in three tiers so
-cheap deterministic checks run first and a known failure cannot hide the rest
-of the short suite:
+Keep the complete source-update gate intact, but schedule it in four
+cumulative tiers so a gross fault is visible in minutes:
 
-- **Tier A (minutes):** Tier 1, the matching-source native probes and image
-  label/library checks.
-- **Tier B (under one hour):** the short suite for both presets on the
-  baseline and candidate, plus one 32K prefill timing pair. When a known short
-  failure would stop the suite, the kit's explicit `--diagnostic-continue`
-  enumeration records every case; that run is marked diagnostic, remains
-  non-qualifying and is refused by `compare`.
-- **Tier C (under three hours after reviewed images exist):** lifecycle,
-  history, populated prefill, coding and the frozen baseline/candidate
-  comparison.
+- **Tier 0 fail-fast (under 10 minutes):** Tier 1 static/unit checks, the
+  source-only self-test, image label/startup checks, `engine-smoke`, and a
+  128K `perf-smoke` (pp/s plus an 8-token decode). The image/source build is
+  outside the budget; a failed build is immediate.
+- **Tier 1 fast (under one hour):** Tier 0 plus the short suite for plain and
+  DFlash2 with the diagnostic enumeration, one 128K `perf` observation per
+  preset and the 32K prefill continuity. One observation is informative, not
+  the relative gate.
+- **Tier 2 normal (under three hours):** Tier 1 plus lifecycle, coding and
+  the ABBA 128K `perf` comparison (two observations per arm) against the
+  previous fully accepted image. A mean pp/s or decode drop above 5% is FAIL;
+  a within-image spread above the tolerance or disagreeing order directions
+  is REVIEW/BLOCKED, not acceptance.
+- **Tier 3 slow (up to eight hours):** the full campaign, native operator/
+  state matrix, history/prefill near-limit cases, concurrency and applicable
+  cross-hardware checks. Release/cut-off evidence only.
 
-Image and source builds are tracked separately from the three-hour target. A
-tier boundary is a scheduling choice, not permission to drop required evidence
-or to relabel a FAIL.
+The 128K absolute floors are 500 pp/s and 5 tok/s. The synthetic prompt is a
+regression probe, not a task benchmark; task-dependent throughput and quality
+remain the coding and gateway suites. The accepted baseline observations are
+in the
+[128K performance baseline](research/llama-cpp-performance-baseline-2026-11-25.md).
+Image and source builds are tracked separately from the tier budgets. A tier
+boundary is a scheduling choice, not permission to drop required evidence or
+relabel a FAIL.
 
 Package-local Go tests cover catalog invariants, download command confinement,
 benchmark preparation, CLI resolution, profile detection,
@@ -855,8 +865,9 @@ acceptance requirements.
    endpoints, reasoning controls, speculative and non-speculative generation,
    and interruption cleanup. Run the kit's complete required production-path
    cases for regular Flash-Next plain and greedy DFlash2, its real CPU grader
-   self-test, and matched baseline/candidate comparisons with a predeclared
-   prefill tolerance. Keep matching-source numerical/state/operator fixtures
+   self-test, the 128K performance suite with its predeclared 5% relative
+   tolerance and absolute floors, and matched baseline/candidate comparisons
+   with a predeclared prefill tolerance. Keep matching-source numerical/state/operator fixtures
    and the benchmark matrix below for every affected backend or patch path.
 3. **Cross-architecture spot checks:** on each remaining applicable hardware
    class, run `doctor`, a tiny-model GPU smoke, and the smallest representative

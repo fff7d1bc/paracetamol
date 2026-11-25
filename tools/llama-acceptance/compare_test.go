@@ -58,6 +58,27 @@ func comparisonFixture(suite string, index int, candidate bool) summary {
 			}
 		}
 	}
+	if suite == "perf" {
+		s.PerfTolerance = 5
+		for i := range s.Cases {
+			if s.Cases[i].Name != "perf-128k" {
+				continue
+			}
+			s.Cases[i].Measurements = map[string]float64{
+				"cache_n":                     0,
+				"prompt_tokens":               131072,
+				"prompt_ms":                   180000,
+				"prompt_tokens_per_second":    131072.0 / 180.0,
+				"generated_tokens":            64,
+				"generated_ms":                1600,
+				"generated_tokens_per_second": 40,
+			}
+			if candidate {
+				s.Cases[i].Measurements["prompt_ms"] *= 0.95
+				s.Cases[i].Measurements["generated_ms"] *= 0.95
+			}
+		}
+	}
 	return s
 }
 
@@ -84,7 +105,7 @@ func changeCase(s *summary, name string, fn func(*contract.Result)) {
 }
 
 func TestComparisonMatchedCoverageAndCounterbalance(t *testing.T) {
-	for _, suite := range []string{"short", "lifecycle", "coding", "history", "prefill", "all"} {
+	for _, suite := range []string{"short", "lifecycle", "coding", "history", "prefill", "perf", "all"} {
 		t.Run(suite, func(t *testing.T) {
 			old, next := comparisonArms(suite)
 			status, messages := compareRuns(old, next)
@@ -92,6 +113,19 @@ func TestComparisonMatchedCoverageAndCounterbalance(t *testing.T) {
 				t.Fatalf("status=%s messages=%v", status, messages)
 			}
 		})
+	}
+}
+
+func TestPerfGateUsesFivePercentAndRequiresCounterbalance(t *testing.T) {
+	old, next := comparisonArms("perf")
+	if status, messages := compareRuns(old, next); status != contract.Pass {
+		t.Fatalf("matched perf arms failed: %s %v", status, messages)
+	}
+	for i := range next {
+		next[i].Cases[0].Measurements["prompt_ms"] *= 1.2
+	}
+	if status, messages := compareRuns(old, next); status != contract.Fail || !strings.Contains(strings.Join(messages, " "), "regression exceeds") {
+		t.Fatalf("20%% prompt regression did not fail: %s %v", status, messages)
 	}
 }
 

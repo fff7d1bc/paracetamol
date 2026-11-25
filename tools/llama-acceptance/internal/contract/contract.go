@@ -8,7 +8,7 @@ import (
 	"paracetamol/internal/gateway"
 )
 
-const Version = "paracetamol.llama-acceptance.v4"
+const Version = "paracetamol.llama-acceptance.v5"
 
 type Status string
 

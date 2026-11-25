@@ -54,6 +54,7 @@ type runOptions struct {
 	endpoint, model, output, keyFile, suite     string
 	containerID, imageID, dataRoot, graderImage string
 	prefillTolerance                            float64
+	perfTolerance                               float64
 }
 
 func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bool, error) {
@@ -64,12 +65,13 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "regular Flash-Next model or its -dflash2 control")
 	set.StringVar(&opts.output, "out", "", "new private directory below checkout build/")
 	set.StringVar(&opts.keyFile, "gateway-api-key-file", "", "absolute private gateway Bearer-key file")
-	set.StringVar(&opts.suite, "suite", "short", "short, lifecycle, coding, history, prefill or all")
+	set.StringVar(&opts.suite, "suite", "short", "short, lifecycle, coding, history, prefill, perf, perf-smoke or all")
 	set.StringVar(&opts.containerID, "container-id", "", "full ID of the already-running gateway-owned llama.cpp container")
 	set.StringVar(&opts.imageID, "image-id", "", "expected immutable backend image ID, not a tag")
 	set.StringVar(&opts.dataRoot, "data-dir", "", "explicit existing verified Paracetamol data root")
 	set.StringVar(&opts.graderImage, "grader-image", "", "locally built immutable CPU grading image ID (coding/all)")
 	set.Float64Var(&opts.prefillTolerance, "prefill-regression-percent", -1, "predeclared prefill tolerance from baseline variability; required for prefill/all")
+	set.Float64Var(&opts.perfTolerance, "perf-regression-percent", -1, "predeclared 128K size/timing tolerance; required for perf")
 	set.StringVar(&opts.control, "control", "", "diagnostic image only: qsa-host-span (prefill)")
 	set.BoolVar(&opts.trace, "trace", false, "explicit diagnostic trace image (short/prefill); never normal acceptance")
 	set.BoolVar(&opts.diagnosticContinue, "diagnostic-continue", false, "record every short case in an explicitly non-qualifying enumeration")
@@ -91,8 +93,11 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	if math.IsNaN(opts.prefillTolerance) || math.IsInf(opts.prefillTolerance, 0) {
 		return opts, false, fmt.Errorf("prefill tolerance must be finite")
 	}
+	if math.IsNaN(opts.perfTolerance) || math.IsInf(opts.perfTolerance, 0) {
+		return opts, false, fmt.Errorf("performance tolerance must be finite")
+	}
 	switch opts.suite {
-	case "short", "lifecycle", "coding", "history", "prefill", "all":
+	case "short", "lifecycle", "coding", "history", "prefill", "perf", "perf-smoke", "all":
 	default:
 		return opts, false, fmt.Errorf("unsupported suite %q", opts.suite)
 	}
@@ -100,6 +105,14 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 		if math.IsNaN(opts.prefillTolerance) || math.IsInf(opts.prefillTolerance, 0) || opts.prefillTolerance < 0 || opts.prefillTolerance > 100 {
 			return opts, false, fmt.Errorf("prefill/all requires --prefill-regression-percent in 0..100, chosen before running the candidate")
 		}
+	}
+	if opts.suite == "perf" {
+		if math.IsNaN(opts.perfTolerance) || math.IsInf(opts.perfTolerance, 0) || opts.perfTolerance < 0 || opts.perfTolerance > 100 {
+			return opts, false, fmt.Errorf("perf requires --perf-regression-percent in 0..100, chosen before running the candidate")
+		}
+	}
+	if opts.suite == "perf-smoke" && opts.perfTolerance >= 0 {
+		return opts, false, fmt.Errorf("perf-smoke is diagnostic only and does not take a regression tolerance")
 	}
 	if opts.control != "" && !(opts.control == "qsa-host-span" && opts.suite == "prefill") {
 		return opts, false, fmt.Errorf("diagnostic controls require qsa-host-span with prefill; they cannot qualify a normal upgrade")

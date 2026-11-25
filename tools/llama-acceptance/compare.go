@@ -19,6 +19,7 @@ import (
 	"paracetamol/internal/gateway"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/scenarios"
 )
 
 type paths []string
@@ -117,7 +118,7 @@ func loadSummary(dir string) (summary, error) {
 }
 
 func matchesPlan(final, planned summary) bool {
-	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Diagnostic == planned.Diagnostic && final.Control == planned.Control && final.Suite == planned.Suite && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
+	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Diagnostic == planned.Diagnostic && final.Control == planned.Control && final.Suite == planned.Suite && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && final.PerfTolerance == planned.PerfTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
 }
 
 func runCompare(args []string, stdout, stderr io.Writer) error {
@@ -216,7 +217,7 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 		if err != nil {
 			return contract.Blocked, []string{err.Error()}
 		}
-		if run.Schema != anchor.Schema || run.Suite != anchor.Suite || run.Model != anchor.Model || run.ToolSHA256 != anchor.ToolSHA256 || run.GraderImage != anchor.GraderImage || run.PrefillTolerance != anchor.PrefillTolerance || run.Inventory != anchor.Inventory || !equalJSON(run.Fixtures, anchor.Fixtures) || !equalJSON(run.Backend.Policy, anchor.Backend.Policy) || !equalJSON(run.Backend.Sampling, anchor.Backend.Sampling) || !equalJSON(run.Backend.Environment, anchor.Backend.Environment) || !equalJSON(arguments, anchorArguments) || !equalJSON(run.Backend.Artifacts, anchor.Backend.Artifacts) || run.Backend.Template != anchor.Backend.Template {
+		if run.Schema != anchor.Schema || run.Suite != anchor.Suite || run.Model != anchor.Model || run.ToolSHA256 != anchor.ToolSHA256 || run.GraderImage != anchor.GraderImage || run.PrefillTolerance != anchor.PrefillTolerance || run.PerfTolerance != anchor.PerfTolerance || run.Inventory != anchor.Inventory || !equalJSON(run.Fixtures, anchor.Fixtures) || !equalJSON(run.Backend.Policy, anchor.Backend.Policy) || !equalJSON(run.Backend.Sampling, anchor.Backend.Sampling) || !equalJSON(run.Backend.Environment, anchor.Backend.Environment) || !equalJSON(arguments, anchorArguments) || !equalJSON(run.Backend.Artifacts, anchor.Backend.Artifacts) || run.Backend.Template != anchor.Backend.Template {
 			return contract.Blocked, []string{"Fixture, tool, model, sampling, inventory, runtime policy or grading identity differs. These are not matched arms."}
 		}
 		if run.Backend.BootSession != anchor.Backend.BootSession || run.Backend.Kernel != anchor.Backend.Kernel || run.Backend.Firmware != anchor.Backend.Firmware || run.Backend.CPUProfile != anchor.Backend.CPUProfile || run.Backend.Profile != anchor.Backend.Profile || !equalJSON(run.Backend.RenderNodes, anchor.Backend.RenderNodes) || run.Backend.MemoryGuard != anchor.Backend.MemoryGuard {
@@ -278,6 +279,8 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 				return contract.Blocked, append(messages, "Prefill or cache-conditioning request bytes differ between observations.")
 			}
 		}
+	}
+	if anchor.Suite == "prefill" || anchor.Suite == "all" || anchor.Suite == "perf" {
 		if len(baseline) != len(candidate) || len(windows)%4 != 0 || len(baseline) < 2 {
 			return comparisonReview(result), append(messages, "Timing requires distinct observations in one or more complete ABBA or BAAB blocks.")
 		}
@@ -365,6 +368,60 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 			}
 		}
 	}
+	if anchor.Suite == "perf" {
+		if math.IsNaN(anchor.PerfTolerance) || math.IsInf(anchor.PerfTolerance, 0) || anchor.PerfTolerance < 0 || anchor.PerfTolerance > 100 {
+			return contract.Blocked, append(messages, "Performance comparison lacks a finite predeclared tolerance.")
+		}
+		tolerance := anchor.PerfTolerance
+		promptWork := caseByName(anchor, "perf-128k").Measurements["prompt_tokens"]
+		for _, run := range all {
+			if caseByName(run, "perf-128k").Measurements["prompt_tokens"] != promptWork {
+				return contract.Blocked, append(messages, "Performance prompt work differs between observations.")
+			}
+		}
+		metrics := []struct{ label, tokens, ms string }{
+			{"prompt processing", "prompt_tokens", "prompt_ms"},
+			{"generation", "generated_tokens", "generated_ms"},
+		}
+		for _, metric := range metrics {
+			oldRate, oldOK := metricRate(baseline, "perf-128k", metric.tokens, metric.ms)
+			newRate, newOK := metricRate(candidate, "perf-128k", metric.tokens, metric.ms)
+			if !oldOK || !newOK {
+				return contract.Blocked, append(messages, "Missing or invalid paired 128K performance timings.")
+			}
+			percent := (oldRate/newRate - 1) * 100
+			if math.IsNaN(percent) || math.IsInf(percent, 0) {
+				return contract.Blocked, append(messages, "Performance aggregation is nonfinite.")
+			}
+			messages = append(messages, fmt.Sprintf("128K %s: %.2f -> %.2f tokens/s, %.2f%% time/token change", metric.label, oldRate, newRate, percent))
+			if percent > tolerance {
+				result = contract.Fail
+				messages = append(messages, fmt.Sprintf("128K %s regression exceeds the predeclared %.2f%% tolerance. Investigate before accepting this update.", metric.label, tolerance))
+			}
+			spread := max(metricSpread(baseline, "perf-128k", metric.tokens, metric.ms), metricSpread(candidate, "perf-128k", metric.tokens, metric.ms))
+			if math.IsNaN(spread) || math.IsInf(spread, 0) {
+				return contract.Blocked, append(messages, "Performance variability calculation is nonfinite.")
+			}
+			if spread > tolerance {
+				result = comparisonReview(result)
+				messages = append(messages, fmt.Sprintf("128K %s: within-image timing spread %.2f%% exceeds the declared tolerance; repeat in a quieter window.", metric.label, spread))
+			} else if spread > 0 && math.Abs(percent) <= spread {
+				result = comparisonReview(result)
+				messages = append(messages, fmt.Sprintf("128K %s: within-image timing spread %.2f%% makes the pooled effect equivocal.", metric.label, spread))
+			}
+			for i := 0; i < len(windows); i += 4 {
+				first := metricPairEffect(windows[i], windows[i+1], "perf-128k", metric.tokens, metric.ms)
+				second := metricPairEffect(windows[i+2], windows[i+3], "perf-128k", metric.tokens, metric.ms)
+				if math.IsNaN(first) || math.IsInf(first, 0) || math.IsNaN(second) || math.IsInf(second, 0) {
+					return contract.Blocked, append(messages, "Paired performance effect is nonfinite.")
+				}
+				if first*second < 0 {
+					result = comparisonReview(result)
+					messages = append(messages, "128K "+metric.label+": the two order directions disagree; retain the observations for review.")
+				}
+			}
+		}
+	}
 	return result, messages
 }
 
@@ -410,6 +467,43 @@ func pairEffect(a, b observation, name string) float64 {
 	}
 	old, next := caseByName(a.run, name).Measurements, caseByName(b.run, name).Measurements
 	return ((next["prompt_ms"]/next["prompt_tokens"])/(old["prompt_ms"]/old["prompt_tokens"]) - 1) * 100
+}
+
+func metricRate(runs []summary, name, tokensField, msField string) (float64, bool) {
+	var tokens, milliseconds float64
+	for _, run := range runs {
+		item := caseByName(run, name)
+		if item.Status != contract.Pass {
+			return 0, false
+		}
+		t, m := item.Measurements[tokensField], item.Measurements[msField]
+		if !finitePositive(t) || !finitePositive(m) {
+			return 0, false
+		}
+		tokens += t
+		milliseconds += m
+	}
+	value := tokens / milliseconds * 1000
+	return value, finitePositive(value)
+}
+
+func metricSpread(runs []summary, name, tokensField, msField string) float64 {
+	lo, hi := math.Inf(1), 0.0
+	for _, run := range runs {
+		m := caseByName(run, name).Measurements
+		value := m[msField] / m[tokensField]
+		lo = min(lo, value)
+		hi = max(hi, value)
+	}
+	return (hi/lo - 1) * 100
+}
+
+func metricPairEffect(a, b observation, name, tokensField, msField string) float64 {
+	if a.candidate {
+		a, b = b, a
+	}
+	old, next := caseByName(a.run, name).Measurements, caseByName(b.run, name).Measurements
+	return ((next[msField]/next[tokensField])/(old[msField]/old[tokensField]) - 1) * 100
 }
 
 func finitePositive(value float64) bool {
@@ -560,6 +654,23 @@ func validateObservation(run summary) error {
 			}
 		}
 	}
+	if run.Suite == "perf" {
+		if math.IsNaN(run.PerfTolerance) || math.IsInf(run.PerfTolerance, 0) || run.PerfTolerance < 0 || run.PerfTolerance > 100 {
+			return fmt.Errorf("missing finite predeclared performance tolerance")
+		}
+		m := caseByName(run, "perf-128k").Measurements
+		t, ms := m["prompt_tokens"], m["prompt_ms"]
+		if t < scenarios.PerfPromptTokens-scenarios.PerfPromptSlack || t > scenarios.PerfPromptTokens+scenarios.PerfPromptSlack || math.Trunc(t) != t || ms <= 0 {
+			return fmt.Errorf("missing valid 128K prompt work/timing")
+		}
+		g, gms := m["generated_tokens"], m["generated_ms"]
+		if g < scenarios.PerfMinGeneratedTokens || g > 262144 || math.Trunc(g) != g || gms <= 0 {
+			return fmt.Errorf("missing valid 128K decode work/timing")
+		}
+		if m["cache_n"] != 0 {
+			return fmt.Errorf("128K performance request reused cached prompt work")
+		}
+	}
 	return nil
 }
 
@@ -578,9 +689,12 @@ func caseCoverage(run summary) (map[string]bool, map[string]bool, error) {
 		}
 	}
 	switch run.Suite {
-	case "short", "lifecycle", "coding", "history", "prefill", "all":
+	case "short", "lifecycle", "coding", "history", "prefill", "perf", "all":
 	default:
 		return nil, nil, fmt.Errorf("unknown comparison suite")
+	}
+	if run.Suite == "perf" {
+		add("perf-128k")
 	}
 	if run.Backend.Trace != "" {
 		if run.Backend.Trace != "qwen4exp.v1" || run.Suite != "short" && run.Suite != "prefill" {

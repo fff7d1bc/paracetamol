@@ -39,6 +39,7 @@ type summary struct {
 	Backend          backendEvidence   `json:"backend"`
 	GraderImage      string            `json:"grader_image,omitempty"`
 	PrefillTolerance float64           `json:"prefill_regression_percent"`
+	PerfTolerance    float64           `json:"perf_regression_percent"`
 	Evidence         map[string]string `json:"evidence_sha256,omitempty"`
 	Cases            []contract.Result `json:"cases"`
 	Error            string            `json:"error,omitempty"`
@@ -118,8 +119,9 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	if err != nil {
 		return err
 	}
-	record := summary{Schema: contract.Version, Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue, Cases: []contract.Result{}}
+	record := summary{Schema: contract.Version, Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue || opts.suite == "perf-smoke", Cases: []contract.Result{}}
 	record.PrefillTolerance = opts.prefillTolerance
+	record.PerfTolerance = opts.perfTolerance
 	record.Control = opts.control
 	if err := savePrivateJSON(filepath.Join(dir, "manifest.json"), record); err != nil {
 		return err
@@ -146,7 +148,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 		}
 		fmt.Fprintf(stdout, "%s  suite %s\nEvidence  %s\n", record.Status, opts.suite, dir)
 		if record.Diagnostic {
-			fmt.Fprintln(stdout, "Diagnostic enumeration only; this run cannot qualify an upgrade.")
+			fmt.Fprintln(stdout, "Diagnostic run only; this run cannot qualify an upgrade.")
 		}
 		if returnedErr == nil && record.Status != contract.Pass {
 			returnedErr = errIncomplete
@@ -231,6 +233,15 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	}
 	if opts.suite == "prefill" || opts.suite == "all" {
 		appendResults(scenarios.Prefill(ctx, options, call))
+	}
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	if opts.suite == "perf" {
+		appendResults(scenarios.Perf(ctx, options, call))
+	}
+	if opts.suite == "perf-smoke" {
+		appendResults(scenarios.PerfSmoke(ctx, options, call))
 	}
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -429,6 +440,12 @@ func (calls *resultCalls) call(ctx context.Context, name string, request map[str
 	}
 	if parentInterrupted && transportRank(kind) < transportRank(transport.Infrastructure) {
 		kind = transport.Infrastructure
+	}
+	if err != nil && kind == transport.OutputLimit && (name == "perf-128k" || name == "perf-smoke-128k") {
+		// The performance probe stops at its declared decode budget. The
+		// transport's output-limit classification is expected for this case
+		// and is not a scenario failure.
+		return response, nil
 	}
 	if kind != "" {
 		calls.mu.Lock()

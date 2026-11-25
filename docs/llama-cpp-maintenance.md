@@ -77,6 +77,15 @@ graph does not match the scoped convolution fusion. Plain prefill is flat. The
 records the matched measurements, the rejected tiled-GDN and pending-store
 attempts, and the follow-up scope.
 
+The accepted 128K baseline (r83) is plain 739.60 pp/s and 20.25 tok/s decode,
+DFlash2 713.42 pp/s and 29.81 tok/s decode, measured through the ordinary
+gateway with a 130,852-token cold prompt and a 64-token decode. The
+[baseline record](research/llama-cpp-performance-baseline-2026-11-25.md) owns
+the observations, spread, absolute floors and the 5% relative gate. A source
+update must compare an ABBA candidate run to this accepted image; a larger
+drop is a FAIL, and a catastrophic drop below 500 pp/s or 5 tok/s fails the
+case itself.
+
 The same date advanced the image to `e300919-r80` for copy-first decode. The
 llama.cpp source, the fifteen patch files and the compiled libraries are
 unchanged; r80 changes the managed entrypoint, the catalog and the acceptance
@@ -136,6 +145,7 @@ The following distinctions matter for the next investigation:
 | HIP MMQ sums | Upstream's corrected Q8_1 auxiliary sums are accepted in r83. The former compatibility patch was retired after the refresh reproduced the frozen replay effect without it and the pin no longer preserved the fixture. | No incorrect upstream arithmetic was demonstrated. The scoped no-thinking limitation is a numerical-trajectory near-tie, not a general accuracy verdict. |
 | No-thinking terminal tag | The **plain** completed-tool-call replay with thinking off can append `</think>` and repeat the value (5/6 in the r83 fast gate); DFlash2 passed 12/12. The content is still correct and terminates naturally; this is a scoped acceptance, not a general no-thinking quality claim. | Revisit if upstream changes the QSA/speculative path or a new structural symptom appears. Do not use the limitation to excuse a new failure in another route. |
 | DFlash2 prefill | r83 is about 4-5% below the r81 fast-mode 32K prefill and 4.8% at 100K (pp/s); plain 32K is flat and plain 100K is within the host fast/slow spread. The replay conv graph bypasses the fused conv path. | Extend the conv fusion to the replay graph or adopt an upstream replay-aware path; the tiled-GDN and pending-store attempts were measured no-gain. |
+| 128K performance | r83 baseline: plain 739.60 pp/s / 20.25 tok/s; DFlash2 713.42 / 29.81 (64-token decode). | A source update must stay within 5% of the accepted image with ABBA and above the 500 pp/s / 5 tok/s floors; see the [baseline record](research/llama-cpp-performance-baseline-2026-11-25.md). |
 | Convolution fallback | Upstream's overlapping rollback windows and `SET_ROWS` stopped matching the carried optimization. The adapted matcher restores the fast path and preserves stored state. | Future graph changes need matcher, lifetime and observed kernel-activation checks, even if the patch still applies. |
 | MoE scheduling | Folded traversal of upstream descriptors improves the measured prefill workload, including its Q5_1 tensors. | Packing and an extra outer kernel did not justify adoption. The later [J48/activation-prefetch screen](research/strix-llama-reverse-ablation.md) passes bounded numerical and replay checks but does not establish a repeatable speed gain. The full-fork performance comparison is held on its replay failure. |
 | Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | GPU poisoned-reset remains BLOCKED. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
