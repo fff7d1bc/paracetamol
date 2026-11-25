@@ -89,6 +89,12 @@ The five plain `off-replay` failures are the scoped acceptance below. No new
 failure class, no truncation outside the declared output budget, and no
 infrastructure, guard, reset or cleanup failure occurred.
 
+The DFlash2 32K prefill residual was investigated after this record. Matched
+fresh observations, the rejected tiled-GDN and pending-store attempts and the
+replay-convolution attribution are in the
+[DFlash2 prefill record](llama-cpp-dflash2-prefill-2026-11-25.md). The r83
+baseline is accepted with that residual; plain prefill is flat.
+
 ### Prefill ordering observation
 
 Running `prefill` after the short diagnostic on the same gateway changed

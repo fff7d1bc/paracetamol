@@ -1354,3 +1354,20 @@ scoped known failure (5/6); DFlash2 passes 12/12. The
 evidence and revisit conditions. The r82 image and campaign are retained as
 intermediate evidence. Only `gfx1151` physical acceptance is covered; other
 classes remain deferred.
+
+## DFlash2 prefill residual after the r83 refresh (2026-11-25)
+
+The r82 campaign's apparent 6% DFlash2 prefill regression was re-measured on
+fresh gateways and a direct one-slot harness. The r81 baseline is bimodal at
+about 42.2 or 44.7 s for the 32K prompt; r83 is consistently at the slow value
+(44.55-44.57 s). In the r84 tiled-GDN experiment the replay prefill selected the tiled
+kernel (a private diagnostic printed `keep=0 nrep0=0 ntok=2048 tiled=1`),
+and the r85 omission of the dead `keep=false` pending stores changed nothing.
+
+The residual is the replay convolution graph: it names a
+`CONT(transpose(concat))` as `qwen4exp_gdn_history`, while the scoped conv
+matcher requires the named node to be a time-first `CONCAT`, so the fused
+conv cannot fire under `rs_replay`. The tiled-GDN gate and store omission were
+performance-neutral and are not committed; r83 remains the accepted baseline.
+The [DFlash2 prefill record](llama-cpp-dflash2-prefill-2026-11-25.md) owns the
+measurements, evidence and follow-up scope.

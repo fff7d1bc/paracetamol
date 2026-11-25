@@ -34,6 +34,9 @@ without the relevant acceptance checks.
 - [llama.cpp refresh, 2026-11-24](llama-cpp-refresh-2026-11-24.md)
   records the `33aeb17-r83` source update, the fourteen remaining patches, the
   HIP MMQ workaround retirement and the scoped no-thinking limitation.
+- [DFlash2 prefill after the refresh, 2026-11-25](llama-cpp-dflash2-prefill-2026-11-25.md)
+  records the fast/slow-mode measurements, the rejected tiled-GDN and
+  pending-store attempts and the replay-convolution residual.
 - [llama.cpp PR screening, 2026-11-22](llama-pr-screening-2026-11-22.md)
   records the post-r79 long-context/prefill baselines, the #32455 and #32224
   experiments, audits and non-carry decisions.
