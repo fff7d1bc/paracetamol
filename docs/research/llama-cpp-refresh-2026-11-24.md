@@ -93,7 +93,8 @@ The DFlash2 32K prefill residual was investigated after this record. Matched
 fresh observations, the rejected tiled-GDN and pending-store attempts and the
 replay-convolution attribution are in the
 [DFlash2 prefill record](llama-cpp-dflash2-prefill-2026-11-25.md). The r83
-baseline is accepted with that residual; plain prefill is flat.
+baseline is accepted with that residual; plain 32K prefill is flat, and the
+record holds the 100K direct pp/s baseline and the DFlash2 100K residual.
 
 ### Prefill ordering observation
 

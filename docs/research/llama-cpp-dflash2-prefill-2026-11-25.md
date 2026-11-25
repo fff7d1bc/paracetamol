@@ -32,6 +32,24 @@ router preset) measured the baseline fast and r83 slow back to back, so the
 gap is image-specific, not only run order. Plain prefill remained flat in
 matched runs (r83 42,813.82 ms vs r81 42,960.75 ms, 0.34%).
 
+## 100K prefill throughput
+
+Direct one-slot harness, a 100,010-token prompt, one warm request then the
+measured cold prompt, ABBA per preset. The values are the server's
+`prompt_per_second`; both samples are shown with their mean.
+
+| Preset | r81 baseline (pp/s) | r83 (pp/s) | Mean delta |
+| --- | --- | --- | --- |
+| Plain | 789.8, 754.4 (772.1) | 764.4, 745.3 (754.8) | -2.2%, inside the host fast/slow spread |
+| DFlash2 | 788.8, 755.9 (772.3) | 739.6, 731.0 (735.3) | **-4.8%**; every candidate sample is below every baseline sample |
+
+The DFlash2 100K loss matches the 32K residual and the replay-convolution
+attribution. The plain 100K pair is inconclusive at this sample count; the
+matched 32K plain prefill was flat. `benchmark llama-cpp speculative` refuses
+this preset (stream-token-embedding with the reviewed depth-3 DFlash tuple),
+so these direct probes are the current 100K evidence. The four-request
+100K/ABBA and decode matrix remains deferred.
+
 ## Recovery attempts
 
 1. **Tiled GDN on the empty-pending replay prefill (r84).** The tiled kernel
