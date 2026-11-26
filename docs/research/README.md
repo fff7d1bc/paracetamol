@@ -41,6 +41,9 @@ without the relevant acceptance checks.
   records the time-first replay layout, its REVIEW 128K comparisons, the
   native replay fixture, observed kernel activation and the open four-slot
   full-batch path.
+- [Replay convolution multi-sequence fusion, 2026-11-26](llama-cpp-replay-conv-multiseq-2026-11-26.md)
+  records the four-sequence `nseq=4 ntok=512` attribution, the sequence-aware
+  matcher/kernel, the S=1/S=4 replay fixture and the r87 128K comparison.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

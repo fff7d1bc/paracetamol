@@ -945,8 +945,8 @@ The llama.cpp build also runs `build-conv-rollback-test.sh` in CPU-only mode.
 The fixture follows the pinned upstream overlapping-window/`SET_ROWS` graph
 and checks all rollback slots, including cells that must remain untouched.
 It deliberately fails on a different upstream pin until reviewed. Hardware
-acceptance runs its forty cases and 160 rounds, plus the two replay cases and
-eight replay rounds, against the actual final runtime libraries, checking
+acceptance runs its forty cases and 160 rounds, plus the four replay cases and
+sixteen replay rounds (one and four sequences), against the actual final runtime libraries, checking
 postallocation ROCm matcher eligibility and exact agreement with an unmarked
 reference. The replay cases require `deps=3` and bit-exact fused/unmarked
 output. Keep graph capture enabled.

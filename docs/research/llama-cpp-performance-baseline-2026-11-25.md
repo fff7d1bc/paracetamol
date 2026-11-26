@@ -26,6 +26,14 @@ host spread), so the r83 identity and numbers below remain the accepted
 baseline. See the
 [replay fusion record](llama-cpp-replay-conv-fusion-2026-11-25.md).
 
+The r87 multi-sequence follow-up was also measured against this anchor. The
+clean block measured DFlash2 prompt processing 695.00 -> 732.51 tok/s
+(-5.12% time/token) and generation 29.65 -> 29.76 tok/s (-0.38% time/token).
+The overall comparison is REVIEW because the short generation effect is
+inside its within-image spread, so this record's r83 numbers and identity
+remain the accepted baseline. See the
+[multi-sequence record](llama-cpp-replay-conv-multiseq-2026-11-26.md).
+
 ## Identity and condition
 
 | Item | Value |

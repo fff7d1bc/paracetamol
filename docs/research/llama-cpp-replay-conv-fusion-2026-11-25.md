@@ -107,14 +107,20 @@ replay path) was likewise REVIEW from host-mode variation.
   performance anchor remains the r83 values; the r86 observations are
   candidate evidence, not a moved baseline. A future source update still
   compares against the accepted image under the 5% ABBA rule.
-- The full 4-slot prompt-batch path remains open. A direct `--parallel 4`
-  diagnostic did not expose `build_conv_state_at` calls for full 2048-token
-  prompt ubatches, while `--parallel 1` did, and the managed child starts with
-  `--parallel 4`. The eligible replay shapes fuse, but the bulk of the managed
-  128K prompt still needs a graph-construction explanation before claiming the
-  historical 4.8% recovery.
+- The full 4-slot prompt-batch path was followed up in the
+  [multi-sequence record](llama-cpp-replay-conv-multiseq-2026-11-26.md): the
+  managed batch is `nseq=4 ntok=512`, and the r87 layout makes the replay
+  fusion sequence-aware. The r86 single-sequence observations remain the
+  evidence for this change.
 - The 32K/100K direct matrix was not repeated here; the 128K observations and
   the fixture/trace are the evidence for this change.
+
+## Follow-up (r87)
+
+The direct `--parallel 4` graph trace showed four-sequence 512-token replay
+batches. The matcher, direct kernel and replay builder were extended to
+`S` sequences; the normal concat-tail path and PLE stay single-sequence. See
+[replay convolution multi-sequence fusion](llama-cpp-replay-conv-multiseq-2026-11-26.md).
 
 ## Evidence
 

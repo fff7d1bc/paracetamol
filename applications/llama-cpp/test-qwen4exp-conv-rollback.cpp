@@ -197,7 +197,7 @@ struct fixture {
 struct replay_fixture {
     ggml_backend_t backend;
     bool scheduled;
-    const int C = 256, T = 256, H = 3, K = 8;
+    const int C = 256, T = 256, H = 3, K = 8, S;
     ggml_context * params = nullptr, * ctx = nullptr;
     ggml_backend_buffer_t inputs = nullptr, nodes = nullptr;
     ggml_backend_sched_t sched = nullptr;
@@ -205,27 +205,26 @@ struct replay_fixture {
     ggml_cgraph * graph = nullptr;
     int deps = 0, bad_deps = 0;
     std::vector<float> model, activations, weights;
-    replay_fixture(ggml_backend_t b, ggml_backend_t cpu_backend, bool sched_mode, bool marked)
-        : backend(b), scheduled(sched_mode) {
+    replay_fixture(ggml_backend_t b, ggml_backend_t cpu_backend, bool sched_mode, bool marked, int seqs)
+        : backend(b), scheduled(sched_mode), S(seqs) {
         params = ggml_init({2*1024*1024, nullptr, true});
         ctx = ggml_init({8*1024*1024, nullptr, true});
         require(params && ctx, "replay context allocation");
-        cache = ggml_new_tensor_2d(params, GGML_TYPE_F32, C, K);
-        x = ggml_new_tensor_3d(params, GGML_TYPE_F32, C, T, 1);
+        cache = ggml_new_tensor_3d(params, GGML_TYPE_F32, C, K, S);
+        x = ggml_new_tensor_3d(params, GGML_TYPE_F32, C, T, S);
         w = ggml_new_tensor_2d(params, GGML_TYPE_F32, 4, C);
-        ids = ggml_new_tensor_1d(params, GGML_TYPE_I32, H);
+        ids = ggml_new_tensor_2d(params, GGML_TYPE_I32, H, S);
         for (auto * t : {cache, x, w, ids}) ggml_set_input(t);
         inputs = ggml_backend_alloc_ctx_tensors(params, backend);
         require(inputs, "replay input allocation");
         graph = ggml_new_graph_custom(ctx, 256, false);
-        auto * hist = ggml_reshape_3d(ctx, cache, C, K, 1);
-        auto * win  = ggml_get_rows(ctx, hist, ids);
+        auto * win  = ggml_get_rows(ctx, cache, ids);
         state = ggml_cont(ctx, ggml_transpose(ctx, win));
         auto * cc = ggml_concat(ctx, state, ggml_transpose(ctx, x), 0);
         if (marked) ggml_set_name(cc, "qwen4exp_gdn_history");
         ggml_build_forward_expand(graph, cc);
-        auto * tail = ggml_view_2d(ctx, x, C, H, x->nb[1], (T-H)*x->nb[1]);
-        auto * dst  = ggml_view_3d(ctx, cache, C, H, 1, cache->nb[1], cache->nb[2], 0);
+        auto * tail = ggml_view_3d(ctx, x, C, H, S, x->nb[1], x->nb[2], (T-H)*x->nb[1]);
+        auto * dst  = ggml_view_3d(ctx, cache, C, H, S, cache->nb[1], cache->nb[2], 0);
         ggml_build_forward_expand(graph, ggml_cpy(ctx, tail, dst));
         out = ggml_silu(ctx, ggml_ssm_conv(ctx, cc, w));
         ggml_set_output(out);
@@ -278,14 +277,15 @@ struct replay_fixture {
     }
     std::vector<float> step(int round) {
         const int n_rep = round % 4;
-        std::vector<int32_t> index(H);
-        for (int i = 0; i < H; ++i) index[i] = n_rep + i;
+        std::vector<int32_t> index(H * S);
+        for (int s = 0; s < S; ++s) for (int h = 0; h < H; ++h)
+            index[s*H + h] = (n_rep + s + h) % K;
         activations.resize(ggml_nelements(x));
         for (size_t i = 0; i < activations.size(); ++i) activations[i] = float(int((i+round*23)%109)-54)/128.0f;
         ggml_backend_tensor_set(ids, index.data(), 0, ggml_nbytes(ids));
         ggml_backend_tensor_set(x, activations.data(), 0, ggml_nbytes(x));
-        for (int c = 0; c < C; ++c) for (int t = 0; t < H; ++t)
-            model[size_t(c) + size_t(C)*t] = activations[size_t(c) + size_t(C)*(T-H+t)];
+        for (int s = 0; s < S; ++s) for (int c = 0; c < C; ++c) for (int t = 0; t < H; ++t)
+            model[size_t(c) + size_t(C)*(t + K*s)] = activations[size_t(c) + size_t(C)*((T-H+t) + T*s)];
         const auto status = scheduled ? ggml_backend_sched_graph_compute(sched, graph) : ggml_backend_graph_compute(backend, graph);
         require(status == GGML_STATUS_SUCCESS, "replay graph compute");
         ggml_backend_synchronize(backend);
@@ -351,10 +351,12 @@ int main(int argc, char ** argv) {
         std::printf("CONV_ROLLBACK_SUMMARY cases=40 rounds=160 mode=%s PASS\n", cpu ? "CPU-policy-only" : "ROCm-matcher-required");
 
         // rs_replay time-first conv input: the fused and unmarked graphs must
-        // agree bit-exactly for every committed window position.
+        // agree bit-exactly for every committed window position, both for a
+        // single sequence and for the four-sequence batch split used by the
+        // managed four-slot server.
         int replay_cases = 0;
-        for (bool scheduled : {false, true}) {
-            replay_fixture fast(backend, cpu_backend, scheduled, true), reference(backend, cpu_backend, scheduled, false);
+        for (int seqs : {1, 4}) for (bool scheduled : {false, true}) {
+            replay_fixture fast(backend, cpu_backend, scheduled, true, seqs), reference(backend, cpu_backend, scheduled, false, seqs);
             for (int round = 0; round < 4; ++round) {
                 fast.inspect_matcher();
                 reference.inspect_matcher();
@@ -368,12 +370,12 @@ int main(int argc, char ** argv) {
                 const auto b = reference.step(round);
                 same(a,b,"replay fused/unmarked convolution bitexact");
             }
-            std::printf("CONV_REPLAY allocation=%s T=256 K=8 rounds=4 bitexact=1 matcher=%d deps=%d bad_deps=%d PASS\n",
-                scheduled ? "scheduler" : "persistent", cpu ? -1 : 1, fast.deps, fast.bad_deps);
+            std::printf("CONV_REPLAY allocation=%s S=%d T=256 K=8 rounds=4 bitexact=1 matcher=%d deps=%d bad_deps=%d PASS\n",
+                scheduled ? "scheduler" : "persistent", seqs, cpu ? -1 : 1, fast.deps, fast.bad_deps);
             ++replay_cases;
         }
-        require(replay_cases == 2, "replay case count");
-        std::printf("CONV_REPLAY_SUMMARY cases=2 rounds=8 mode=%s PASS\n", cpu ? "CPU-policy-only" : "ROCm-matcher-required");
+        require(replay_cases == 4, "replay case count");
+        std::printf("CONV_REPLAY_SUMMARY cases=4 rounds=16 mode=%s PASS\n", cpu ? "CPU-policy-only" : "ROCm-matcher-required");
     } catch (const std::exception & e) {
         std::fprintf(stderr, "CONV_ROLLBACK FAIL: %s\n", e.what());
         if (cpu_backend != backend) ggml_backend_free(cpu_backend);

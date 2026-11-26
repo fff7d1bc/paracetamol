@@ -175,7 +175,7 @@ These two programs require `ROCm0` internally. Check each exit status and
 retain its output before proceeding. Require eight passing lifetime cases
 with nonzero valid dependency callbacks, then
 `CONV_ROLLBACK_SUMMARY cases=40 rounds=160 mode=ROCm-matcher-required PASS`
-followed by `CONV_REPLAY_SUMMARY cases=2 rounds=8 mode=ROCm-matcher-required PASS`; each replay allocation mode must report
+followed by `CONV_REPLAY_SUMMARY cases=4 rounds=16 mode=ROCm-matcher-required PASS` for one and four sequences; each replay allocation mode must report
 `matcher=1 deps=3 bad_deps=0` and bit-exact fused/unmarked output.
 The convolution program's `--cpu` switch is not a substitute. A CPU result,
 zero cases, unexpected skipped cases or an unavailable ROCm backend cannot

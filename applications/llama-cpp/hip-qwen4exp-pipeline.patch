@@ -23,10 +23,10 @@ index b965134..2de1557 100644
              enum ggml_op_hint    hint);
 diff --git a/ggml/src/ggml-cuda/conv-tail.cuh b/ggml/src/ggml-cuda/conv-tail.cuh
 new file mode 100644
-index 0000000..ee43a71
+index 0000000..3ed9084
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/conv-tail.cuh
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,177 @@
 +#pragma once
 +#include "common.cuh"
 +
@@ -186,28 +186,30 @@ index 0000000..ee43a71
 +    return s == cc || (s && s->view_src == cc && s->view_offs == 0 && ggml_nelements(s) == ggml_nelements(cc) && ggml_is_contiguous(s));
 +}
 +
-+// concat src[1] is TRANSPOSE(view of x): x must be the whole contiguous storage of a [C, T] activation, whatever
-+// shape its producer gave it (qwen4exp's grouped norm leaves it [n_embd, hc, T]); C and T come from the transpose
-+static inline const ggml_tensor * ggml_cuda_conv_activation(const ggml_tensor * tr, int64_t & C, int64_t & T) {
++// concat src[1] is TRANSPOSE(view of x): x must be the whole contiguous storage of a [C, T, S] activation, whatever
++// shape its producer gave it (qwen4exp's grouped norm leaves it [n_embd, hc, T]); C, T and S come from the transpose
++static inline const ggml_tensor * ggml_cuda_conv_activation(const ggml_tensor * tr, int64_t & C, int64_t & T, int64_t & S) {
 +    if (!tr || tr->op != GGML_OP_TRANSPOSE || tr->type != GGML_TYPE_F32 || !tr->view_src || tr->view_offs != 0 ||
-+        tr->ne[2] != 1 || tr->ne[3] != 1) {
++        tr->ne[3] != 1) {
 +        return nullptr;
 +    }
 +    T = tr->ne[0];
 +    C = tr->ne[1];
++    S = tr->ne[2];
 +    const ggml_tensor * x = tr->view_src;
-+    if (x->type != GGML_TYPE_F32 || !ggml_is_contiguous(x) || ggml_nelements(x) != C * T ||
-+        tr->nb[1] != sizeof(float) || tr->nb[0] != (size_t) C * sizeof(float)) {
++    if (x->type != GGML_TYPE_F32 || !ggml_is_contiguous(x) || ggml_nelements(x) != C * T * S ||
++        tr->nb[1] != sizeof(float) || tr->nb[0] != (size_t) C * sizeof(float) ||
++        tr->nb[2] != (size_t) C * T * sizeof(float)) {
 +        return nullptr;
 +    }
 +    return x;
 +}
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cu b/ggml/src/ggml-cuda/gdn-conv.cu
 new file mode 100644
-index 0000000..3050112
+index 0000000..bb29f99
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cu
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,189 @@
 +#include "gdn-conv.cuh"
 +#include "conv-tail.cuh"
 +#include "unary.cuh"
@@ -230,6 +232,10 @@ index 0000000..3050112
 +        const float * __restrict__ w, float * __restrict__ y, const int C, const int T) {
 +    const int c  = blockIdx.x * 256 + threadIdx.x;
 +    const int t0 = blockIdx.y * TT;
++    const int64_t seq = blockIdx.z;
++    state += seq * 3 * C;
++    x += seq * C * T;
++    y += seq * C * T;
 +    if (c >= C) {
 +        return;
 +    }
@@ -275,18 +281,18 @@ index 0000000..3050112
 +    if (!st || !tr || st->type != GGML_TYPE_F32 || tr->type != GGML_TYPE_F32 || tr->op != GGML_OP_TRANSPOSE || !tr->view_src) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 3", i);
 +    }
-+    int64_t C = 0, T = 0;
-+    const ggml_tensor * x = ggml_cuda_conv_activation(tr, C, T);
++    int64_t C = 0, T = 0, S = 0;
++    const ggml_tensor * x = ggml_cuda_conv_activation(tr, C, T, S);
 +    if (!x) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 4", i);
 +    }
-+    if (st->ne[0] != 3 || st->ne[1] != C || st->ne[2] != 1 || st->ne[3] != 1 || !ggml_is_contiguous(st)) {
++    if (st->ne[0] != 3 || st->ne[1] != C || st->ne[2] != S || st->ne[3] != 1 || !ggml_is_contiguous(st)) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 5", i);
 +    }
-+    if (tr->ne[0] != T || tr->ne[1] != C || tr->ne[2] != 1 || tr->view_offs != 0) {
++    if (tr->ne[0] != T || tr->ne[1] != C || tr->ne[2] != S || tr->view_offs != 0) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 6", i);
 +    }
-+    if (cc->ne[0] != T + 3 || cc->ne[1] != C || cc->ne[2] != 1 || cc->ne[3] != 1 || !ggml_is_contiguous(cc) || T < 256 || C % 256 != 0) {
++    if (cc->ne[0] != T + 3 || cc->ne[1] != C || cc->ne[2] != S || cc->ne[3] != 1 || !ggml_is_contiguous(cc) || T < 256 || C % 256 != 0) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 7", i);
 +    }
 +
@@ -318,16 +324,23 @@ index 0000000..3050112
 +    if (conv < 0 || conv + 1 >= cgraph->n_nodes) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 10", i);
 +    }
++    // The direct kernel can serve several sequences, but only when no history
++    // tail is materialized from the concat: the tail-copy kernel remains
++    // single-sequence. The replay time-first graph copies its tail from x and
++    // therefore leaves tail_from at T + 3.
++    if (S > 1 && tail_from < T + 3) {
++        return ggml_cuda_conv_reject("gdn_conv", "check 10b", i);
++    }
 +    const ggml_tensor * cv = cgraph->nodes[conv];
 +    const ggml_tensor * w  = cv->src[1];
 +    if (cv->type != GGML_TYPE_F32 || cv->src[2] != nullptr || !w || w->type != GGML_TYPE_F32 || w->ne[0] != 4 || w->ne[1] != C ||
-+        !ggml_is_contiguous(w) || cv->ne[0] != C || cv->ne[1] != T || cv->ne[2] != 1 || cv->ne[3] != 1 || !ggml_is_contiguous(cv) ||
++        !ggml_is_contiguous(w) || cv->ne[0] != C || cv->ne[1] != T || cv->ne[2] != S || cv->ne[3] != 1 || !ggml_is_contiguous(cv) ||
 +        (cv->flags & GGML_TENSOR_FLAG_OUTPUT)) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 11", i);
 +    }
 +    const ggml_tensor * su = cgraph->nodes[conv + 1];
 +    if (su->op != GGML_OP_UNARY || ggml_get_unary_op(su) != GGML_UNARY_OP_SILU || su->src[0] != cv || su->type != GGML_TYPE_F32 ||
-+        !ggml_is_contiguous(su) || ggml_cuda_conv_readers(cgraph, conv + 1, cv, nullptr) != 1) {
++        su->ne[2] != S || !ggml_is_contiguous(su) || ggml_cuda_conv_readers(cgraph, conv + 1, cv, nullptr) != 1) {
 +        return ggml_cuda_conv_reject("gdn_conv", "check 12", i);
 +    }
 +    // Both dispatch points use this same decision. Never partially materialize
@@ -342,7 +355,7 @@ index 0000000..3050112
 +                !ggml_cuda_conv_input_untouched(cgraph, i+1, conv, input)) return false;
 +    }
 +    m.concat_idx = i; m.conv_idx = conv; m.x = x; m.state = st; m.concat = cc; m.w = w; m.out = cgraph->nodes[conv + 1];
-+    m.C = C; m.T = T; m.tail_from = std::max<int64_t>(0, tail_from);
++    m.C = C; m.T = T; m.S = S; m.tail_from = std::max<int64_t>(0, tail_from);
 +    return true;
 +}
 +
@@ -381,14 +394,14 @@ index 0000000..3050112
 +
 +void ggml_cuda_gdn_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m) {
 +    constexpr int TT = 128;
-+    dim3 grid((unsigned) (m.C / 256), (unsigned) ((m.T + TT - 1) / TT));
++    dim3 grid((unsigned) (m.C / 256), (unsigned) ((m.T + TT - 1) / TT), (unsigned) m.S);
 +    gdn_conv_direct_kernel<TT><<<grid, 256, 0, ctx.stream()>>>((const float *) m.state->data, (const float *) m.x->data,
 +        (const float *) m.w->data, (float *) m.out->data, (int) m.C, (int) m.T);
 +    CUDA_CHECK(cudaGetLastError());
 +}
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cuh b/ggml/src/ggml-cuda/gdn-conv.cuh
 new file mode 100644
-index 0000000..e5e3b6a
+index 0000000..54745f7
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cuh
 @@ -0,0 +1,18 @@
@@ -399,12 +412,12 @@ index 0000000..e5e3b6a
 +// the columns its tail copies read and one kernel computes the SiLU output straight from the history and x.
 +struct ggml_cuda_gdn_conv_match {
 +    int concat_idx = -1, conv_idx = -1;
-+    const ggml_tensor * x = nullptr;      // [C, T] F32 contiguous
-+    const ggml_tensor * state = nullptr;  // [3, C] F32 contiguous
-+    const ggml_tensor * concat = nullptr; // [T+3, C] F32
++    const ggml_tensor * x = nullptr;      // [C, T, S] F32 contiguous
++    const ggml_tensor * state = nullptr;  // [3, C, S] F32 contiguous
++    const ggml_tensor * concat = nullptr; // [T+3, C, S] F32
 +    const ggml_tensor * w = nullptr;      // [4, C] F32
-+    ggml_tensor * out = nullptr;          // SiLU output [C, T]
-+    int64_t C = 0, T = 0, tail_from = 0;
++    ggml_tensor * out = nullptr;          // SiLU output [C, T, S]
++    int64_t C = 0, T = 0, S = 1, tail_from = 0;
 +};
 +bool ggml_cuda_gdn_conv_match_at_concat(const ggml_cgraph * cgraph, int i, ggml_cuda_gdn_conv_match & m);
 +bool ggml_cuda_gdn_conv_match_at_conv(const ggml_cgraph * cgraph, int j, ggml_cuda_gdn_conv_match & m);
@@ -924,7 +937,7 @@ index 0000000..f31cadc
 +int  ggml_cuda_norm_rows_match_at(const ggml_cgraph * cgraph, int i, ggml_cuda_norm_gated_match & m);
 diff --git a/ggml/src/ggml-cuda/ple-conv.cu b/ggml/src/ggml-cuda/ple-conv.cu
 new file mode 100644
-index 0000000..6bf8604
+index 0000000..a128a36
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cu
 @@ -0,0 +1,328 @@
@@ -1046,9 +1059,9 @@ index 0000000..6bf8604
 +    if (!st || !tr || st->type != GGML_TYPE_F32 || tr->type != GGML_TYPE_F32 || tr->op != GGML_OP_TRANSPOSE || !tr->view_src) {
 +        return ggml_cuda_conv_reject("ple_conv", "check 3", i);
 +    }
-+    int64_t C = 0, T = 0;
-+    const ggml_tensor * x = ggml_cuda_conv_activation(tr, C, T);
-+    if (!x) {
++    int64_t C = 0, T = 0, S = 1;
++    const ggml_tensor * x = ggml_cuda_conv_activation(tr, C, T, S);
++    if (!x || S != 1) {
 +        return ggml_cuda_conv_reject("ple_conv", "check 4", i);
 +    }
 +    constexpr int K = 4, DIL = 3, H = (K - 1) * DIL;
@@ -1731,7 +1744,7 @@ index cc31bec..9233d84 100644
      const int32_t hint_i32 = (int32_t) hint;
  
 diff --git a/src/models/delta-net-base.cpp b/src/models/delta-net-base.cpp
-index f05bd8c..208faa9 100644
+index f05bd8c..633328b 100644
 --- a/src/models/delta-net-base.cpp
 +++ b/src/models/delta-net-base.cpp
 @@ -98,7 +98,8 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
@@ -1744,7 +1757,7 @@ index f05bd8c..208faa9 100644
      const auto * mctx_cur = inp->mctx;
  
      const auto kv_head = mctx_cur->get_head();
-@@ -132,18 +133,38 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
+@@ -132,18 +133,39 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
      ggml_tensor * win_cols = n_conv == inp->rep_cols_r->ne[0] ? inp->rep_cols_r : inp->rep_cols_p;
      GGML_ASSERT(win_cols && win_cols->ne[0] == n_conv);
  
@@ -1769,7 +1782,7 @@ index f05bd8c..208faa9 100644
 +    // tail is exactly the last n_conv columns of x; the channels-first replay
 +    // layout is otherwise faster for the unfused transpose.
 +    const bool fuse_layout = time_first && n_dst == n_conv &&
-+        n_conv == 3 && channels % 256 == 0 && n_seqs == 1 && n_seq_tokens >= 256 &&
++        n_conv == 3 && channels % 256 == 0 && n_seq_tokens >= 256 &&
 +        x->type == GGML_TYPE_F32 && ggml_is_contiguous(x);
 +
 +    if (fuse_layout) {
@@ -1779,7 +1792,8 @@ index f05bd8c..208faa9 100644
 +        // the tail copy does not read the concat, so expand it first to keep
 +        // the concat -> conv order the matcher scans
 +        ggml_build_forward_expand(gf, conv_input);
-+        tail = ggml_view_2d(ctx0, x, channels, n_dst, x->nb[1], (n_seq_tokens - n_dst)*x->nb[1]);
++        tail = ggml_view_3d(ctx0, x, channels, n_dst, n_seqs, x->nb[1], x->nb[2],
++                (n_seq_tokens - n_dst)*x->nb[1]);
 +    } else {
 +        // [channels, n_conv + n_seq_tokens]: the window after the kept pending tokens, then the new tokens
 +        // (built channels first, a transposed concat is much slower than a concat and a transpose)
@@ -1825,7 +1839,7 @@ index b292977..72a9d20 100644
          ggml_tensor * build_inp_ple(
    const llama_memory_hybrid_idx_context * mctx_hyb);
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index a5e4364..deb42fb 100644
+index a5e4364..b70e80f 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
 @@ -368,11 +368,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
@@ -1932,7 +1946,7 @@ index a5e4364..deb42fb 100644
 +        // policy; other replay users keep the upstream channels-first path.
 +        const char * qsa_graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
 +        const bool fuse_layout = time_first && qsa_graph && qsa_graph[0] == '1' && qsa_graph[1] == '\0' &&
-+            state_cols == 3 && channels % 256 == 0 && ubatch.n_seqs == 1 && ubatch.n_seq_tokens >= 256 &&
++            state_cols == 3 && channels % 256 == 0 && ubatch.n_seq_tokens >= 256 &&
 +            conv_states_all->type == GGML_TYPE_F32 && x->type == GGML_TYPE_F32 && ggml_is_contiguous(x);
 +        return build_conv_state_replay(inp, conv_states_all, x, state_cols, channels, il, nullptr, 0, fuse_layout);
      }
