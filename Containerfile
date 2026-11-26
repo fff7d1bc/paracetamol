@@ -278,7 +278,7 @@ RUN printf '%s\n' \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics && \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
-    test "$(git write-tree)" = 86116dba417f845ba928895ac77d6d1431ec76db
+    test "$(git write-tree)" = 3a481a5ec2995dee00b37219f74e2a57e8088acf
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
@@ -326,7 +326,7 @@ LABEL org.opencontainers.image.title="Paracetamol llama.cpp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}" \
       io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="86116dba417f845ba928895ac77d6d1431ec76db" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="3a481a5ec2995dee00b37219f74e2a57e8088acf" \
       io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,server-speculative-metrics,dflash-mtmd-position-gap" \
       io.github.fff7d1bc.paracetamol.gpu.targets="gfx1150,gfx1151,gfx1200,gfx1201"
 

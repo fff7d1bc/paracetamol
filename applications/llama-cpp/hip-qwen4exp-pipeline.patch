@@ -1,37 +1,3 @@
-Precision-preserving Qwen4exp pipeline and Q8 scheduling adapted from the
-MIT-licensed halo-box/strix-llama.cpp snapshot
-7a9196dad8b13b70fb3420886aadaf98fc09b849. The retired private graph patch
-contributed the scoped Q8 prefetch and small MoE tiles now collected here.
-No shadow weights, BF16/F16 matrix mode or residual downcast is included.
-
-HC and narrow-row RMS fusions follow upstream's aligned float4 F32
-reduction tree. Scalar or unsupported layouts fall back instead of silently
-changing normalization order. Keep this compatibility when removing an
-independent decode optimization.
-
-The rebase retains explicit F32 injection ordering across upstream's hc_mix
-output struct and excludes fused MoE gate/up inputs from private small tiles.
-
-The 512-expert routing helper also carries the invalid-ID bounds checks from
-Strix PR 227 at 575da5169e2fe0c587cbdced32f41174a7316ff2 (MIT). Both
-histogram and scatter skip IDs outside [0, 512); valid routing, the serial
-prefix scan and dispatch remain unchanged. Skipped inverse-map entries and
-unused compact tails remain untouched rather than receiving invented rows.
-
-Convolution tail materialization also recognizes upstream rollback stores:
-overlapping [H, Kw, C, 1] windows feed SET_ROWS without skipping the store.
-Keep unknown-reader rejection, direct-input write guards and allocation
-dependencies intact; legacy tail views remain supported. Numerical operator
-checks alone cannot detect lost fusion after a graph-shape change. The
-current-window fixture checks postallocation matcher eligibility and rollback
-contents; normal graph-enabled model traces verify actual kernel activation.
-
-Small-MoE scheduling retains upstream descriptors and per-tile arithmetic,
-using output-row-first folded traversal only for guarded gfx1151 512-expert /
-10-used shapes. Empty seams cannot terminate traversal because later records
-may still contain expert tails. Maintained cases include multiple K chunks
-and current projection dimensions.
-
 diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
 index b965134..2de1557 100644
 --- a/ggml/include/ggml.h
@@ -1764,8 +1730,102 @@ index cc31bec..9233d84 100644
  
      const int32_t hint_i32 = (int32_t) hint;
  
+diff --git a/src/models/delta-net-base.cpp b/src/models/delta-net-base.cpp
+index f05bd8c..208faa9 100644
+--- a/src/models/delta-net-base.cpp
++++ b/src/models/delta-net-base.cpp
+@@ -98,7 +98,8 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
+         int64_t              channels,
+         int                  il,
+         ggml_tensor *        hist_rows,
+-        int64_t              blk) {
++        int64_t              blk,
++        bool                 time_first) {
+     const auto * mctx_cur = inp->mctx;
+ 
+     const auto kv_head = mctx_cur->get_head();
+@@ -132,18 +133,38 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
+     ggml_tensor * win_cols = n_conv == inp->rep_cols_r->ne[0] ? inp->rep_cols_r : inp->rep_cols_p;
+     GGML_ASSERT(win_cols && win_cols->ne[0] == n_conv);
+ 
+-    // [channels, n_conv + n_seq_tokens]: the window after the kept pending tokens, then the new tokens
+-    // (built channels first, a transposed concat is much slower than a concat and a transpose)
+-    ggml_tensor * cols = ggml_concat(ctx0, ggml_get_rows(ctx0, hist, win_cols), x, 1);
+-
+-    ggml_tensor * conv_input = ggml_cont(ctx0, ggml_transpose(ctx0, cols));
+-    cb(conv_input, "conv_input", il);
+-
+     // keep: the new tokens stay pending behind the committed window, else commit the last n_conv columns
+     const int64_t n_dst = rs_replay_keep(cparams, n_seq_tokens) ? n_conv + n_seq_tokens : n_conv;
+ 
+-    ggml_tensor * tail = ggml_view_3d(ctx0, cols, channels, n_dst, n_seqs, cols->nb[1], cols->nb[2],
+-            (n_conv + n_seq_tokens - n_dst)*cols->nb[1]);
++    ggml_tensor * win = ggml_get_rows(ctx0, hist, win_cols);
++    ggml_tensor * conv_input = nullptr;
++    ggml_tensor * tail = nullptr;
++
++    // The fused convolution matches concat(history, x^T) directly. Build that
++    // time-first layout only when the caller asked for it and the committed
++    // tail is exactly the last n_conv columns of x; the channels-first replay
++    // layout is otherwise faster for the unfused transpose.
++    const bool fuse_layout = time_first && n_dst == n_conv &&
++        n_conv == 3 && channels % 256 == 0 && n_seqs == 1 && n_seq_tokens >= 256 &&
++        x->type == GGML_TYPE_F32 && ggml_is_contiguous(x);
++
++    if (fuse_layout) {
++        ggml_tensor * state = ggml_cont(ctx0, ggml_transpose(ctx0, win));
++        conv_input = ggml_concat(ctx0, state, ggml_transpose(ctx0, x), 0);
++        cb(conv_input, "conv_input", il);
++        // the tail copy does not read the concat, so expand it first to keep
++        // the concat -> conv order the matcher scans
++        ggml_build_forward_expand(gf, conv_input);
++        tail = ggml_view_2d(ctx0, x, channels, n_dst, x->nb[1], (n_seq_tokens - n_dst)*x->nb[1]);
++    } else {
++        // [channels, n_conv + n_seq_tokens]: the window after the kept pending tokens, then the new tokens
++        // (built channels first, a transposed concat is much slower than a concat and a transpose)
++        ggml_tensor * cols = ggml_concat(ctx0, win, x, 1);
++        conv_input = ggml_cont(ctx0, ggml_transpose(ctx0, cols));
++        cb(conv_input, "conv_input", il);
++        tail = ggml_view_3d(ctx0, cols, channels, n_dst, n_seqs, cols->nb[1], cols->nb[2],
++                (n_conv + n_seq_tokens - n_dst)*cols->nb[1]);
++    }
+     // the rows as [channels, n_blk*n_hist, cells], so that the view of the ubatch cells keeps their strides (-sm tensor)
+     ggml_tensor * hist_all = ggml_reshape_3d(ctx0, conv_states_all, channels, n_blk*n_hist, conv_states_all->ne[1]);
+     ggml_tensor * hist_dst = ggml_view_3d(ctx0, hist_all, channels, n_dst, n_seqs, hist_all->nb[1], hist_all->nb[2],
+diff --git a/src/models/models.h b/src/models/models.h
+index b292977..72a9d20 100644
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -72,6 +72,7 @@ struct llm_build_delta_net_base : public llm_graph_context {
+     // x: [channels, n_seq_tokens, n_seqs] new conv inputs; returns [n_conv + n_seq_tokens, channels, n_seqs]
+     // a row of conv_states_all can hold several histories [channels, n_conv + n_pend] one after the other (KDA: q, k, v):
+     // blk picks one, and hist_rows are the rows of the ubatch cells (build_rs) shared by the blocks, nullptr gathers them
++    // time_first asks for the ordinary time-first concat when the ubatch commits, so a fused convolution can match it
+     ggml_tensor * build_conv_state_replay(
+             llm_graph_input_rs * inp,
+             ggml_tensor *        conv_states_all,
+@@ -80,7 +81,8 @@ struct llm_build_delta_net_base : public llm_graph_context {
+             int64_t              channels,
+             int                  il,
+             ggml_tensor *        hist_rows = nullptr,
+-            int64_t              blk       = 0);
++            int64_t              blk       = 0,
++            bool                 time_first = false);
+ 
+     ggml_tensor * build_recurrent_attn_replay(
+             llm_graph_input_rs * inp,
+@@ -3065,7 +3067,8 @@ struct llama_model_qwen4exp : public llama_model_base {
+                     ggml_tensor * x,
+                         int64_t   state_cols,
+                         int64_t   channels,
+-                            int   il);
++                            int   il,
++                           bool   time_first = false);
+ 
+         ggml_tensor * build_inp_ple(
+   const llama_memory_hybrid_idx_context * mctx_hyb);
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index a5e4364..d30d41f 100644
+index a5e4364..deb42fb 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
 @@ -368,11 +368,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
@@ -1848,15 +1908,37 @@ index a5e4364..d30d41f 100644
      beta = ggml_sigmoid(ctx0, beta);
      cb(beta, "beta_sigmoid", il);
  
-@@ -1169,6 +1214,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
+@@ -1168,7 +1213,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
+     const int64_t conv_channels    = head_k_dim * num_k_heads * 2 + head_v_dim * num_v_heads;
  
      ggml_tensor * conv_input = build_conv_state_at(inp, conv_states_all, qkv_mixed,
-             conv_kernel_size - 1, conv_channels, il);
+-            conv_kernel_size - 1, conv_channels, il);
++            conv_kernel_size - 1, conv_channels, il, true);
 +    ggml_set_name(conv_input, "qwen4exp_gdn_history");
  
      ggml_tensor * state = build_rs(inp, ssm_states_all, hparams.n_embd_s(), n_seqs);
      state = ggml_reshape_4d(ctx0, state, head_v_dim, head_v_dim, num_v_heads, n_seqs);
-@@ -1511,6 +1557,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
+@@ -1399,9 +1445,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
+         ggml_tensor *        x,
+         int64_t              state_cols,
+         int64_t              channels,
+-        int                  il) {
++        int                  il,
++        bool                 time_first) {
+     if (cparams.rs_replay) {
+-        return build_conv_state_replay(inp, conv_states_all, x, state_cols, channels, il);
++        // The fused convolution only matches the ordinary time-first concat.
++        // Restrict the layout change to its exact shape and the managed graph
++        // policy; other replay users keep the upstream channels-first path.
++        const char * qsa_graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
++        const bool fuse_layout = time_first && qsa_graph && qsa_graph[0] == '1' && qsa_graph[1] == '\0' &&
++            state_cols == 3 && channels % 256 == 0 && ubatch.n_seqs == 1 && ubatch.n_seq_tokens >= 256 &&
++            conv_states_all->type == GGML_TYPE_F32 && x->type == GGML_TYPE_F32 && ggml_is_contiguous(x);
++        return build_conv_state_replay(inp, conv_states_all, x, state_cols, channels, il, nullptr, 0, fuse_layout);
+     }
+ 
+     const int64_t n_seqs    = ubatch.n_seqs;
+@@ -1511,6 +1565,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
      ggml_tensor * padded = build_conv_state_at(inp, inp->mctx->get_p_l(il),
              ggml_reshape_3d(ctx0, normalized, hc_dim, n_seq_tokens, n_seqs),
              hist, hc_dim, il);

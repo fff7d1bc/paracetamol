@@ -37,6 +37,10 @@ without the relevant acceptance checks.
 - [DFlash2 prefill after the refresh, 2026-11-25](llama-cpp-dflash2-prefill-2026-11-25.md)
   records the fast/slow-mode measurements, the rejected tiled-GDN and
   pending-store attempts and the replay-convolution residual.
+- [Replay convolution fusion, 2026-11-25](llama-cpp-replay-conv-fusion-2026-11-25.md)
+  records the time-first replay layout, its REVIEW 128K comparisons, the
+  native replay fixture, observed kernel activation and the open four-slot
+  full-batch path.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

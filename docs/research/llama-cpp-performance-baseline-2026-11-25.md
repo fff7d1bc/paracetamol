@@ -20,6 +20,12 @@ regression baseline, not a task-quality or cross-hardware benchmark.
   [DFlash2 prefill record](llama-cpp-dflash2-prefill-2026-11-25.md); the gate
   anchors on the accepted image, not the historical faster sample.
 
+The r86 replay-convolution follow-up was measured against this anchor. Its
+formal comparison is REVIEW (a 1-2.5% prompt-processing improvement inside the
+host spread), so the r83 identity and numbers below remain the accepted
+baseline. See the
+[replay fusion record](llama-cpp-replay-conv-fusion-2026-11-25.md).
+
 ## Identity and condition
 
 | Item | Value |

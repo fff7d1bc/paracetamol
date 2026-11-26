@@ -945,9 +945,11 @@ The llama.cpp build also runs `build-conv-rollback-test.sh` in CPU-only mode.
 The fixture follows the pinned upstream overlapping-window/`SET_ROWS` graph
 and checks all rollback slots, including cells that must remain untouched.
 It deliberately fails on a different upstream pin until reviewed. Hardware
-acceptance runs its forty cases and 160 rounds against the actual final
-runtime libraries, checking postallocation ROCm matcher eligibility and
-exact agreement with an unmarked reference. Keep graph capture enabled.
+acceptance runs its forty cases and 160 rounds, plus the two replay cases and
+eight replay rounds, against the actual final runtime libraries, checking
+postallocation ROCm matcher eligibility and exact agreement with an unmarked
+reference. The replay cases require `deps=3` and bit-exact fused/unmarked
+output. Keep graph capture enabled.
 Matcher eligibility and numerical agreement alone do not prove optimized
 kernel activation, which needs a normal model trace. Follow the tracked
 [Qwen4Exp dispatch/span protocol](../tools/llama-acceptance/trace.md) for its

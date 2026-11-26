@@ -212,7 +212,7 @@ instead of matching unrelated substring names:
 | --- | --- |
 | QSA prefill (`qsa-prefill.cu`) | `qsa_pack_k`, `qsa_pack_v`, `qsa3_rows_kernel`, `qsa3_merge_kernel`, `qsa3_attn_kernel`; nonzero worker dispatches during real prefill, not only startup. |
 | Short-query QSA (`qsa-decode.cu`) | `qsa_decode_unique_ids`, `qsa_decode_merge` and the eligible `qsa_decode_wmma_partial` or `qsa_decode_partial` branch. |
-| Convolution (`gdn-conv.cu`) | `gdn_concat_tail` and `gdn_conv_direct_kernel<TT>` for matched multi-token graphs; a numerical/matcher PASS with no actual direct-kernel rows does not close activation. |
+| Convolution (`gdn-conv.cu`) | `gdn_conv_direct_kernel<TT>` for matched multi-token graphs; `gdn_concat_tail` only when a history tail is materialized from the concat, not for the replay time-first layout that copies the tail from `x`. A numerical/matcher PASS with no actual direct-kernel rows does not close activation. |
 | Single-token fused decode | `gdn_decode_fused_cuda<128, 4>` followed by `gdn_decode_norm_cuda<128>` when its matcher is eligible; multi-token speculative verification need not select this path. |
 | Tiled prefill GDN | `gated_delta_net_tiled_cuda<128, 8, 8, 16, ...>` in the eligible multi-token range. |
 | Other scoped pipeline paths | When a changed path is exercised, retain `rms_rows_f32<...>`, `qwen_hc_norm_kernel<...>`, `qwen_hc_norm_inject_kernel<...>`, `ple_concat_tail`/`ple_conv_kernel<...>`, `mm_ids_helper_512_10`, `qwen_moe_reduction_v4`, or `qwen_q8_matvec<...>` rows as applicable. Absence is not automatically failure for a workload that does not meet that path's source guards. |

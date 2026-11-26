@@ -119,6 +119,19 @@ A new plan should:
 4. Reconsider the tiled-GDN replay gate and pending-store omission only as part
    of that measured change, not as standalone no-gain patches.
 
+## Follow-up outcome (r86)
+
+The time-first replay layout was implemented and kept: it restores the fused
+`gdn_conv_direct_kernel` for eligible replay shapes, the native replay fixture
+passes with the matcher dependency callback, and a direct one-slot
+`rocprofv3` trace observes the fused kernel. The formal managed 128K
+comparison is REVIEW rather than PASS (a 1-2.5% prompt-processing improvement
+inside the host spread), and the accepted 128K anchor remains r83. A direct
+`--parallel 4` diagnostic did not expose the replay builder for full
+2048-token prompt ubatches, so the managed four-slot full-batch path remains
+open. The tiled-GDN and pending-store attempts remain measured no-gain. See
+[replay convolution fusion](llama-cpp-replay-conv-fusion-2026-11-25.md).
+
 ## Evidence
 
 `build/llama-refresh-2026-11-24/fast-gate/*dflash2*`,

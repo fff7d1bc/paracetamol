@@ -50,14 +50,18 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The accepted 2026-11-25 state is `33aeb17-r83` with fourteen applied patches
-and source tree `86116dba417f845ba928895ac77d6d1431ec76db`. It moves upstream
-from `e300919` to `33aeb17` and retires the temporary HIP MMQ activation-sum
-compatibility patch, keeping upstream's corrected Q8_1 auxiliary sums. The
-[refresh record](research/llama-cpp-refresh-2026-11-24.md) records the
-identities, patch dispositions, gate results and the scoped limitation. The
-r79/r80 lineage below remains the prior accepted baseline and is not rewritten
-by this refresh.
+The current production state is `33aeb17-r86` with fourteen applied patches
+and source tree `3a481a5ec2995dee00b37219f74e2a57e8088acf`. It adds the
+replay time-first convolution layout from the
+[replay fusion record](research/llama-cpp-replay-conv-fusion-2026-11-25.md) on
+top of the r83 upstream refresh. The r83 image remains the previous fully
+accepted cut-off and the 128K performance anchor: the r86 128K comparison is
+REVIEW (a 1-2.5% prompt-processing improvement inside the host spread), not a
+PASS, so the accepted baseline numbers below are not moved. The
+[refresh record](research/llama-cpp-refresh-2026-11-24.md) records the source
+update identities, patch dispositions, gate results and the r83 scoped
+limitation. The r79/r80 lineage below remains the prior accepted baseline and
+is not rewritten by this refresh.
 
 The refresh accepts one scoped known limitation: the **plain**
 completed-tool-call replay fixture with thinking off can return the correct
@@ -70,12 +74,19 @@ effort, tool, lifecycle, coding and DFlash2 coverage remain required. The QSA
 switch grid in the record did not make the graph path a demonstrated cause of
 the failure.
 
-DFlash2 32K prefill has a separate performance residual: r83 measures about
+DFlash2 32K prefill has a separate performance residual: r83 measured about
 4-5% below the r81 fast-mode prefill because upstream's replay convolution
-graph does not match the scoped convolution fusion. Plain prefill is flat. The
-[DFlash2 prefill record](research/llama-cpp-dflash2-prefill-2026-11-25.md)
-records the matched measurements, the rejected tiled-GDN and pending-store
-attempts, and the follow-up scope.
+graph did not match the scoped convolution fusion. Plain prefill is flat. The
+r86 replay time-first layout restores the fused `gdn_conv_direct_kernel` for
+eligible replay shapes; the native replay fixture and a direct one-slot
+`rocprofv3` trace pass. The managed 128K prompt-processing mean improved only
+1-2.5% and the formal comparison is REVIEW, not PASS. A direct `--parallel 4`
+diagnostic did not expose `build_conv_state_at` calls for full 2048-token
+prompt ubatches, so the managed four-slot full-batch path remains open. The
+[DFlash2 prefill record](research/llama-cpp-dflash2-prefill-2026-11-25.md) and
+the [replay fusion record](research/llama-cpp-replay-conv-fusion-2026-11-25.md)
+record the measurements, the rejected tiled-GDN and pending-store attempts,
+the activation evidence and the follow-up scope.
 
 The accepted 128K baseline (r83) is plain 739.60 pp/s and 20.25 tok/s decode,
 DFlash2 713.42 pp/s and 29.81 tok/s decode, measured through the ordinary
@@ -84,7 +95,8 @@ gateway with a 130,852-token cold prompt and a 64-token decode. The
 the observations, spread, absolute floors and the 5% relative gate. A source
 update must compare an ABBA candidate run to this accepted image; a larger
 drop is a FAIL, and a catastrophic drop below 500 pp/s or 5 tok/s fails the
-case itself.
+case itself. The r86 candidate observations are recorded in the replay record;
+they are not a new accepted baseline.
 
 The same date advanced the image to `e300919-r80` for copy-first decode. The
 llama.cpp source, the fifteen patch files and the compiled libraries are
@@ -144,8 +156,8 @@ The following distinctions matter for the next investigation:
 | --- | --- | --- |
 | HIP MMQ sums | Upstream's corrected Q8_1 auxiliary sums are accepted in r83. The former compatibility patch was retired after the refresh reproduced the frozen replay effect without it and the pin no longer preserved the fixture. | No incorrect upstream arithmetic was demonstrated. The scoped no-thinking limitation is a numerical-trajectory near-tie, not a general accuracy verdict. |
 | No-thinking terminal tag | The **plain** completed-tool-call replay with thinking off can append `</think>` and repeat the value (5/6 in the r83 fast gate); DFlash2 passed 12/12. The content is still correct and terminates naturally; this is a scoped acceptance, not a general no-thinking quality claim. | Revisit if upstream changes the QSA/speculative path or a new structural symptom appears. Do not use the limitation to excuse a new failure in another route. |
-| DFlash2 prefill | r83 is about 4-5% below the r81 fast-mode 32K prefill and 4.8% at 100K (pp/s); plain 32K is flat and plain 100K is within the host fast/slow spread. The replay conv graph bypasses the fused conv path. | Extend the conv fusion to the replay graph or adopt an upstream replay-aware path; the tiled-GDN and pending-store attempts were measured no-gain. |
-| 128K performance | r83 baseline: plain 739.60 pp/s / 20.25 tok/s; DFlash2 713.42 / 29.81 (64-token decode). | A source update must stay within 5% of the accepted image with ABBA and above the 500 pp/s / 5 tok/s floors; see the [baseline record](research/llama-cpp-performance-baseline-2026-11-25.md). |
+| DFlash2 prefill | r83 was about 4-5% below the r81 fast-mode 32K prefill and 4.8% at 100K (pp/s); plain 32K was flat. The r86 replay time-first layout restores the fused convolution for eligible replay shapes, but the managed 128K prompt-processing mean is only 1-2.5% better and the formal comparison is REVIEW; the r83 128K value remains the accepted anchor. | The four-slot full 2048-token prompt ubatch path still needs a graph-construction explanation; a direct `--parallel 4` diagnostic did not expose the replay builder for those ubatches. The tiled-GDN and pending-store attempts remain no-gain. |
+| 128K performance | r83 baseline: plain 739.60 pp/s / 20.25 tok/s; DFlash2 713.42 / 29.81 (64-token decode). The r86 candidate block measured DFlash2 709.21 -> 716.85 pp/s (-1.07% time/token), generation 29.90 -> 29.67 tok/s (+0.78% time/token), with a 1.84% prompt spread; REVIEW, not PASS. | A source update must stay within 5% of the accepted image with ABBA and above the 500 pp/s / 5 tok/s floors; see the [baseline record](research/llama-cpp-performance-baseline-2026-11-25.md) and the [replay record](research/llama-cpp-replay-conv-fusion-2026-11-25.md). |
 | Convolution fallback | Upstream's overlapping rollback windows and `SET_ROWS` stopped matching the carried optimization. The adapted matcher restores the fast path and preserves stored state. | Future graph changes need matcher, lifetime and observed kernel-activation checks, even if the patch still applies. |
 | MoE scheduling | Folded traversal of upstream descriptors improves the measured prefill workload, including its Q5_1 tensors. | Packing and an extra outer kernel did not justify adoption. The later [J48/activation-prefetch screen](research/strix-llama-reverse-ablation.md) passes bounded numerical and replay checks but does not establish a repeatable speed gain. The full-fork performance comparison is held on its replay failure. |
 | Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | GPU poisoned-reset remains BLOCKED. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
@@ -199,7 +211,7 @@ across the baseline and candidate arms.
 | Thinking-off and service lifecycle | Both plain and DFlash2 passed the 12 short cases and the final 18-case, 21-request lifecycle suite. The isolated MMQ control was rejected while the normal plain model passed the identical replay. | These are exercised regression gates, including a rejected known-bad control, not broad model-quality proof. |
 | Near-limit history | Both variants failed an exact retrieval oracle, at different phases. The earlier cache-conditioning run also ended with a wrong answer. | Retain each FAIL. A baseline miss alone does not establish a candidate regression, but matching misses cannot qualify the gate or excuse new candidate failures. |
 | Public coding screen | Python passed. Go remained REVIEW after its first attempt, one predeclared repair and fresh seeds 1234 and 2026. | Preserve the full attempt matrix. Persistent baseline failure makes this Go screen non-discriminating; the coding-only inherited-limitation policy does not waive other gates. |
-| Native execution | Eight top-k lifetime cases and forty convolution cases, comprising 160 rounds, passed on ROCm. The complete 506-case custom numerical matrix was enumerated, not executed. | Do not report the full numerical gate as passed. Rebuild and execute the applicable matching-source probes. |
+| Native execution | Eight top-k lifetime cases and forty convolution cases, comprising 160 rounds, plus the two replay cases and eight replay rounds, passed on ROCm. The complete 506-case custom numerical matrix was enumerated, not executed. | Do not report the full numerical gate as passed. Rebuild and execute the applicable matching-source probes; the replay cases require `deps=3` and bit-exact fused/unmarked output. |
 | GPU poisoned reset | The tracked reset fixture runs CPU graphs only. A qualified GPU fixture and rejected old-helper control are missing. | This required coverage remains BLOCKED. Full-model save/restore is a different test and cannot replace it. |
 | Prefill regression qualification | The QSA slow-control campaign and counterbalanced source-update timing comparison were deferred. | Existing timing observations do not prove that the performance gate rejects the slow path or that a candidate passes it. |
 
