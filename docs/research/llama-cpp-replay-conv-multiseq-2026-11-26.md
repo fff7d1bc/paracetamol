@@ -120,6 +120,23 @@ candidate evidence.
 - The 64-token decode sample remains noisy at this workload; the prompt
   processing is the discriminating metric for this change.
 
+## Plain-path probe
+
+A direct plain-server probe on the r87 image used the same 2,044-token prompt
+with one and four slots, in two p1/p4/p4/p1 blocks:
+
+| Block | p1 | p4 |
+| --- | --- | --- |
+| cold first block | 3,144.45 ms | 2,873.75 / 2,512.20 ms |
+| warm repeat | 2,711.72 / 2,539.30 ms | 2,652.81 / 2,702.48 ms |
+
+The means are p1 2,625.5 ms and p4 2,677.7 ms, about 2% in favour of p1, but
+the ABBA directions disagree in both blocks and the first block was
+cold-clock-confounded. The plain concat-tail writer was therefore not
+implemented: the measured headroom is inside the host/measurement drift, and
+the historical plain 32K prefill was flat. This is a negative decision, not a
+missing measurement.
+
 ## Evidence
 
 `build/llama-refresh-2026-11-24/`: `logs/r87-build.log`,
@@ -127,5 +144,7 @@ candidate evidence.
 `logs/diag-ms-trace-csv/64b4f8600863/1_kernel_trace.csv`,
 `logs/run-abba-r87.log`, `logs/run-abba-r87b.log`,
 `logs/r87-compare-abba.log`, `logs/r87-compare-abba2.log`,
+`logs/direct-prefill-plain.log`, `logs/direct-prefill-plain2.log`,
+`direct-prefill-plain/`, `direct-prefill-plain2/`,
 `fast-gate/*r87*-perf/`, `controllers/paracetamol-r83`,
 `controllers/paracetamol-r87`.
