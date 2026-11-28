@@ -208,15 +208,47 @@ Tier 0 on the managed Strix Halo gateway with the preferred DFlash2 preset:
 - Clean stop: no remaining backend container and port 7455 is closed.
 
 The runner takes the bare image ID for its backend-binding check; passing a
-`sha256:` prefix fails that check before any inference. Tier 1/2 (short suites,
-32K prefill and ABBA) were not run for this correctness-only cut.
+`sha256:` prefix fails that check before any inference.
+
+## r88 acceptance
+
+The 128K ABBA used four fresh gateways per preset in `B C C B` order (r83,
+r88, r88, r83), each with a cold 130K-token prompt and a 64-token decode.
+`compare` returns **REVIEW** for both presets, not PASS:
+
+| Preset | Prefill r83 -> r88 | Decode r83 -> r88 | Review cause |
+| --- | --- | --- | --- |
+| Plain | 732.39 -> 736.98 tok/s (-0.62% time/token) | 19.92 -> 20.06 tok/s (-0.66% time/token) | 1.4-1.8% within-image spread; directions disagree |
+| DFlash2 | 697.87 -> 728.43 tok/s (-4.19% time/token) | 28.28 -> 29.67 tok/s (-4.67% time/token) | baseline decode outlier at 26.78 tok/s, 11.92% spread; directions disagree |
+
+The candidate is not slower. DFlash2's point estimate is about 4.4% faster
+prefill and 4.9% faster decode, consistent with the r87 replay work, but the
+short decode sample cannot qualify it. r88 is not promoted to a performance
+baseline.
+
+Functional runs, each on a fresh gateway with the current v5 checker:
+
+- DFlash2 `short`: PASS (9/9).
+- Plain `short`: FAIL `off-replay-seed-99` and
+  `off-replay-temperature-zero`. The r83 baseline with the same checker fails
+  the same two cases, so this is the known plain no-thinking limitation.
+- `prefill`: FAIL `condition-epsilon-113600` (wrong-value near-limit
+  retrieval) for both presets. The r83 v5 baseline fails the same case for
+  both presets, and the other eight prefill cases pass, so the failure is
+  non-discriminating.
+
+Every run stopped cleanly with no backend container or listener. Evidence:
+`build/r88-acceptance-20261128/` and the matching
+`build/llama-refresh-2026-11-24/fast-gate/*r88{p,d,f}*` directories.
 
 ## Decision
 
 Import the moved-cell correction as a standalone correctness patch. Leave the
 performance blocks out until a matched A/B on our tuple has a concrete budget
-and a gate. r83 remains the 128K performance anchor; r87 remains a REVIEW
-candidate and is not relabelled. The new packaging is
+and a gate. The r88 ABBA is REVIEW and every functional failure is reproduced
+on the r83 baseline, so no performance or capability regression is attributed
+to the patch. r83 remains the accepted 128K performance anchor; r87 and r88
+remain REVIEW candidates and are not relabelled. The new packaging is
 `llama-cpp-ubuntu26.04-rocm10.2-33aeb17-r88` =
 `sha256:57488d0b5c902f0253b5fcc3f842a5ff8804d90aee60545848653f2a5ba7f4cc`,
 source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`; it is a correctness

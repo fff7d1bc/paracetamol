@@ -60,8 +60,15 @@ records on top of the r83 upstream refresh. The r88 cut adds only the
 correction](research/llama-cpp-rdna-boosts-assessment-2026-11-28.md); the
 production Qwen4Exp `rs_replay` graph is unchanged because that path keeps
 pending inputs instead of snapshot planes. Its Tier 0 DFlash2 smoke passed
-(130,852 prompt tokens at 701.8 pp/s; diagnostic 8-token decode), and the
-relative ABBA/Tier 2 block remains open. The r83 image remains the previous
+(130,852 prompt tokens at 701.8 pp/s; diagnostic 8-token decode). The 128K
+ABBA is REVIEW with no r88-induced regression: DFlash2 measured 697.87 ->
+728.43 pp/s and 28.28 -> 29.67 tok/s, but a 26.78 tok/s baseline decode
+outlier gives an 11.92% within-image spread and disagreeing directions. DFlash2
+`short` passes; the plain `short` off-replay cases and the
+`condition-epsilon-113600` prefill retrieval fail identically on the r83
+baseline with the same checker, so they are known/non-discriminating. The
+[r88 record](research/llama-cpp-rdna-boosts-assessment-2026-11-28.md) owns the
+observation directories and the exact verdict. The r83 image remains the previous
 fully accepted cut-off and the 128K performance anchor: the r86
 single-sequence comparison and the r87 four-sequence comparison are REVIEW
 overall. The clean r87 block measured DFlash2 prompt processing 695.00 ->
