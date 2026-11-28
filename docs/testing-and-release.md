@@ -925,6 +925,17 @@ is a prerequisite, not an optional control. Filtering it out can produce a
 successful exit with the device-copy test skipped. This optional-cache test
 does not change the managed presets' F16 policy.
 
+For the recurrent moved-cell rollback correction, build upstream's
+`test-llama-context` with tests enabled and run
+`--test '^(rollback|rollback_bound|moved_cell|replay|shared)$'` against the
+`test-llama-archs` generated models (`deepseek4`, `inkling2`, `lfm2`, `lfm3`,
+`nemotron_h`, `qwen35`, `qwen4exp`). The baseline arm must fail `moved_cell`
+by refusing the rollback after the move; the patched arm must pass all five
+cases. This is a CPU/graph oracle for snapshot-plane architectures; the
+managed Qwen4Exp `rs_replay` path is unchanged. The [assessment
+record](research/llama-cpp-rdna-boosts-assessment-2026-11-28.md) has the
+build line and the baseline/fix evidence.
+
 Compile `applications/llama-cpp/test-topk-moe-lifetime.cpp` in the matching
 builder when changing the HIP top-k MoE boundary patch. Run it on the selected
 GPU with the same confinement as the state fixture below. It needs no model

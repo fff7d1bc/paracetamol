@@ -1,0 +1,337 @@
+Keep the rollback snapshots of a recurrent cell that find_slot moves.
+
+Port of the upstream candidate carried by stew675/llama-cpp-rdna-boosts
+block 03 (overdoingism's PR #261). Upstream swaps rs_max while relocating a
+cell, but it copies only plane 0 of the extra states and then zeroes the
+bound, so a rollback after a move is refused. Relocate planes 1..n_rs_seq
+through the new graph input s_copy_extra, gathered before this ubatch writes
+its snapshots, and keep the bound. The source ids come from s_src(), because
+s_copy() consumes the sequence's pending rollback index.
+
+The graph is unchanged when n_rs == n_seqs, and rs_replay keeps pending
+inputs instead of snapshot planes. The regression is the moved_cell case in
+tests/llama-context/cases-rs.cpp; it needs LLAMA_BUILD_TESTS and the models
+of test-llama-archs.
+
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index c6bf736..48032f9 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -526,9 +526,30 @@ void llm_graph_input_cls::set_input(const llama_ubatch * ubatch) {
+     }
+ }
+ 
++void llm_graph_input_rs::set_extra_input(const llama_memory_recurrent_context * mctx_r) {
++    if (s_copy_extra == nullptr || s_copy_extra->buffer == nullptr) {
++        return;
++    }
++    GGML_ASSERT(ggml_backend_buffer_is_host(s_copy_extra->buffer));
++    int32_t * data = (int32_t *) s_copy_extra->data;
++
++    const int64_t n_seqs = s_copy_main->ne[0];
++    const int64_t n_x    = mctx_r->get_n_rs() - n_seqs;
++    const int64_t n_pl   = mctx_r->get_n_rs_seq();
++    const int64_t n_rows = mctx_r->get_size();
++    GGML_ASSERT(n_pl*n_x == s_copy_extra->ne[0]);
++    for (int64_t p = 0; p < n_pl; ++p) {
++        for (int64_t j = 0; j < n_x; ++j) {
++            data[p*n_x + j] = (int32_t) ((p + 1)*n_rows + mctx_r->s_src(n_seqs + j));
++        }
++    }
++}
++
+ void llm_graph_input_rs::set_input(const llama_ubatch * ubatch) {
+     const int64_t n_rs = mctx->get_n_rs();
+ 
++    set_extra_input(mctx);
++
+     if (s_copy) {
+         GGML_ASSERT(ggml_backend_buffer_is_host(s_copy->buffer));
+         int32_t * data = (int32_t *) s_copy->data;
+@@ -1278,6 +1299,8 @@ void llm_graph_input_mem_hybrid::set_input(const llama_ubatch * ubatch) {
+ 
+     const int64_t n_rs = mctx->get_recr()->get_n_rs();
+ 
++    inp_rs->set_extra_input(mctx->get_recr());
++
+     if (inp_rs->s_copy) {
+         GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
+         int32_t * data = (int32_t *) inp_rs->s_copy->data;
+@@ -1326,6 +1349,8 @@ void llm_graph_input_mem_hybrid_k::set_input(const llama_ubatch * ubatch) {
+ 
+     const int64_t n_rs = mctx->get_recr()->get_n_rs();
+ 
++    inp_rs->set_extra_input(mctx->get_recr());
++
+     if (inp_rs->s_copy) {
+         GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
+         int32_t * data = (int32_t *) inp_rs->s_copy->data;
+@@ -1385,6 +1410,8 @@ void llm_graph_input_mem_hybrid_iswa::set_input(const llama_ubatch * ubatch) {
+ 
+     const int64_t n_rs = mctx->get_recr()->get_n_rs();
+ 
++    inp_rs->set_extra_input(mctx->get_recr());
++
+     if (inp_rs->s_copy) {
+         GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
+         int32_t * data = (int32_t *) inp_rs->s_copy->data;
+@@ -1466,6 +1493,8 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
+ 
+     const int64_t n_rs = mctx->get_recr()->get_n_rs();
+ 
++    inp_rs->set_extra_input(mctx->get_recr());
++
+     if (inp_rs->s_copy) {
+         GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
+         int32_t * data = (int32_t *) inp_rs->s_copy->data;
+@@ -4194,6 +4223,13 @@ static std::unique_ptr<llm_graph_input_rs> build_rs_inp_impl(
+     inp->s_copy_main = ggml_view_1d(ctx0, inp->s_copy, n_seqs, 0);
+     inp->s_copy_tail = ggml_view_1d(ctx0, inp->s_copy, n_rs - 1, inp->s_copy->nb[0]);
+ 
++    // rs_replay keeps one state plus the pending inputs instead of n_rs_seq snapshot planes
++    if (mctx_cur->get_n_rs_seq() > 0 && !mctx_cur->get_rs_replay() && n_rs > n_seqs) {
++        inp->s_copy_extra = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, mctx_cur->get_n_rs_seq() * (n_rs - n_seqs));
++        ggml_set_input(inp->s_copy_extra);
++        ggml_set_name(inp->s_copy_extra, "rs_s_copy_extra");
++    }
++
+     inp->head = mctx_cur->get_head();
+     inp->rs_z = mctx_cur->get_rs_z();
+ 
+@@ -4245,9 +4281,26 @@ ggml_tensor * llm_graph_context::build_rs(
+     // state: it still holds the n_rs - n_seqs extra states and copies no state of a single sequence ubatch
+     ggml_tensor * state_copy = get_state_rows ? inp->s_copy_tail : inp->s_copy;
+ 
+-    return build_rs(s, state_copy, inp->s_copy_main, state_size, n_seqs,
++    ggml_tensor * output_states = build_rs(s, state_copy, inp->s_copy_main, state_size, n_seqs,
+                     kv_state->get_n_rs(), kv_state->get_head(), kv_state->get_size(), kv_state->get_rs_z(),
+                     get_state_rows);
++
++    // the extra states also keep their rollback snapshots when find_slot moved them; the gather runs before this
++    // ubatch writes its snapshots, which may land on the rows of a moved state
++    const int64_t n_rows = kv_state->get_size();
++    if (inp->s_copy_extra && s->ne[1] > n_rows) {
++        const int64_t n_x  = kv_state->get_n_rs() - n_seqs;
++        const int64_t n_pl = s->ne[1]/n_rows - 1;
++        GGML_ASSERT(n_pl*n_x == inp->s_copy_extra->ne[0]);
++
++        ggml_tensor * states = ggml_reshape_2d(ctx0, s, state_size, s->ne[1]);
++        ggml_tensor * planes = ggml_reshape_3d(ctx0, ggml_get_rows(ctx0, states, inp->s_copy_extra), state_size, n_x, n_pl);
++        ggml_tensor * dst    = ggml_view_3d(ctx0, states, state_size, n_x, n_pl, states->nb[1], n_rows*states->nb[1],
++                (n_rows + kv_state->get_head() + n_seqs)*states->nb[1]);
++        ggml_build_forward_expand(gf, ggml_cpy(ctx0, planes, dst));
++    }
++
++    return output_states;
+ }
+ 
+ void llm_graph_context::build_conv_state_store(
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+index e07f4f3..e494ac1 100644
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -323,6 +323,13 @@ public:
+     ggml_tensor * s_copy_main; // I32 [n_seqs]
+     ggml_tensor * s_copy_tail; // I32 [n_rs - 1]
+ 
++    // rollback snapshot planes of the source cells of the extra states, plane-major, so a
++    // moved extra state keeps its snapshots (nullptr without snapshots or extra states)
++    ggml_tensor * s_copy_extra = nullptr; // I32 [n_rs_seq * (n_rs - n_seqs)]
++
++    // fill s_copy_extra
++    void set_extra_input(const llama_memory_recurrent_context * mctx_r);
++
+     // rs_replay: the ubatch first replays the kept pending tokens of the last ubatch (none is a no-op)
+     bool          has_rep  = false;
+     int64_t       n_conv   = 0;       // conv window columns, the widest conv of the model
+diff --git a/src/llama-memory-recurrent.cpp b/src/llama-memory-recurrent.cpp
+index bab6276..a88e0ef 100644
+--- a/src/llama-memory-recurrent.cpp
++++ b/src/llama-memory-recurrent.cpp
+@@ -691,10 +691,7 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
+             std::swap(dst_cell.rs_max, src_cell.rs_max);
+             std::swap(dst_cell.rs_pend, src_cell.rs_pend);
+             std::swap(dst_cell.seq_id, src_cell.seq_id);
+-            // the cell moved out only gets its final state copied, its rollback snapshots stay behind
+-            if (!rs_replay) {
+-                src_cell.rs_max = 0;
+-            }
++            // the moved-out cell keeps its rollback bound: build_rs also relocates the snapshot planes
+ 
+             // swap tails
+             for (uint32_t j = 0; j < size; ++j) {
+@@ -1497,6 +1494,14 @@ uint32_t llama_memory_recurrent_context::get_rs_rep(int i) const {
+     return is_full ? 0 : mem->cells[i + mem->head].rs_rep;
+ }
+ 
++uint32_t llama_memory_recurrent_context::get_n_rs_seq() const {
++    return mem->n_rs_seq;
++}
++
++int32_t llama_memory_recurrent_context::s_src(int i) const {
++    return mem->cells[i + mem->head].src0;
++}
++
+ int32_t llama_memory_recurrent_context::s_copy(int i) const {
+     const uint32_t cell_idx = i + mem->head;
+     const int32_t  src0     = mem->cells[cell_idx].src0;
+diff --git a/src/llama-memory-recurrent.h b/src/llama-memory-recurrent.h
+index 5efe9c3..8947306 100644
+--- a/src/llama-memory-recurrent.h
++++ b/src/llama-memory-recurrent.h
+@@ -202,6 +202,10 @@ public:
+ 
+     int32_t s_copy(int i) const;
+ 
++    // rollback snapshots per cell, and the source cell of cell head + i without its rollback (plane 0)
++    uint32_t get_n_rs_seq() const;
++    int32_t  s_src(int i) const;
++
+     bool     get_rs_replay() const;
+     uint32_t get_rs_rep(int i) const; // pending tokens replayed by ubatch seq i
+ 
+diff --git a/tests/llama-context/cases-rs.cpp b/tests/llama-context/cases-rs.cpp
+index ba4b71c..be5e482 100644
+--- a/tests/llama-context/cases-rs.cpp
++++ b/tests/llama-context/cases-rs.cpp
+@@ -487,11 +487,140 @@ struct case_shared_seq_reserve : ctx_test {
+     }
+ };
+ 
++// three sequences on cells 0..2: decode them as 0, 2, 1 so that a batch of the consecutive
++// sequence ids [0, 1] spans all three cells and relocates seq 2 behind them. Seq 2's verify
++// batch left its rollback snapshots on cell 1; they must move with it, or the next rollback
++// restores another sequence's state and the replay logits diverge from a context where
++// seq 2 was never moved.
++struct case_moved_cell : ctx_test {
++    test_group group() const override { return TEST_GROUP_RS; }
++
++    const char * name() const override { return "moved_cell"; }
++
++    const char * description() const override {
++        return "a multi-seq batch that relocates a third sequence's cell keeps its rollback snapshots";
++    }
++
++    // the case restores nothing from an uninitialized cache, so the fill arms do not apply
++    bool uses_fill() const override { return false; }
++
++    case_result run(model_run & mr) const override {
++        const int n_vocab = llama_vocab_n_tokens(llama_model_get_vocab(mr.model));
++
++        constexpr uint32_t n_prefix = 8;
++        constexpr uint32_t n_rs_seq = 4;
++        constexpr uint32_t n_verify = n_rs_seq + 1;
++
++        // the sequence between the batch's consecutive ids: its cell is the extra state
++        constexpr llama_seq_id seq_moved = 2;
++
++        const auto make_ctx = [&]() {
++            ctx_opts opts;
++            opts.n_ctx      = 256;
++            opts.n_batch    = 64;
++            opts.n_ubatch   = 16;
++            opts.n_seq_max  = 3;
++            opts.n_rs_seq   = n_rs_seq;
++            opts.kv_unified = 0;
++            return mr.ctx(opts);
++        };
++
++        // the single-seq prefixes fill cells seq 0 -> 0, seq 2 -> 1, seq 1 -> 2; seq 2's verify
++        // batch then writes the snapshots of a K-token ubatch on cell 1
++        const auto decode_prefixes = [&](llama_context * ctx) {
++            for (const uint32_t s : { 0u, 2u, 1u }) {
++                if (!decode_gen(ctx, n_vocab, (llama_seq_id) s, 0, n_prefix)) {
++                    return false;
++                }
++            }
++            return decode_gen(ctx, n_vocab, seq_moved, n_prefix, n_prefix + n_verify);
++        };
++
++        const llama_pos pos_next = (llama_pos) n_prefix;
++        const llama_pos pos_end  = (llama_pos) (n_prefix + n_verify);
++
++        // one ubatch for seq 0 and seq 1 spans cells 0..2 and moves seq 2; decoding them one
++        // at a time leaves seq 2 in place
++        const auto decode_next = [&](llama_context * ctx, bool one_batch) {
++            const llama_token tok0 = gen_token(n_vocab, 0, pos_next);
++            const llama_token tok1 = gen_token(n_vocab, 1, pos_next);
++            if (!one_batch) {
++                return decode_one(ctx, tok0, pos_next, 0) && decode_one(ctx, tok1, pos_next, 1);
++            }
++            common_batch batch(ctx);
++            batch.add(tok0, pos_next, 0, false);
++            batch.add(tok1, pos_next, 1, false);
++            return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) == 0;
++        };
++
++        // every rollback depth the verify batch guarantees, with a fresh pair per depth
++        for (uint32_t r = 1; r <= n_rs_seq; ++r) {
++            llama_context_ptr ctx_move = make_ctx();
++            llama_context_ptr ctx_ref  = make_ctx();
++            if (!ctx_move || !ctx_ref) {
++                return case_result::fail();
++            }
++
++            const uint32_t got = llama_n_rs_seq(ctx_move.get());
++            if (got == 0) {
++                return case_result::skip("n_rs_seq is disabled");
++            }
++            if (got < n_rs_seq) {
++                return case_result::skip("n_rs_seq is too small");
++            }
++
++            if (!decode_prefixes(ctx_move.get()) || !decode_prefixes(ctx_ref.get())) {
++                TLOG_ERR("%s: the prefix / verify decode failed\n", __func__);
++                return case_result::fail();
++            }
++            if (!decode_next(ctx_move.get(), true) || !decode_next(ctx_ref.get(), false)) {
++                TLOG_ERR("%s: the moving / reference decode failed\n", __func__);
++                return case_result::fail();
++            }
++
++            const llama_pos p0 = pos_end - (llama_pos) r;
++
++            CTX_REQUIRE(llama_memory_seq_rm(llama_get_memory(ctx_ref.get()), seq_moved, p0, -1),
++                    "the reference rollback was refused");
++            CTX_REQUIRE(llama_memory_seq_rm(llama_get_memory(ctx_move.get()), seq_moved, p0, -1),
++                    "the rollback after the cell move was refused");
++
++            logits_diff diff;
++            for (llama_pos pos = p0; pos < pos_end; ++pos) {
++                const llama_token tok = gen_token(n_vocab, seq_moved, pos);
++                if (!decode_one(ctx_move.get(), tok, pos, seq_moved) ||
++                    !decode_one(ctx_ref.get(),  tok, pos, seq_moved)) {
++                    TLOG_ERR("%s: the replay failed at position %d\n", __func__, (int) pos);
++                    return case_result::fail();
++                }
++
++                const float * l_move = llama_get_logits_ith(ctx_move.get(), 0);
++                const float * l_ref  = llama_get_logits_ith(ctx_ref.get(),  0);
++                if (l_move == nullptr || l_ref == nullptr) {
++                    TLOG_ERR("%s: missing replay logits at position %d\n", __func__, (int) pos);
++                    return case_result::fail();
++                }
++                diff.add(l_move, l_ref, n_vocab);
++            }
++
++            CTX_REQUIRE(diff.nmse() <= 0.0f,
++                    "rollback " + std::to_string(r) + " after the cell move diverged (max diff " +
++                    std::to_string(diff.diff_max) + ", nmse " + std::to_string(diff.nmse()) + ")");
++        }
++
++        TLOG_INF("%s: all %u rollback depths replay exactly after the move\n", __func__, n_rs_seq);
++
++        return case_result::pass();
++    }
++};
++
++
+ std::vector<ctx_test_ptr> make_rs_cases() {
+     std::vector<ctx_test_ptr> cases;
+ 
+     cases.push_back(std::make_unique<case_rollback>());
+     cases.push_back(std::make_unique<case_rollback_bound>());
++    cases.push_back(std::make_unique<case_moved_cell>());
+     cases.push_back(std::make_unique<case_multi_seq_split_replay>());
+     cases.push_back(std::make_unique<case_shared_seq_reserve>());
+ 

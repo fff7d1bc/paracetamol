@@ -44,6 +44,10 @@ without the relevant acceptance checks.
 - [Replay convolution multi-sequence fusion, 2026-11-26](llama-cpp-replay-conv-multiseq-2026-11-26.md)
   records the four-sequence `nseq=4 ntok=512` attribution, the sequence-aware
   matcher/kernel, the S=1/S=4 replay fixture and the r87 128K comparison.
+- [RDNA boosts assessment and moved-cell rollback snapshots, 2026-11-28](llama-cpp-rdna-boosts-assessment-2026-11-28.md)
+  records the `llama-cpp-rdna-boosts` fork review, the imported recurrent
+  moved-cell snapshot correction, its generated-model gate and the deferred
+  performance blocks.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

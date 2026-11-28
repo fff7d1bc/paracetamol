@@ -135,6 +135,8 @@ COPY applications/llama-cpp/hip-qwen4exp-decode.patch \
     /opt/paracetamol/llama-hip-qwen4exp-decode.patch
 COPY applications/llama-cpp/qwen4exp-mmq-scheduling.patch \
     /opt/paracetamol/llama-qwen4exp-mmq-scheduling.patch
+COPY applications/llama-cpp/recurrent-moved-cell-snapshots.patch \
+    /opt/paracetamol/llama-recurrent-moved-cell-snapshots.patch
 COPY applications/llama-cpp/process-allocation-policy.patch \
     /opt/paracetamol/llama-process-allocation-policy.patch
 RUN git init . && \
@@ -167,6 +169,8 @@ RUN git init . && \
     git apply /opt/paracetamol/llama-hip-qwen4exp-decode.patch && \
     git apply --check /opt/paracetamol/llama-qwen4exp-mmq-scheduling.patch && \
     git apply /opt/paracetamol/llama-qwen4exp-mmq-scheduling.patch && \
+    git apply --check /opt/paracetamol/llama-recurrent-moved-cell-snapshots.patch && \
+    git apply /opt/paracetamol/llama-recurrent-moved-cell-snapshots.patch && \
     rocm_root="$(rocm-sdk path --root)" && \
     site_packages="$(python -c \
         'import sysconfig; print(sysconfig.get_paths()["purelib"])')" && \
@@ -278,7 +282,7 @@ RUN printf '%s\n' \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics && \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
-    test "$(git write-tree)" = a745b1923c25be739d612f76e5b1c178c4fc34bb
+    test "$(git write-tree)" = e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
@@ -326,8 +330,8 @@ LABEL org.opencontainers.image.title="Paracetamol llama.cpp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}" \
       io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="a745b1923c25be739d612f76e5b1c178c4fc34bb" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,server-speculative-metrics,dflash-mtmd-position-gap" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,recurrent-moved-cell-snapshots,server-speculative-metrics,dflash-mtmd-position-gap" \
       io.github.fff7d1bc.paracetamol.gpu.targets="gfx1150,gfx1151,gfx1200,gfx1201"
 
 WORKDIR /data

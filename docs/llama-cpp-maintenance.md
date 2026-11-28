@@ -50,12 +50,18 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The current production state is `33aeb17-r87` with fourteen applied patches
-and source tree `a745b1923c25be739d612f76e5b1c178c4fc34bb`. It carries the
+The current production state is `33aeb17-r88` with fifteen applied patches
+and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the
 [replay fusion](research/llama-cpp-replay-conv-fusion-2026-11-25.md) and
 [multi-sequence](research/llama-cpp-replay-conv-multiseq-2026-11-26.md)
-records on top of the r83 upstream refresh. The r83 image remains the previous
+records on top of the r83 upstream refresh. The r88 cut adds only the
+[moved recurrent-cell rollback
+correction](research/llama-cpp-rdna-boosts-assessment-2026-11-28.md); the
+production Qwen4Exp `rs_replay` graph is unchanged because that path keeps
+pending inputs instead of snapshot planes. Its Tier 0 DFlash2 smoke passed
+(130,852 prompt tokens at 701.8 pp/s; diagnostic 8-token decode), and the
+relative ABBA/Tier 2 block remains open. The r83 image remains the previous
 fully accepted cut-off and the 128K performance anchor: the r86
 single-sequence comparison and the r87 four-sequence comparison are REVIEW
 overall. The clean r87 block measured DFlash2 prompt processing 695.00 ->

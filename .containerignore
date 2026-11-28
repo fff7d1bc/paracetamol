@@ -21,6 +21,7 @@
 !applications/llama-cpp/topk-moe-boundaries.patch
 !applications/llama-cpp/hip-qwen4exp-decode.patch
 !applications/llama-cpp/qwen4exp-mmq-scheduling.patch
+!applications/llama-cpp/recurrent-moved-cell-snapshots.patch
 !applications/llama-cpp/process-allocation-policy.patch
 !applications/llama-cpp/test-native-policy.cpp
 !applications/llama-cpp/test-qwen4exp-multistream.cpp
