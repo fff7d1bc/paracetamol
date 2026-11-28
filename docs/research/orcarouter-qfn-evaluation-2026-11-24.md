@@ -121,4 +121,3 @@ routes pass. The Gufo MTP route is blocked by a target-format limit, so:
   satisfy the two-route retirement rule, and running it would imply a
   promotion path this result does not have. It remains available if a later
   decision accepts a llama.cpp-only replacement.
-
