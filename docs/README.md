@@ -48,6 +48,9 @@ experiment as a version list.
   gates and application-specific procedures.
 - [Content catalog maintenance](content-catalog.md) covers exact artifacts,
   licensing, schema, recipes, presets and sampling policy.
+- [Model admission](model-admission.md) defines the hostile GGUF/template
+  audit, the mandatory reviewed-template policy and the audit ledger for new
+  model content.
 - [Extension points](extending.md) explains where new commands, applications,
   modes and profiles belong.
 - [Testing and acceptance](testing-and-release.md) separates routine checks,
@@ -98,6 +101,7 @@ same change when behavior, commands, counts or defaults change.
 | Frozen gateway inventory, scheduler, proxy, reports and statistics | `internal/gateway/`, `internal/textmodel/` |
 | Portable native Maki examples, without client execution or state ownership | `internal/clientconfig/` |
 | Content schema, immutable pins and relationships | `internal/catalog/`, `catalog/` |
+| GGUF/template admission policy and audit ledger | `docs/model-admission.md`, `applications/llama-cpp/chat-templates/` |
 | Runnable application-first recipes | `internal/recipes/` |
 | Download, verification and installation | `internal/content/` |
 | Allowlisted remote metadata and local-pack generation | `internal/remoteimport/`, `internal/contentpack/` |

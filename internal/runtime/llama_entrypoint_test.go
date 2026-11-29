@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,11 @@ func quoteLlamaEntrypointPath(path string) string {
 // substituted. No fixture executable loads a model or accesses a GPU.
 func runLlamaPolicyEntrypoint(t *testing.T, backend, arch string, env []string, router func(string) string) (string, error) {
 	t.Helper()
+	return runLlamaPolicyEntrypointWithTemplates(t, backend, arch, env, router, nil)
+}
+
+func runLlamaPolicyEntrypointWithTemplates(t *testing.T, backend, arch string, env []string, router func(string) string, mutateTemplates func(string)) (string, error) {
+	t.Helper()
 	root, err := project.Root()
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +49,22 @@ func runLlamaPolicyEntrypoint(t *testing.T, backend, arch string, env []string, 
 		}
 		return path
 	}
+	templateDir := filepath.Join(dir, "templates")
+	if err := os.Mkdir(templateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"qwen3-0.6b.jinja", "qwen3.8.jinja", "gemma4.jinja", "SHA256SUMS"} {
+		contents, err := os.ReadFile(filepath.Join(root, "applications/llama-cpp/chat-templates", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(templateDir, name), contents, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mutateTemplates != nil {
+		mutateTemplates(templateDir)
+	}
 	model := write("fixture.gguf", "not a model")
 	source, err := os.ReadFile(filepath.Join(root, "applications/llama-cpp/entrypoint.sh"))
 	if err != nil {
@@ -53,6 +75,7 @@ func runLlamaPolicyEntrypoint(t *testing.T, backend, arch string, env []string, 
 		"source /usr/local/share/paracetamol/llama-model-load-policy.sh": "source " + quoteLlamaEntrypointPath(filepath.Join(root, "applications/llama-cpp/model-load-policy.sh")),
 		"runtime_report=/tmp/paracetamol-llama-runtime":                  "runtime_report=" + quoteLlamaEntrypointPath(filepath.Join(dir, "report")),
 		"router_preset=/tmp/paracetamol-models.ini":                      "router_preset=" + quoteLlamaEntrypointPath(filepath.Join(dir, "rendered.ini")),
+		"template_dir=/usr/local/share/paracetamol/llama-chat-templates": "template_dir=" + quoteLlamaEntrypointPath(templateDir),
 	} {
 		if strings.Count(script, from) != 1 {
 			t.Fatalf("entrypoint boundary changed: %s", from)
@@ -60,7 +83,8 @@ func runLlamaPolicyEntrypoint(t *testing.T, backend, arch string, env []string, 
 		script = strings.Replace(script, from, to, 1)
 	}
 	if router != nil {
-		ini := write("models.ini", router(model))
+		iniContents := strings.ReplaceAll(router(model), "/usr/local/share/paracetamol/llama-chat-templates", templateDir)
+		ini := write("models.ini", iniContents)
 		if strings.Count(script, "/run/paracetamol/models.ini") != 5 {
 			t.Fatal("entrypoint router input boundaries changed")
 		}
@@ -495,4 +519,53 @@ func TestLlamaEntrypointNgramFirstChain(t *testing.T) {
 	if !strings.Contains(output, "ARG=<--spec-type>\nARG=<draft-dflash>\n") || strings.Contains(output, "ngram-simple") {
 		t.Fatalf("plain DFlash enabled the chain: %s", output)
 	}
+}
+
+func TestLlamaEntrypointReviewedChatTemplatePolicy(t *testing.T) {
+	output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", []string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=qwen3.8"}, nil)
+	if err != nil {
+		t.Fatalf("direct reviewed template: %v\n%s", err, output)
+	}
+	for _, required := range []string{"ARG=<--jinja>", "ARG=<--chat-template-file>", "qwen3.8.jinja"} {
+		if !strings.Contains(output, required) {
+			t.Fatalf("direct template policy missing %q:\n%s", required, output)
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		env  []string
+		want string
+	}{
+		"jinja without template": {[]string{"PARACETAMOL_LLAMA_JINJA=1"}, "must name a reviewed chat template"},
+		"jinja with template":    {[]string{"PARACETAMOL_LLAMA_JINJA=1", "PARACETAMOL_LLAMA_CHAT_TEMPLATE=qwen3.8"}, "do not set both"},
+		"unknown template":       {[]string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=evil"}, "unknown managed llama.cpp chat template"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", tc.env, nil)
+			if err == nil || !strings.Contains(output, tc.want) {
+				t.Fatalf("invalid template policy accepted: %v\n%s", err, output)
+			}
+		})
+	}
+
+	t.Run("router path outside", func(t *testing.T) {
+		output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", nil, func(model string) string {
+			return fmt.Sprintf("version = 1\n\n[fixture]\nmodel = %s\nc = 4096\nchat-template-file = /tmp/outside.jinja\n", model)
+		})
+		if err == nil || !strings.Contains(output, "outside the managed template directory") {
+			t.Fatalf("router template outside the managed directory accepted: %v\n%s", err, output)
+		}
+	})
+
+	t.Run("template hash mismatch", func(t *testing.T) {
+		output, err := runLlamaPolicyEntrypointWithTemplates(t, "rocm", "gfx1151",
+			[]string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=qwen3.8"}, nil, func(dir string) {
+				if err := os.WriteFile(filepath.Join(dir, "qwen3.8.jinja"), []byte("corrupt\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			})
+		if err == nil || !strings.Contains(output, "integrity check failed") {
+			t.Fatalf("modified template accepted: %v\n%s", err, output)
+		}
+	})
 }

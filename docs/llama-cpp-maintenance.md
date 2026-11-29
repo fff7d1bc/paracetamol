@@ -50,7 +50,7 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The current production state is `33aeb17-r88` with fifteen applied patches
+The current production state is `33aeb17-r89` with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the
 [replay fusion](research/llama-cpp-replay-conv-fusion-2026-11-25.md) and
@@ -68,7 +68,15 @@ outlier gives an 11.92% within-image spread and disagreeing directions. DFlash2
 `condition-epsilon-113600` prefill retrieval fail identically on the r83
 baseline with the same checker, so they are known/non-discriminating. The
 [r88 record](research/llama-cpp-rdna-boosts-assessment-2026-11-28.md) owns the
-observation directories and the exact verdict. The r83 image remains the previous
+observation directories and the exact verdict. The r89 cut is a
+template/entrypoint packaging cut on the same llama.cpp source tree and patch
+list: every managed chat/tool preset now names a reviewed template, Gemma 4
+uses the reviewed `gemma4.jinja`, and startup verifies the template
+`SHA256SUMS`; see [model admission](model-admission.md). The r89 image is
+`sha256:57673b8c01e5f6119d7772c4b11fe841135795cc3b0bf94ff67ad2d923eab365`;
+its Gemma 4 tool-call/tool-result smoke passed. It uses the same llama.cpp
+binary as r88, so the r88 ABBA evidence stays attached and no new performance
+comparison is claimed. The r83 image remains the previous
 fully accepted cut-off and the 128K performance anchor: the r86
 single-sequence comparison and the r87 four-sequence comparison are REVIEW
 overall. The clean r87 block measured DFlash2 prompt processing 695.00 ->

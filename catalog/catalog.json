@@ -844,7 +844,7 @@
       "default_context": 262144,
       "speculative_type": "draft-mtp",
       "draft_tokens": 4,
-      "jinja": true,
+      "chat_template": "gemma4",
       "agent_tools": true
     },
     "huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl": {

@@ -335,13 +335,17 @@ preset as a control and require long-context hardware acceptance before making
 an override the recipe default. `--context 0` is rejected for such a preset
 because it would silently discard the managed override.
 
-`jinja` enables llama.cpp's Jinja chat-template engine for a preset.
 `chat_template` names a project-bundled template accepted by the native
-entrypoint's closed mapping. Add the template to the llama.cpp image, the
-Containerfile context, the entrypoint validation, and router rendering
-together. Pin and record an upstream template's revision, license, and exact
-hash; do not assume unchanged GGUF bytes acquire a later tokenizer template.
-A managed template enables Jinja itself, so do not also set `jinja`.
+entrypoint's closed mapping. Every managed chat or tool preset must name one;
+the embedded GGUF template is audit input only. Add the template to the
+llama.cpp image, the Containerfile context, the entrypoint validation, the
+`SHA256SUMS` manifest, and router rendering together. Pin and record an
+upstream template's revision, license, and exact hash; do not assume unchanged
+GGUF bytes acquire a later tokenizer template. A managed template enables Jinja
+itself, so do not also set `jinja`. The loader rejects a preset that sets
+`jinja` or `agent_tools` without `chat_template`, and rejects `jinja` together
+with a managed template. See [model admission](model-admission.md) for the
+hostile review and audit ledger.
 `flash_attention` is an optional object whose keys are
 the concrete hardware profiles `rdna4`, `strix-halo`, or `strix-point` and
 whose values are `on`, `off`, or `auto`. The container resolves `auto`
@@ -384,9 +388,10 @@ rejects the managed ROCm preset rather than measuring a different allocator.
 `agent_tools` is an explicit reviewed Chat Completions function-tool claim,
 not an installation selector or general quality score. Check that the selected
 template and context can sustain the maintained client's tool round trip.
-Jinja can come from the preset flag or a named managed template; there is no
-general loader-enforced 16K context or `jinja: true` prerequisite. Do not
-describe a review recommendation as a schema guarantee. After
+A named managed template is the only valid Jinja path for a managed preset;
+the loader enforces that. There is no general loader-enforced 16K context
+prerequisite. Do not describe a review recommendation as a schema guarantee.
+After
 changing preset IDs, contexts, templates, or this flag, regenerate every
 maintained agent-client configuration and accept a complete function-tool
 round trip through at least one maintained client on target hardware. Record

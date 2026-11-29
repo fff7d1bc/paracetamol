@@ -227,3 +227,40 @@ func TestRouterPinsOnlyDFlashProposalSampling(t *testing.T) {
 		})
 	}
 }
+
+func TestRenderRouterRequiresReviewedChatTemplate(t *testing.T) {
+	managed := catalog.Catalog{
+		Artifacts: map[string]catalog.Artifact{"target": {ID: "target", Destination: "target.gguf"}},
+		LlamaPresets: map[string]catalog.LlamaPreset{
+			"fixture": {
+				ID: "fixture", Artifact: "target", DefaultContext: 4096,
+				ChatTemplate: "qwen3.8", AgentTools: true,
+			},
+		},
+	}
+	contents, err := RenderRouterModels(managed, "rocm", "strix-halo", []string{"fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{
+		"jinja = true\n",
+		"chat-template-file = /usr/local/share/paracetamol/llama-chat-templates/qwen3.8.jinja\n",
+	} {
+		if !strings.Contains(contents, required) {
+			t.Fatalf("router template policy missing %q:\n%s", required, contents)
+		}
+	}
+
+	preset := managed.LlamaPresets["fixture"]
+	preset.ChatTemplate = ""
+	managed.LlamaPresets["fixture"] = preset
+	if _, err := RenderRouterModels(managed, "rocm", "strix-halo", []string{"fixture"}); err == nil || !strings.Contains(err.Error(), "reviewed chat_template") {
+		t.Fatalf("agent-tools preset without a template was accepted: %v", err)
+	}
+	preset.Jinja = true
+	preset.ChatTemplate = "qwen3.8"
+	managed.LlamaPresets["fixture"] = preset
+	if _, err := RenderRouterModels(managed, "rocm", "strix-halo", []string{"fixture"}); err == nil || !strings.Contains(err.Error(), "cannot set jinja") {
+		t.Fatalf("jinja plus template was accepted: %v", err)
+	}
+}

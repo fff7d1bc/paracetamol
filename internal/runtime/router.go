@@ -98,6 +98,12 @@ func RenderRouterModels(managed catalog.Catalog, backend, profile string, identi
 		if !preset.SupportsRuntime(backend, profile) {
 			return "", fmt.Errorf("llama.cpp router preset %q does not support backend %s on profile %s", identifier, backend, profile)
 		}
+		if (preset.Jinja || preset.AgentTools) && preset.ChatTemplate == "" {
+			return "", fmt.Errorf("llama.cpp router preset %q must declare a reviewed chat_template", identifier)
+		}
+		if preset.Jinja && preset.ChatTemplate != "" {
+			return "", fmt.Errorf("llama.cpp router preset %q cannot set jinja together with a managed chat_template", identifier)
+		}
 	}
 	sections := []string{"version = 1", ""}
 	for _, identifier := range selected {

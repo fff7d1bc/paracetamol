@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -38,6 +40,10 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	flashNextCopy := loaded.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-copy"]
 	if !flashNextCopy.Experimental || !flashNextCopy.SpeculativeNgramFirst || flashNextCopy.SpeculativeType != "draft-dflash" || flashNextCopy.DraftTokens != 3 {
 		t.Fatalf("unexpected experimental copy-first Qwen3.8 Flash-Next preset: %#v", flashNextCopy)
+	}
+	gemma := loaded.LlamaPresets["ggml-org-gemma4-31b-it-q8-0-mtp"]
+	if gemma.ChatTemplate != "gemma4" || gemma.Jinja || !gemma.AgentTools {
+		t.Fatalf("unexpected Gemma 4 reviewed-template preset: %#v", gemma)
 	}
 	visible := loaded.WithoutExperimentalLlamaPresets()
 	if _, ok := visible.LlamaPresets["unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2-copy"]; ok {
@@ -363,6 +369,78 @@ func TestLlamaPresetRejectsUnknownModelLoadPolicy(t *testing.T) {
 	} {
 		if _, err := loadLlamaPreset("fixture", json.RawMessage(raw)); err == nil {
 			t.Fatalf("accepted invalid model-load policy: %s", raw)
+		}
+	}
+}
+
+func TestLlamaPresetRequiresReviewedChatTemplate(t *testing.T) {
+	valid := `{"bundle":"fixture","artifact":"fixture","default_context":4096,"chat_template":"qwen3.8"}`
+	if _, err := loadLlamaPreset("fixture", json.RawMessage(valid)); err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range map[string]string{
+		"agent tools without template": `{"bundle":"fixture","artifact":"fixture","default_context":4096,"agent_tools":true}`,
+		"jinja without template":       `{"bundle":"fixture","artifact":"fixture","default_context":4096,"jinja":true}`,
+		"jinja with template":          `{"bundle":"fixture","artifact":"fixture","default_context":4096,"jinja":true,"chat_template":"qwen3.8"}`,
+		"unsafe template name":         `{"bundle":"fixture","artifact":"fixture","default_context":4096,"chat_template":"../escape","agent_tools":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := loadLlamaPreset("fixture", json.RawMessage(raw)); err == nil {
+				t.Fatalf("accepted unreviewed template policy: %s", raw)
+			}
+		})
+	}
+}
+
+func TestRepositoryChatTemplatesMatchManifest(t *testing.T) {
+	root, err := project.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "applications", "llama-cpp", "chat-templates")
+	manifest, err := os.ReadFile(filepath.Join(dir, "SHA256SUMS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes := make(map[string]string)
+	for _, line := range strings.Split(strings.TrimSpace(string(manifest)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || strings.Contains(fields[1], "/") {
+			t.Fatalf("invalid template manifest line %q", line)
+		}
+		hashes[fields[1]] = fields[0]
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jinja") {
+			continue
+		}
+		if _, ok := hashes[entry.Name()]; !ok {
+			t.Fatalf("template %s is not in SHA256SUMS", entry.Name())
+		}
+	}
+	for name, digest := range hashes {
+		contents, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprintf("%x", sha256.Sum256(contents)); got != digest {
+			t.Fatalf("template %s hash = %s, manifest has %s", name, got, digest)
+		}
+	}
+	loaded, err := Load(filepath.Join(root, "catalog", "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, preset := range loaded.LlamaPresets {
+		if preset.ChatTemplate == "" {
+			continue
+		}
+		if _, ok := hashes[preset.ChatTemplate+".jinja"]; !ok {
+			t.Fatalf("preset %s names template %s without a manifest entry", id, preset.ChatTemplate)
 		}
 	}
 }

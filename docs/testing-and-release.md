@@ -961,6 +961,15 @@ sixteen replay rounds (one and four sequences), against the actual final runtime
 postallocation ROCm matcher eligibility and exact agreement with an unmarked
 reference. The replay cases require `deps=3` and bit-exact fused/unmarked
 output. Keep graph capture enabled.
+
+The build also runs `build-chat-template-policy-test.sh` against the tracked
+reviewed templates. It renders the Gemma 4 and Qwen3.8 templates with a tool
+definition, renders a synthetic hostile template, and checks that user text
+stays marked as input rather than becoming a template control token. It needs
+no model or GPU. The image entrypoint verifies the reviewed template
+`SHA256SUMS` at startup; a missing or modified template is fatal. The
+[model admission](model-admission.md) ledger owns the review and hash records.
+
 Matcher eligibility and numerical agreement alone do not prove optimized
 kernel activation, which needs a normal model trace. Follow the tracked
 [Qwen4Exp dispatch/span protocol](../tools/llama-acceptance/trace.md) for its

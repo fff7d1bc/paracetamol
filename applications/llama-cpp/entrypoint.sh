@@ -39,6 +39,16 @@ host_listen="${PARACETAMOL_HOST_LISTEN:-unknown}"
 port="${PARACETAMOL_PORT:-8080}"
 gpu_count="${PARACETAMOL_GPU_COUNT:-0}"
 runtime_report=/tmp/paracetamol-llama-runtime
+template_dir=/usr/local/share/paracetamol/llama-chat-templates
+
+verify_chat_templates() {
+    [[ -d "$template_dir" ]] ||
+        die "managed chat template directory is missing: $template_dir"
+    [[ -f "$template_dir/SHA256SUMS" ]] ||
+        die "managed chat template manifest is missing: $template_dir/SHA256SUMS"
+    (cd "$template_dir" && sha256sum -c --strict SHA256SUMS) >/dev/null ||
+        die "managed chat template integrity check failed"
+}
 
 case "$profile" in
     auto|rdna4|strix-halo|strix-point|cpu) ;;
@@ -60,6 +70,12 @@ case "$jinja" in
     0|1) ;;
     *) die "invalid llama.cpp Jinja setting '$jinja'" ;;
 esac
+if [[ "$jinja" == 1 && -z "$chat_template" ]]; then
+    die "a managed Jinja chat preset must name a reviewed chat template"
+fi
+if [[ "$jinja" == 1 && -n "$chat_template" ]]; then
+    die "a managed chat template enables Jinja itself; do not set both"
+fi
 case "$reasoning_preserve" in
     0|1) ;;
     *) die "invalid llama.cpp reasoning-preserve setting '$reasoning_preserve'" ;;
@@ -74,7 +90,7 @@ case "$qsa_graph_requested" in
 esac
 # This mirrors the host catalog allowlist so neither boundary accepts paths.
 case "$chat_template" in
-    ""|qwen3-0.6b|qwen3.8) ;;
+    ""|qwen3-0.6b|qwen3.8|gemma4) ;;
     *) die "unknown managed llama.cpp chat template '$chat_template'" ;;
 esac
 case "$speculative_type" in
@@ -196,7 +212,8 @@ if [[ "$router" == 0 ]]; then
     fi
 fi
 if [[ "$router" == 0 && -n "$chat_template" ]]; then
-    chat_template_path="/usr/local/share/paracetamol/llama-chat-templates/${chat_template}.jinja"
+    verify_chat_templates
+    chat_template_path="${template_dir}/${chat_template}.jinja"
     [[ -f "$chat_template_path" && -r "$chat_template_path" ]] ||
         die "managed llama.cpp chat template is not a readable regular file: $chat_template_path"
     model_policy_args+=(--jinja --chat-template-file "$chat_template_path")
@@ -466,6 +483,7 @@ printf '\n'
 
 if [[ "$mode" == server ]]; then
     if [[ "$router" == 1 ]]; then
+        verify_chat_templates
         router_preset=/tmp/paracetamol-models.ini
         IFS= read -r preset_version < /run/paracetamol/models.ini
         [[ "$preset_version" == "version = 1" ]] ||
@@ -480,6 +498,22 @@ if [[ "$mode" == server ]]; then
             if [[ "$preset_line" == 'mmproj = '* ]]; then
                 [[ -f "${preset_line#mmproj = }" ]] ||
                     die "router multimodal projector is missing or unreadable by the container (check content labels)"
+            fi
+            if [[ "$preset_line" == 'chat-template-file = '* ]]; then
+                template_path="${preset_line#chat-template-file = }"
+                case "$template_path" in
+                    "$template_dir"/*.jinja) ;;
+                    *) die "router chat template is outside the managed template directory: $template_path" ;;
+                esac
+                template_name="$(basename "$template_path" .jinja)"
+                [[ "$template_path" == "$template_dir/$template_name.jinja" ]] ||
+                    die "router chat template path is not canonical: $template_path"
+                case "$template_name" in
+                    qwen3-0.6b|qwen3.8|gemma4) ;;
+                    *) die "router chat template is not allowlisted: $template_name" ;;
+                esac
+                [[ -f "$template_path" && -r "$template_path" ]] ||
+                    die "router chat template is not a readable regular file: $template_path"
             fi
         done < /run/paracetamol/models.ini
         stream_ini=""

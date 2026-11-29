@@ -451,10 +451,10 @@ The Gemma 4 preset starts at its native 256K and is maintained for agent use:
 ```
 
 Use `--context 131072` or `--context 65536` when the full KV cache leaves too
-little memory for the model, runtime buffers, or other workloads. Its
-official embedded template handles developer instructions, structured tool
-calls, tool results, and reasoning turns through llama.cpp's chat-template
-path. It appears in the native Maki export and supports the same
+little memory for the model, runtime buffers, or other workloads. Its reviewed
+`gemma4.jinja` (Google's canonical template) handles developer instructions,
+structured tool calls, tool results, and reasoning turns through llama.cpp's
+chat-template path. It appears in the native Maki export and supports the same
 function-tool protocol. Paracetamol does not advertise a model-native reasoning
 selector for Gemma 4.
 
@@ -464,8 +464,8 @@ Managed Qwen and Gemma 4 agent presets enable llama.cpp's Jinja
 engine. This is required for structured OpenAI-style tool calls. Every Qwen3.8
 preset, including Huihui, selects the same managed `qwen3.8.jinja` and retains
 reasoning history. Gemma 4
-uses Google's canonical embedded template. Paracetamol does not replace these
-model-specific protocols with a generic one.
+uses Google's canonical template, bundled as `gemma4.jinja`. Paracetamol does
+not replace these model-specific protocols with a generic one.
 
 The Qwen3 0.6B preset follows the same protocol and is useful for a cheap API
 smoke test, but it is too small to treat as a dependable repository agent.

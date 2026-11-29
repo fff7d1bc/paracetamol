@@ -585,6 +585,14 @@ processes. Gateway authentication restricts access to the public endpoint. It
 does not create an authorization boundary against untrusted local code. That
 threat model would require independently protecting the backend transport.
 
+Managed chat presets use a reviewed `--chat-template-file`; the embedded GGUF
+template is not the serving path. The gateway renders prompts and serves
+tokens. It never executes tool calls or fetches URLs from model output. Treat
+the model reply and any command it suggests as untrusted: do not copy commands
+into a shell, and keep agent tool execution in a client-owned sandbox with
+confirmation. The remaining structural GGUF audit and follow-ups are tracked in
+[model admission](model-admission.md).
+
 Before opening the public listener, startup verifies rootless Podman, every
 selected image, device policy, the receipt-backed content snapshot, and
 container collisions. It first binds the local ownership socket, before

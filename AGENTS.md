@@ -37,6 +37,9 @@ making every document mandatory startup reading.
   acceptance, and missing required gates remain BLOCKED/deferred.
 - Read [content catalog maintenance](docs/content-catalog.md) before changing
   models, bundles, recipes, licenses, or benchmark resources.
+- New or changed GGUF content also needs the
+  [model admission](docs/model-admission.md) audit and the reviewed-template
+  ledger.
 - Read [extension points](docs/extending.md) before adding or changing an
   application, command family, mode, or profile.
 - Read the [archived coding-agent evaluation record](docs/research/coding-agent-evaluation.md)

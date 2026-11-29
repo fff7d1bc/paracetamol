@@ -27,7 +27,9 @@ validation and acceptance procedures.
   the gateway after resolving a request's native reasoning mode.
 - `llama_presets`: public model IDs connecting a bundle and target GGUF to
   reviewed context, backend/profile compatibility, template, speculation,
-  cache/allocation, companion-file and client-capability policy.
+  cache/allocation, companion-file and client-capability policy. A managed
+  chat/tool preset must name a reviewed template; see
+  [model admission](../docs/model-admission.md).
 
 The loader and relationship tests reject unsafe paths, malformed identities,
 unknown references, repeated bundle content, unknown groups and conflicting

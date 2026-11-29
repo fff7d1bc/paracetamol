@@ -48,6 +48,10 @@ without the relevant acceptance checks.
   records the `llama-cpp-rdna-boosts` fork review, the imported recurrent
   moved-cell snapshot correction, its generated-model gate and the deferred
   performance blocks.
+- [GGUF chat-template supply chain, 2026-11-29](gguf-template-supply-chain-2026-11-29.md)
+  records the poisoned-template/trailing-payload incident, the community
+  corrections, the reviewed-template posture and the Gemma 4 audit that led to
+  [model admission](../model-admission.md).
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

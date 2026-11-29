@@ -213,6 +213,17 @@ RUN c++ -O2 -std=c++17 -Icommon -Isrc -Iinclude -Iggml/include -Ivendor \
         -o /tmp/test-llama-native-policy && \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-llama-native-policy
 
+# Render the reviewed templates through the pinned Jinja engine. The fixture
+# also proves a hostile template's hidden directive is reviewable text, not
+# executable code.
+COPY applications/llama-cpp/chat-templates/ /opt/paracetamol/chat-templates/
+COPY applications/llama-cpp/test-chat-template-policy.cpp \
+    applications/llama-cpp/build-chat-template-policy-test.sh /opt/paracetamol/
+RUN bash /opt/paracetamol/build-chat-template-policy-test.sh \
+        /opt/llama.cpp /opt/llama-install/lib /tmp/chat-template-policy-test && \
+    LD_LIBRARY_PATH=/opt/llama-install/lib \
+        /tmp/chat-template-policy-test/test-chat-template-policy /opt/paracetamol/chat-templates
+
 # This checks the independent routing oracle without initializing a GPU.
 # Hardware acceptance separately runs the extracted production helper.
 COPY applications/llama-cpp/test-qwen4exp-routing.cpp \
@@ -317,7 +328,8 @@ COPY applications/llama-cpp/chat-templates/ \
     /usr/local/share/paracetamol/llama-chat-templates/
 RUN chmod 0755 /usr/local/bin/paracetamol-llama-entrypoint && \
     chmod 0444 \
-        /usr/local/share/paracetamol/llama-chat-templates/*.jinja && \
+        /usr/local/share/paracetamol/llama-chat-templates/*.jinja \
+        /usr/local/share/paracetamol/llama-chat-templates/SHA256SUMS && \
     mkdir -p /data && \
     ldconfig
 

@@ -535,6 +535,20 @@ func loadLlamaPreset(id string, value json.RawMessage) (LlamaPreset, error) {
 	if raw.ReasoningPreserve && !raw.AgentTools {
 		return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s reasoning_preserve requires agent_tools", id)
 	}
+	// A managed chat/tool preset must use a reviewed template. The embedded
+	// GGUF template is audit input only, and a managed template enables Jinja
+	// itself; the two switches are mutually exclusive.
+	if (raw.Jinja || raw.AgentTools) && raw.ChatTemplate == "" {
+		return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s must declare a reviewed chat_template", id)
+	}
+	if raw.Jinja && raw.ChatTemplate != "" {
+		return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s cannot set jinja together with a managed chat_template", id)
+	}
+	if raw.ChatTemplate != "" {
+		if err := validIdentifier(raw.ChatTemplate, id+" chat template"); err != nil {
+			return LlamaPreset{}, err
+		}
+	}
 	for profile, setting := range raw.FlashAttention {
 		if _, ok := platform.LookupProfile(profile); !ok || (setting != "on" && setting != "off" && setting != "auto") {
 			return LlamaPreset{}, fmt.Errorf("llama.cpp preset %s has invalid flash_attention policy", id)
