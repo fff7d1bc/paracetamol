@@ -50,23 +50,23 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The current **built but not accepted** state is `74e7f44-r90`: upstream
+The current accepted state is `74e7f44-r90`: upstream
 `74e7f44650e264c311e777cd894e24f9847dc050` (the Qwen4 architecture merge),
 fifteen rebased patches, source tree
 `f453c431d918bbdbed4a1a4050d1f0b033da0510`, and image
 `sha256:c4d8933b9898789520db85eba74847a0910c82109ff7667c48148a08dada7bb3`.
 It also moves the Ubuntu base snapshot and Mesa RADV to
-`26.2.4-1ubuntu1~26.04.1`. Tier 0 functional checks pass, but plain 128K
-prefill measured 654.30 pp/s against 719.13 on r89 (-9.02%, FAIL) with flat
-decode, DFlash2 measured 687.97 pp/s against the r83 713.42 anchor (-3.57%),
-and DFlash2 `short` fails the known no-thinking completed-tool-call case.
-The regression is not attributed; the attempted upstream #33380 revert did
-not recover it and was discarded. Do not promote this image, move the r83
-128K anchor or describe it as an accepted source update. The
+`26.2.4-1ubuntu1~26.04.1`. Tier 0 functional checks pass. Plain 128K prefill
+is accepted as an explicit performance exception: 654.30 pp/s against 719.13
+on r89 (-9.02%, a relative-gate FAIL) with flat decode. The r83 anchor and its
+baseline numbers are not moved, DFlash2 measured 687.97 pp/s against the r83
+713.42 anchor (-3.57%), and DFlash2 `short` retains the known no-thinking
+completed-tool-call case. The prefill cause is not attributed; the attempted
+upstream #33380 revert did not recover it and was discarded. The
 [refresh record](research/llama-cpp-refresh-2026-12-04.md) owns the identities,
-measurements, evidence directories and deferred gates.
+measurements, evidence directories, accepted exception and deferred gates.
 
-The prior accepted production state is `33aeb17-r89` with fifteen applied patches
+The previous packaging cut is `33aeb17-r89` with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the
 [replay fusion](research/llama-cpp-replay-conv-fusion-2026-11-25.md) and
@@ -92,8 +92,8 @@ uses the reviewed `gemma4.jinja`, and startup verifies the template
 `sha256:57673b8c01e5f6119d7772c4b11fe841135795cc3b0bf94ff67ad2d923eab365`;
 its Gemma 4 tool-call/tool-result smoke passed. It uses the same llama.cpp
 binary as r88, so the r88 ABBA evidence stays attached and no new performance
-comparison is claimed. The r83 image remains the previous
-fully accepted cut-off and the 128K performance anchor: the r86
+comparison is claimed. The r83 image remains the 128K performance anchor and
+the fully accepted source baseline: the r86
 single-sequence comparison and the r87 four-sequence comparison are REVIEW
 overall. The clean r87 block measured DFlash2 prompt processing 695.00 ->
 732.51 tok/s (-5.12% time/token) with generation within 5%, so the accepted

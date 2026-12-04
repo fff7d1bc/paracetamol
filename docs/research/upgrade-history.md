@@ -1380,9 +1380,10 @@ keeps ROCm at `10.2.0`, and moves the Ubuntu base snapshot to
 `sha256:a8417def...` with Mesa RADV `26.2.4-1ubuntu1~26.04.1`. All fifteen
 local patches are rebased; the float-attention refactor, `kv_rows` API, moved
 fusion implementation and changed graph signatures required adaptations but no
-patch drops. The image builds and passes Tier 0 functional checks, but plain
-128K prefill fails the 5% relative gate at -9.02% against r89 and DFlash2
-`short` fails the no-thinking completed-tool-call case. The image is not
-accepted and r83 remains the performance anchor. The
+patch drops. The image builds and passes Tier 0 functional checks. Plain 128K
+prefill measures -9.02% against r89 and remains a FAIL against the 5% relative
+gate; the image is accepted with that explicit performance exception, without
+moving the r83 anchor or relabelling the result. DFlash2 `short` retains the
+known no-thinking completed-tool-call case. The
 [refresh record](llama-cpp-refresh-2026-12-04.md) owns the identities,
 per-patch disposition, measurements and deferred gates.

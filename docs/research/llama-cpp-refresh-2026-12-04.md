@@ -123,10 +123,13 @@ the few-row MMQ changes. No conclusion is claimed without attribution.
 
 ## Verdict
 
-**Tier 0 functional PASS; Tier 1 performance FAIL; not accepted.** The image is
-a usable starting point for the next Qwen4 step, but it must not replace the
-r83 performance anchor or be described as an accepted source update until the
-plain 128K prefill regression is attributed and corrected, DFlash2 `short` is
-rerun on the corrected image, and the missing Tier 1/2 gates are completed.
-The r89 packaging cut remains the prior fully accepted llama.cpp image for the
-previous source tree; r83 remains the 128K performance anchor.
+**Accepted with an explicit plain-prefill exception.** Tier 0 functional
+checks pass and the image is the current accepted llama.cpp source cut. Plain
+128K prefill measured -9.02% against r89 and remains a FAIL against the 5%
+relative gate; the maintainer accepts that measured regression rather than
+relabelling it PASS. The r83 128K anchor and its baseline numbers are not
+moved, decode is flat, DFlash2 is inside the relative gate, and the DFlash2
+no-thinking `short` case remains the known completed-tool-call limitation. The
+plain-prefill cause is still open and the deferred gates in this record are not
+covered by the acceptance decision. The previous packaging cut remains r89;
+r83 remains the 128K performance anchor.
