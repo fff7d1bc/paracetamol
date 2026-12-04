@@ -424,6 +424,51 @@ gate. Record unavailable `gfx1150`, `gfx1151`, `gfx1200` or `gfx1201` coverage
 explicitly as applicable. A completed patch rebase is not a claim that those
 GPU or inference gates passed.
 
+### Attribute a visible performance regression
+
+A patch can still apply cleanly after upstream moves the matcher, dispatcher or
+graph shape it was written against, while the reused path no longer activates.
+Do not treat `git apply --check` as evidence that the patch runs. Run this
+attribution only when a declared performance gate fails or a visible regression
+is otherwise worth investigating; a routine refresh does not need a per-patch
+timing run.
+
+Use matched arms with identical image/model/draft/projector, content receipts,
+cache type, context depth, prompt, seeds, samplers, slot count, worker count,
+profile, render node and power policy:
+
+- **A: accepted baseline.** The previous accepted image or source tree.
+- **B: candidate stack.** The current full patch set.
+- **C: candidate minus the suspect patch.** Reverse only that patch on the same
+  source tree where practical; rebuild only when its compilation changes.
+- **D: dependency control.** If removing the suspect patch alone breaks a
+  prerequisite or changes the graph globally, use the smallest coherent subset
+  that contains its prerequisite patches, and compare that subset with and
+  without the suspect patch.
+
+Read the result before changing anything:
+
+- `B` better than `C`, and `B` within the gate of `A`: the patch is working and
+  is not the regression cause.
+- `B` and `C` equal, or `B` worse than `C`: the patch is not helping at this
+  pin. Before deleting it, verify activation on the focused route from the
+  routing table: observed kernel/dispatch and tensor-path evidence, positive
+  and negative operator cases, and the exact shape/guard conditions. An
+  inactive patch is broken or obsolete, not a speed win.
+- `A` and `C` agree while `B` regresses: the suspect patch is implicated; keep
+  the evidence and do not move the baseline to hide the difference.
+- `A`, `B` and `C` all regress together: the cause is upstream, another patch,
+  or the host/workload, not the removed patch. Continue attribution with the
+  next coherent subset.
+
+Never remove a prerequisite patch and attribute the result to the removed one.
+Prefer reversing one patch on the candidate source over rebuilding an
+unrelated unpatched image. Record A/B/C/D identities, commands, per-arm
+observations, non-PASS results and activation evidence in the refresh note;
+a neutral result is evidence. Do not relabel a regression PASS because a patch
+was expected to help, and do not tune the timed workload around a path that is
+not firing.
+
 ## Private refresh-note template
 
 Copy this into a fresh note below ignored `build/`, not into a tracked results

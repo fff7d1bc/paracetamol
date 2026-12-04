@@ -1249,6 +1249,14 @@ The upstream source changed. Diff the old and new commits, understand the new
 behavior, and rewrite the strict patch. Do not weaken `replace_once` or skip
 the patch.
 
+### Cleanly applied patch with a performance regression
+
+A patch can apply cleanly and stop activating after upstream moves its
+matcher, dispatcher or graph shape. Do not delete it or move the accepted
+baseline on the assumption that it is broken. First confirm activation on the
+focused route, then use the matched A/B/C/D attribution procedure in the
+[patch-refresh companion](llama-cpp-patch-maintenance.md#attribute-a-visible-performance-regression).
+
 ### `pip check` fails
 
 The selected pins are not a consistent environment. Fix requirements or
