@@ -464,6 +464,14 @@ instead, and report cold versus warm prefill, populated context depth, storage
 device, whole-request wall time, and retrieval correctness. Decode rate alone
 hides the cost of fetching a large embedding table as the prompt advances.
 
+The managed Qwen4 35B-A3B preset is the current non-MTP example of that
+path: its 11.52 GB per-layer n-gram table stays on CPU with lazy mmap, while
+the 24.72 GB target uses the requested GPU backend. ROCm additionally passes
+`--no-unified-memory`; unified-memory allocation corrupted this model after
+one token. Compare a cold table read with a warm one at the same context
+depth, and do not infer its decode rate from the Flash-Next direct-reader
+policy.
+
 Treat the result as specific to that non-MTP preset too. Nearby variants are
 not interchangeable performance evidence. Quantization, dense or
 mixture-of-experts layout, and active parameter count can change the kernel and

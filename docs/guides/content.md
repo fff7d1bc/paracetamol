@@ -23,7 +23,7 @@ Recipes are organized by their consuming application:
 
 ```text
 llama-cpp
-  qwen3.8  qwen3.8-flash-next
+  qwen3.8  qwen3.8-flash-next  qwen4
 ```
 
 Install interactively, or select one recipe explicitly:
@@ -33,6 +33,7 @@ Install interactively, or select one recipe explicitly:
 ./paracetamol content install llama-cpp qwen3.8
 ./paracetamol content install llama-cpp qwen3.8-flash-next \
   --acknowledge-license-risk
+./paracetamol content install llama-cpp qwen4
 ```
 
 Before a large install, choose the [data location](operations.md#persistent-data)

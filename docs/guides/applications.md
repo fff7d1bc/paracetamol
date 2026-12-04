@@ -142,6 +142,7 @@ For retired models, see the [upgrade notes](upgrade-notes.md).
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-dflash2` | Same Huihui target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, not a new target quantization |
 | `orcarouter-qwen3.8-flash-next-uncensored-q4-k-m` | OrcaRouter abliterated Q4_K_M, gated download | Optional modified weights, screened but not promoted |
 | `orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-dflash2` | Same OrcaRouter target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, screened but not promoted |
+| `unsloth-qwen4-35b-a3b-ud-q4-k-xl` | Qwen4 35B-A3B Dynamic Q4_K_XL with BF16 projector and mmap-lazy engram, no speculation | New 1M-context family; initial ROCm Strix Halo integration |
 
 Keep whichever model succeeds on representative tasks rather than choosing
 from the parameter count or quantization name alone.
@@ -303,6 +304,45 @@ Halo. No preset is default or auto-discovered, and Maki adaptive selects medium
 because these IDs are not the recommended default. See the
 [engine screen record](../research/orcarouter-qfn-evaluation-2026-11-24.md) for
 the acceptance status before relying on them.
+
+#### Qwen4 35B-A3B
+
+`unsloth-qwen4-35b-a3b-ud-q4-k-xl` is the initial Qwen4-family tuple. It pins
+Unsloth's Apache-2.0 `UD-Q4_K_XL` conversion at a full revision: two target
+shards plus a matching BF16 vision projector. The model is 35B total with
+about 3B active parameters and a 20B per-layer n-gram table; that table is
+the 11.52 GB second shard. The complete tuple is 34.6 GiB.
+
+```bash
+./paracetamol content install llama-cpp qwen4
+./paracetamol run llama-cpp server --preset unsloth-qwen4-35b-a3b-ud-q4-k-xl
+```
+
+The managed default context is 262144, not the model's native 1M; pass
+`--context` for a larger window after accounting for the K/V allocation.
+On Strix Halo the preset keeps the engram in CPU memory with
+`--load-mode mmap --lazy-mode on` and an explicit
+`per_layer_token_embd.weight=CPU` override. ROCm also passes
+`--no-unified-memory`; with unified-memory allocation this model produced one
+correct token and then repeated `3`. That is the reviewed lazy-mmap path, not
+the tuned direct-reader `stream-token-embedding` policy used by Flash-Next. A fast local SSD matters for cold and long-context prefill; the
+installer receipt still covers the complete shard. The preset starts
+with F16 K/V and Flash Attention on. Vulkan is available and was used as a
+functional control, but it is not performance-accepted.
+
+Day-1 has **no MTP and no managed speculative decoding**. The embedded MTP
+head exists in the target; a depth-two MTP variant, Q8_K_XL, and an engram
+swap are follow-ups. Reasoning exposes off, low, high and xhigh with xhigh as
+the omitted-effort default; Qwen4 has no native medium, so the gateway rejects
+it for this preset unlike the Qwen3.8 family. The BF16 projector is installed and wired; a single-image request passed,
+but full image-history vision acceptance is still deferred. Treat image input
+as provisional until the research record is updated.
+
+The [Qwen4 integration record](../research/qwen4-35b-a3b-integration-2026-12-04.md)
+owns the pinned identities, admission audit, r93 packaging evidence, initial
+functional screen and the measured cold/warm engram baseline. Performance is
+expected to improve with later upstream and local work; this preset does not
+move the accepted 128K Flash-Next anchor.
 
 #### Greedy Flash-Next DFlash2
 
@@ -562,10 +602,13 @@ does not force compaction or subagents to use xhigh.
 | Huihui Flash-Next DFlash2 | reasoning effort | off, low, medium, xhigh | medium |
 | OrcaRouter Flash-Next Q4_K_M | reasoning effort | off, low, medium, xhigh | medium |
 | OrcaRouter Flash-Next Q4_K_M DFlash2 | reasoning effort | off, low, medium, xhigh | medium |
+| Qwen4 35B-A3B | reasoning effort | off, low, high, xhigh | xhigh |
 
 Qwen3.8 has no native high level. The reviewed template uses medium when HTTP
-reasoning is omitted. Maki maps unsupported high to medium. Adaptive remains
-an explicit choice with the mappings above, not the startup default.
+reasoning is omitted. Maki maps unsupported high to medium. Qwen4 is the
+inverse: high exists, medium does not, and the reviewed template defaults to
+xhigh. Adaptive remains an explicit choice with the mappings above, not the
+startup default.
 
 The provider sends Qwen's `reasoning_effort`, not a numeric thinking budget.
 Qwen off is `reasoning_effort: none`.

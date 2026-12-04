@@ -7250,3 +7250,29 @@ completed-tool-call case (`off-replay-seed-7`). The r83 anchor is not moved. The
 lifecycle, coding, history, full ABBA, native matrix and other GPU classes
 remain deferred. The [refresh record](llama-cpp-refresh-2026-12-04.md) owns the
 identities, evidence directories and open attribution.
+
+## Qwen4 35B-A3B content integration (2026-12-04)
+
+Bounded initial-integration run on `gfx1151` for the new Qwen4
+`UD-Q4_K_XL` tuple on the r93 packaging cut. CPU startup returned `CPU_OK`
+at 104 pp/s prompt and 26.4 tok/s decode and removed cleanly. Through the
+ordinary gateway, `engine-smoke` passed 6/6 at native high effort (36.5 s,
+coding-short 25.8 s); the default effort, low/high/xhigh and top-level `none`
+all returned the expected value; `medium` was rejected; one tool call and
+result replay returned `TOOL_OK`; streaming completed; a 4K retrieval passed
+at 1,226 pp/s prefill and 39.7 tok/s decode; a 32K retrieval passed at
+1,010 pp/s cold prefill (33.3 s) and 35.0 tok/s decode; two concurrent
+requests passed; a single red-image request returned `red`; and the 262K
+default context loaded as 256K effective at 33.7 GiB without OOM. The lazy
+engram and resident controls produced the same greedy 16-token text.
+
+The first managed ROCm attempt with unified-memory allocation repeated `3`
+after one correct token. The same bytes produced coherent output on Vulkan
+and on ROCm with unified memory disabled. The r93 entrypoint therefore keeps
+the lazy engram policy but adds `--no-unified-memory` for ROCm in direct and
+router startup. This is an initial content screen, not a source update: the
+r90 source acceptance and the r83 128K anchor are unchanged. MTP, Q8,
+engram swaps, 128K/1M retrieval, full image-history vision and other GPU
+classes remain deferred. The
+[Qwen4 integration record](qwen4-35b-a3b-integration-2026-12-04.md) owns the
+pins, audit, evidence and follow-ups.

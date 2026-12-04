@@ -11,7 +11,16 @@ Flash-Next tuple on `gfx1151` with two explicit exceptions: plain 128K prefill
 is -9.02% against r89 and remains recorded as a relative-gate FAIL, and the
 DFlash2 no-thinking short case retains the known completed-tool-call
 limitation. Neither exception is relabelled PASS, and the r83 128K anchor is
-not moved. The 2026-11-25 Strix Halo r83
+not moved. The r93 packaging cut adds `qwen4.jinja`, the Qwen4 35B-A3B
+content tuple and the ROCm device-allocation correction on the same source
+and patch list;
+its bounded 2026-12-04 run is recorded in the
+[Qwen4 integration record](research/qwen4-35b-a3b-integration-2026-12-04.md).
+It is not a new source acceptance. Vision beyond a single-image smoke,
+long context above the measured depth, MTP, Q8, the engram swap and other GPU
+classes remain deferred.
+
+The 2026-11-25 Strix Halo r83
 [refresh record](research/llama-cpp-refresh-2026-11-24.md) remains the 128K
 performance baseline and prior source tuple: the tested regular Flash-Next
 tuple and short controls on the `33aeb17` source, with the known near-limit

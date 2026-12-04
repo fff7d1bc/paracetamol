@@ -1387,3 +1387,14 @@ moving the r83 anchor or relabelling the result. DFlash2 `short` retains the
 known no-thinking completed-tool-call case. The
 [refresh record](llama-cpp-refresh-2026-12-04.md) owns the identities,
 per-patch disposition, measurements and deferred gates.
+
+## llama.cpp 74e7f44 r93 template packaging cut (2026-12-04)
+
+The r93 image keeps the r90 upstream commit, source tree and fifteen-patch
+list unchanged. It adds the reviewed `qwen4.jinja`, the Qwen4 35B-A3B
+Q4_K_XL content tuple with its BF16 projector, and a ROCm device-allocation
+correction for the lazy engram path in direct and router startup. The bounded
+Qwen4 screen runs on the same llama.cpp binary; it is not a new source
+acceptance and does not change the r90 baseline or the r83 128K anchor. The
+[Qwen4 integration record](qwen4-35b-a3b-integration-2026-12-04.md) owns the
+pins, admission audit, template evidence and deferred gates.

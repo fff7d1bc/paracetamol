@@ -66,6 +66,14 @@ upstream #33380 revert did not recover it and was discarded. The
 [refresh record](research/llama-cpp-refresh-2026-12-04.md) owns the identities,
 measurements, evidence directories, accepted exception and deferred gates.
 
+The r93 packaging cut (`llama-cpp-ubuntu26.04-rocm10.2-74e7f44-r93`) keeps
+the same upstream commit, source tree and fifteen-patch list as r90. It adds
+the reviewed `qwen4.jinja`, the Qwen4 35B-A3B content tuple, and the ROCm
+device-allocation correction for the lazy engram path in both direct and
+router startup. It is not a new source acceptance and does not move the r90
+source baseline or the r83 128K anchor. See the
+[Qwen4 integration record](research/qwen4-35b-a3b-integration-2026-12-04.md).
+
 The previous packaging cut is `33aeb17-r89` with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the

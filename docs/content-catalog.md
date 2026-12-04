@@ -367,7 +367,9 @@ path cannot use the normal resident policy. Its profile keys are limited to
 `strix-halo` or `strix-point`. The base choices are `resident` and
 `mmap-lazy-token-embedding`. The latter
 maps to llama.cpp mmap, lazy tensor reads, and CPU placement of the exact
-`per_layer_token_embd.weight` tensor. It is intentionally not a generic
+`per_layer_token_embd.weight` tensor. On ROCm it also passes
+`--no-unified-memory`; Qwen4 35B produced one correct token and then repeated
+output under unified-memory allocation. It is intentionally not a generic
 tensor-override surface. Add it only after cold and warm startup, long-context
 retrieval, output coherence, host-memory headroom, and kernel-journal checks
 on the named hardware profile. Omitted Strix profiles retain resident loading.

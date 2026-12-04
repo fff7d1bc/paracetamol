@@ -144,7 +144,7 @@ headers are not trusted and the gateway never contacts the supplied URL.
 
 ## Verify the connection
 
-For the regular and Huihui Flash-Next presets, the exported provider advertises
+For the regular, Huihui and Qwen4 presets, the exported provider advertises
 vision only when the gateway's frozen inventory contains the required verified
 projector. Reinstall the selected bundle and restart the gateway if its
 companion is missing, then download the new provider export unchanged. Do not

@@ -103,6 +103,7 @@ Record the evidence in the audit ledger below or in a dated research record.
 | --- | --- | --- | --- |
 | Qwen3.8-family presets | `qwen3.8.jinja` | `eec13618752e4cc957e65efca4c052aac43683bfae884f07299022a1322d0e9a` | Existing reviewed override; embedded model templates and file tails are deferred to the one-time audit. |
 | Qwen3 0.6B | `qwen3-0.6b.jinja` | `a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8` | Existing reviewed override; embedded model template and tail deferred. |
+| Qwen4 35B-A3B | `qwen4.jinja` | `084d94b8f4e1276af930bdd4cf231991289e596ee16822cb20e6a809d34f585b` | 2026-12-04: canonical llama.cpp `74e7f44` template, byte-identical to the uploaded GGUF metadata at the pinned revision; only the omitted-effort default changed to xhigh. No medium alias. Details in the [integration record](research/qwen4-35b-a3b-integration-2026-12-04.md). |
 | `ggml-org-gemma4-31b-it-q8-0-mtp` | `gemma4.jinja` | `ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4` | 2026-11-29 audit: official Google canonical template from the pinned target; target/draft have no trailing bytes or non-zero padding. r89 smoke: tool call, tool result and thinking-off final answer passed. Details in the [incident record](research/gguf-template-supply-chain-2026-11-29.md#gemma-4-audit). |
 
 The Gemma 4 record covers the target and MTP draft; the draft has no chat

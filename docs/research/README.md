@@ -56,6 +56,10 @@ without the relevant acceptance checks.
   records the `74e7f44-r90` refresh, the fifteen rebased patches, the base
   snapshot/Mesa move, Tier 0 functional evidence, the accepted plain-prefill
   exception and the deferred Qwen4 model work.
+- [Qwen4 35B-A3B initial integration, 2026-12-04](qwen4-35b-a3b-integration-2026-12-04.md)
+  records the pinned Unsloth Q4_K_XL tuple, the reviewed xhigh-default
+  template, the r93 packaging cut and ROCm allocation correction, the bounded
+  Strix Halo screen and the deferred MTP, Q8, vision and long-context work.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.
