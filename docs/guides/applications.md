@@ -316,7 +316,7 @@ the acceptance status before relying on them.
 shards; both share one BF16 vision projector. The model is 35B total with
 about 3B active parameters and a per-layer n-gram table. That table is the
 11.52 GB IQ4_NL second shard for Q4 and the 21.76 GB Q8_0 second shard for Q8.
-The complete tuples are 34.6 GiB and 58.0 GiB.
+The complete tuples are 34.6 GiB and 58.9 GiB; the Q8 download adds 58.0 GiB because it reuses the installed projector.
 
 ```bash
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q4

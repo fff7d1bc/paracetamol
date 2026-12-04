@@ -91,8 +91,8 @@ the old recipe ID no longer resolves. Use:
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q8
 ```
 
-The Q8 recipe downloads a separate 58.0 GiB tuple that reuses the installed
-shared BF16 projector. Both recipes launch the plain preset for their
+The Q8 recipe adds 58.0 GiB of new shards and reuses the installed shared
+BF16 projector; its bundle totals 58.9 GiB. Both recipes launch the plain preset for their
 quantization. The embedded-head MTP presets
 (`unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp` and `...-q8-k-xl-mtp`) are
 experimental and require `PARACETAMOL_EXPERIMENTAL=1`; they are not recipe
