@@ -33,6 +33,7 @@ type options struct {
 	podman            string
 	timeout           time.Duration
 	warmup            time.Duration
+	effort            string
 	allowUnobservable bool
 }
 
@@ -428,7 +429,7 @@ func runLiteral(ctx context.Context, s *suite) error {
 		"messages":         []map[string]string{{"role": "user", "content": literalPrompt()}},
 		"max_tokens":       400,
 		"temperature":      0,
-		"reasoning_effort": "medium",
+		"reasoning_effort": s.options.effort,
 	})
 	if err != nil {
 		return err
@@ -455,7 +456,7 @@ func runToolOnce(ctx context.Context, s *suite) error {
 		"tool_choice":      "required",
 		"max_tokens":       400,
 		"temperature":      0,
-		"reasoning_effort": "medium",
+		"reasoning_effort": s.options.effort,
 	})
 	if err != nil {
 		return err
@@ -484,7 +485,7 @@ func runToolOnce(ctx context.Context, s *suite) error {
 		"tool_choice":      "none",
 		"max_tokens":       400,
 		"temperature":      0,
-		"reasoning_effort": "medium",
+		"reasoning_effort": s.options.effort,
 	})
 	if err != nil {
 		return err
@@ -536,7 +537,7 @@ func runCoding(ctx context.Context, s *suite) error {
 		"messages":         []map[string]string{{"role": "user", "content": codingPrompt()}},
 		"max_tokens":       2048,
 		"temperature":      0,
-		"reasoning_effort": "medium",
+		"reasoning_effort": s.options.effort,
 	})
 	if err != nil {
 		return err

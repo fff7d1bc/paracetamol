@@ -226,6 +226,7 @@ func testOptions(t *testing.T, gateway *fakeGateway, route string) options {
 		graderImage: testImage,
 		podman:      "podman",
 		timeout:     30 * time.Second,
+		effort:      "medium",
 	}
 }
 
@@ -470,7 +471,7 @@ func TestWarmupFailureStopsTheScreen(t *testing.T) {
 	opts := options{
 		gateway: server.URL + "/v1", model: "test/model", route: routeDFlash2,
 		out: filepath.Join(t.TempDir(), "smoke"), graderImage: testImage,
-		timeout: 5 * time.Second, warmup: 2 * time.Second,
+		timeout: 5 * time.Second, warmup: 2 * time.Second, effort: "medium",
 	}
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
@@ -482,6 +483,24 @@ func TestWarmupFailureStopsTheScreen(t *testing.T) {
 	for _, result := range report.Cases[1:] {
 		if result.Name != "speculation" {
 			t.Fatalf("a case ran after the warmup failed: %+v", result)
+		}
+	}
+}
+
+func TestEffortValidation(t *testing.T) {
+	base := options{gateway: "http://gateway.test/v1", model: "test/model", route: routeOff, out: "/tmp/out", graderImage: testImage, podman: "podman", timeout: time.Second}
+	for _, effort := range []string{"low", "medium", "high", "xhigh"} {
+		value := base
+		value.effort = effort
+		if err := value.validate(); err != nil {
+			t.Fatalf("effort %s rejected: %v", effort, err)
+		}
+	}
+	for _, effort := range []string{"", "none", "minimal", "MEDIUM"} {
+		value := base
+		value.effort = effort
+		if err := value.validate(); err == nil {
+			t.Fatalf("effort %q accepted", effort)
 		}
 	}
 }

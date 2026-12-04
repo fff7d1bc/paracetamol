@@ -49,8 +49,10 @@ authentication. `--timeout` bounds the measured cases (default three minutes)
 and every case also carries its own budget. `--warmup` (default twenty
 minutes) sends one tiny request first, because a gateway starts its backend
 lazily and loading a 100 GiB target should not be charged to the identity
-case; `--warmup 0` disables that request. `engine-smoke list` prints the cases
-without any request.
+case; `--warmup 0` disables that request. `--effort` selects the native
+thinking level for the measured cases (`low`, `medium`, `high`, or `xhigh`;
+default `medium`); use a level the selected preset advertises. `engine-smoke
+list` prints the cases without any request.
 
 Exit status is 0 only when every case passes, 1 on a case failure, and 2 on
 usage error. There are no retries.
@@ -73,7 +75,7 @@ requires the llama.cpp engine.
 
 Requests are greedy (`temperature: 0`) so repeat runs are comparable. Thinking
 is disabled only where speed matters and the answer is a literal; the literal,
-tool, and coding cases run at the managed `medium` effort.
+tool, and coding cases run at the selected `--effort` level.
 
 ## Speculation evidence
 

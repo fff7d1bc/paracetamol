@@ -35,6 +35,9 @@ Run options:
   --timeout DURATION        whole-suite budget after warmup (default 3m)
   --warmup DURATION         lazy backend readiness budget (default 20m; 0
                             disables the warmup request)
+  --effort LEVEL            native thinking effort for the literal, tool and
+                            coding cases (low, medium, high, xhigh; default
+                            medium)
   --allow-unobservable-speculation
                             accept a route whose draft counters the gateway
                             does not expose at all
@@ -109,6 +112,7 @@ func runCommand(args []string, stdout, stderr io.Writer) (int, error) {
 	set.StringVar(&options.podman, "podman", "podman", "podman executable")
 	set.DurationVar(&options.timeout, "timeout", 3*time.Minute, "whole-suite budget")
 	set.DurationVar(&options.warmup, "warmup", 20*time.Minute, "backend readiness budget before the cases; 0 disables")
+	set.StringVar(&options.effort, "effort", "medium", "native thinking effort for literal, tool and coding cases")
 	set.BoolVar(&options.allowUnobservable, "allow-unobservable-speculation", false, "accept a route without draft counters")
 	list := set.Bool("list", false, "print the cases and exit")
 	if err := set.Parse(args); err != nil {
@@ -172,6 +176,11 @@ func (options *options) validate() error {
 	}
 	if options.timeout <= 0 {
 		return errors.New("--timeout must be positive")
+	}
+	switch options.effort {
+	case "low", "medium", "high", "xhigh":
+	default:
+		return errors.New("--effort must be low, medium, high, or xhigh")
 	}
 	if strings.TrimSpace(options.podman) == "" {
 		return errors.New("--podman must name an executable")
