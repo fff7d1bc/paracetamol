@@ -69,17 +69,26 @@ func TestDwarfStarRecipesAreRetired(t *testing.T) {
 	}
 }
 
-func TestQwen4RecipeInstallsPlainQ4WithoutSpeculation(t *testing.T) {
-	recipe, err := Find("llama-cpp", "qwen4")
-	if err != nil {
-		t.Fatal(err)
+func TestQwen4RecipesInstallPlainQuantizationsWithoutSpeculation(t *testing.T) {
+	if _, err := Find("llama-cpp", "qwen4"); err == nil {
+		t.Fatal("catch-all qwen4 recipe remains selectable")
 	}
-	wantBundles := []string{"llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl"}
-	if !reflect.DeepEqual(recipe.Bundles, wantBundles) {
-		t.Fatalf("bundles = %v, want %v", recipe.Bundles, wantBundles)
-	}
-	wantNext := "./paracetamol run llama-cpp server --preset unsloth-qwen4-35b-a3b-ud-q4-k-xl"
-	if got := recipe.NextCommand(); got != wantNext {
-		t.Fatalf("next command = %q, want %q", got, wantNext)
+	for _, test := range []struct {
+		id, bundle, preset string
+	}{
+		{"qwen4-35b-a3b-q4", "llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl", "unsloth-qwen4-35b-a3b-ud-q4-k-xl"},
+		{"qwen4-35b-a3b-q8", "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl"},
+	} {
+		recipe, err := Find("llama-cpp", test.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(recipe.Bundles, []string{test.bundle}) {
+			t.Fatalf("%s bundles = %v, want %s", test.id, recipe.Bundles, test.bundle)
+		}
+		wantNext := "./paracetamol run llama-cpp server --preset " + test.preset
+		if got := recipe.NextCommand(); got != wantNext {
+			t.Fatalf("%s next command = %q, want %q", test.id, got, wantNext)
+		}
 	}
 }

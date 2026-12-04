@@ -1178,7 +1178,8 @@
         "strix-halo": "f16"
       },
       "speculative_type": "draft-mtp",
-      "draft_tokens": 2
+      "draft_tokens": 2,
+      "experimental": true
     },
     "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": {
       "bundle": "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl",
@@ -1216,7 +1217,8 @@
         "strix-halo": "f16"
       },
       "speculative_type": "draft-mtp",
-      "draft_tokens": 2
+      "draft_tokens": 2,
+      "experimental": true
     }
   }
 }

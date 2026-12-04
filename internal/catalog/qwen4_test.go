@@ -231,10 +231,16 @@ func TestQwen4MTPPresetsUseTheEmbeddedHead(t *testing.T) {
 		}
 		// The managed MTP path is the embedded blk.40.nextn head. A separate
 		// draft artifact would silently change the accepted tuple.
+		// The full campaign did not pass required prefill/lifecycle cases, so
+		// MTP remains an explicit experimental selection rather than a recipe
+		// default. The embedded-head identity must still be the only draft.
 		if preset.SpeculativeType != "draft-mtp" || preset.DraftTokens != 2 ||
 			preset.DraftArtifact != "" || len(preset.DraftTokensByBackend) != 0 ||
-			preset.SpeculativeNgramFirst || preset.Experimental {
+			preset.SpeculativeNgramFirst || !preset.Experimental {
 			t.Fatalf("unexpected Qwen4 %s MTP speculative policy: %#v", quant, preset)
+		}
+		if _, visible := loaded.WithoutExperimentalLlamaPresets().LlamaPresets[baseID+"-mtp"]; visible {
+			t.Fatalf("Qwen4 %s MTP preset remained in the default catalog", quant)
 		}
 		for id, artifact := range loaded.Artifacts {
 			if artifact.Source.Path == "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf" {
