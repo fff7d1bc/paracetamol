@@ -42,8 +42,11 @@ Usage: llama-acceptance <preflight|check|compare|prepare-grader|prepare-native|p
 Use each operation with --help. A fresh output directory below checkout build/
 is required for writes. Results never overwrite an earlier attempt. Model
 installation, grading-image builds and gateway lifecycle remain explicit.
-Short cases alone do not qualify an upgrade. See the tool README for the full
-source-update sequence, native gates, long-context cases and comparison rules.
+Model profiles: Flash-Next keeps its low/medium/xhigh matrix and streamed
+native policy; Qwen4 35B-A3B uses low/high/xhigh, a lazy-mmap ROCm policy and an
+MTP speculation case for its -mtp presets. Short cases alone do not qualify an
+upgrade. See the tool README for the full source-update sequence, native gates,
+long-context cases and comparison rules.
 `)
 }
 
@@ -62,7 +65,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	set := flag.NewFlagSet("llama-acceptance", flag.ContinueOnError)
 	set.SetOutput(stderr)
 	set.StringVar(&opts.endpoint, "gateway-url", "", "explicit numeric-loopback gateway URL, optionally ending in /v1")
-	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "regular Flash-Next model or its -dflash2 control")
+	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "regular Flash-Next model, its -dflash2 control, or a reviewed Qwen4 35B-A3B preset")
 	set.StringVar(&opts.output, "out", "", "new private directory below checkout build/")
 	set.StringVar(&opts.keyFile, "gateway-api-key-file", "", "absolute private gateway Bearer-key file")
 	set.StringVar(&opts.suite, "suite", "short", "short, lifecycle, coding, history, prefill, perf, perf-smoke or all")
@@ -87,8 +90,8 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	if opts.endpoint == "" || opts.containerID == "" || opts.imageID == "" || opts.dataRoot == "" {
 		return opts, false, fmt.Errorf("require --gateway-url, --container-id, --image-id and --data-dir; start and warm the ordinary gateway explicitly first")
 	}
-	if opts.model != regularModel && opts.model != regularModel+"-dflash2" && opts.model != regularModel+"-dflash2-copy" {
-		return opts, false, fmt.Errorf("this suite qualifies only regular Flash-Next, its plain DFlash control, or the experimental copy-first preset")
+	if !acceptedModel(opts.model) {
+		return opts, false, fmt.Errorf("this suite qualifies only the reviewed Flash-Next presets or the four reviewed Qwen4 35B-A3B presets")
 	}
 	if math.IsNaN(opts.prefillTolerance) || math.IsInf(opts.prefillTolerance, 0) {
 		return opts, false, fmt.Errorf("prefill tolerance must be finite")

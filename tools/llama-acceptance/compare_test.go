@@ -581,3 +581,44 @@ func TestFinalSummaryCannotRelabelPredeclaredInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestQwen4CoverageUsesItsEffortMatrixAndMTPCase(t *testing.T) {
+	for _, test := range []struct {
+		model           string
+		mtp             bool
+		requiredEfforts []string
+	}{
+		{"unsloth-qwen4-35b-a3b-ud-q4-k-xl", false, []string{"effort-low", "effort-high", "effort-xhigh"}},
+		{"unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp", true, []string{"effort-low", "effort-high", "effort-xhigh"}},
+		{"unsloth-qwen4-35b-a3b-ud-q8-k-xl", false, []string{"effort-low", "effort-high", "effort-xhigh"}},
+		{"unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp", true, []string{"effort-low", "effort-high", "effort-xhigh"}},
+	} {
+		required, _, err := caseCoverage(summary{Suite: "short", Model: test.model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range test.requiredEfforts {
+			if !required[name] {
+				t.Fatalf("%s does not require %s", test.model, name)
+			}
+		}
+		if required["effort-medium"] {
+			t.Fatalf("%s requires the rejected medium level", test.model)
+		}
+		if required["mtp-speculation"] != test.mtp {
+			t.Fatalf("%s mtp-speculation required=%v want %v", test.model, required["mtp-speculation"], test.mtp)
+		}
+		for _, name := range []string{"off-replay-seed-42", "omitted-effort", "nested-tool-stream-false", "nested-tool-stream-true"} {
+			if !required[name] {
+				t.Fatalf("%s lost shared case %s", test.model, name)
+			}
+		}
+	}
+	required, _, err := caseCoverage(summary{Suite: "short", Model: regularModel})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !required["effort-medium"] || required["mtp-speculation"] || !required["effort-low"] || !required["effort-xhigh"] {
+		t.Fatalf("Flash-Next short coverage changed: %v", required)
+	}
+}

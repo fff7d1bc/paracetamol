@@ -179,7 +179,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 		record.Cases = append(record.Cases, results...)
 		printResults(stdout, results)
 	}
-	options := contract.Options{Model: opts.model, Slots: client.Slots, Tokenize: client.Tokenize, DiagnosticContinue: opts.diagnosticContinue}
+	options := contract.Options{Model: opts.model, Slots: client.Slots, Tokenize: client.Tokenize, Efforts: acceptanceEfforts(opts.model), Speculative: isMTPModel(opts.model), DiagnosticContinue: opts.diagnosticContinue}
 	if opts.suite == "short" || opts.suite == "all" {
 		appendResults(scenarios.Short(ctx, options, call))
 	}

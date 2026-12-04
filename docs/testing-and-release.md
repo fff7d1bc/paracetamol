@@ -896,6 +896,15 @@ The exact representative model may change with the catalog. State why the
 selected dense or sparse model covers the changed code, and do not substitute
 a faster unrelated architecture merely because it is convenient.
 
+The kit additionally carries the family-scoped `qwen4-35b-a3b` content
+profile: `low/high/xhigh` efforts, the lazy-mmap ROCm policy with
+`no-unified-memory`, and an `mtp-speculation` case for its `-mtp` presets.
+Qwen4 35B-A3B content acceptance is model admission, not a llama.cpp source
+update; it neither moves the Flash-Next performance anchor nor qualifies a new
+image. Plain Qwen4 presets are no-speculation controls and never run the MTP
+case. A future Qwen4 dense or Flash family needs its own profile rather than
+inheriting this one.
+
 Current source refreshes use regular Unsloth Flash-Next UD-Q4_K_XL as the
 primary large-model acceptance case, with the managed greedy DFlash2 preset
 and a non-speculative control. Cover populated long context, prefix reuse,

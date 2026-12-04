@@ -703,7 +703,14 @@ func caseCoverage(run summary) (map[string]bool, map[string]bool, error) {
 		add("diagnostic-trace-only")
 	}
 	if run.Suite == "short" || run.Suite == "all" {
-		add("off-replay-seed-42", "off-replay-seed-1234", "off-replay-seed-2026", "off-replay-seed-7", "off-replay-seed-99", "off-replay-temperature-zero", "effort-low", "effort-medium", "effort-xhigh", "omitted-effort", "nested-tool-stream-false", "nested-tool-stream-true")
+		add("off-replay-seed-42", "off-replay-seed-1234", "off-replay-seed-2026", "off-replay-seed-7", "off-replay-seed-99", "off-replay-temperature-zero")
+		for _, effort := range acceptanceEfforts(run.Model) {
+			add("effort-" + effort)
+		}
+		add("omitted-effort", "nested-tool-stream-false", "nested-tool-stream-true")
+		if isMTPModel(run.Model) {
+			add("mtp-speculation")
+		}
 	}
 	if run.Suite == "coding" || run.Suite == "all" {
 		if !fullID.MatchString(run.GraderImage) {

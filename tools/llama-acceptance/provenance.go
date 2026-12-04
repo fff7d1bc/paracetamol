@@ -523,7 +523,7 @@ func nativePolicy(args []string, model string) (map[string]string, error) {
 	policy := map[string]string{}
 	aliases := map[string]string{"-c": "ctx-size", "-np": "parallel", "-b": "batch-size", "-ub": "ubatch-size", "-ctk": "cache-type-k", "-ctv": "cache-type-v", "-m": "model", "-md": "model-draft", "-fa": "flash-attn", "-dev": "device"}
 	selected := map[string]bool{}
-	for _, name := range []string{"ctx-size", "ctx-checkpoints", "parallel", "batch-size", "ubatch-size", "cache-type-k", "cache-type-v", "kv-unified", "no-kv-unified", "spec-type", "spec-draft-n-max", "spec-draft-sampling", "model", "model-draft", "mmproj", "chat-template-file", "device", "flash-attn", "load-mode", "lazy-mode", "cache-ram", "fit", "reasoning-preserve", "no-reasoning-preserve"} {
+	for _, name := range []string{"ctx-size", "ctx-checkpoints", "parallel", "batch-size", "ubatch-size", "cache-type-k", "cache-type-v", "kv-unified", "no-kv-unified", "spec-type", "spec-draft-n-max", "spec-draft-sampling", "model", "model-draft", "mmproj", "chat-template-file", "device", "flash-attn", "load-mode", "lazy-mode", "no-unified-memory", "cache-ram", "fit", "reasoning-preserve", "no-reasoning-preserve"} {
 		selected[name] = true
 	}
 	for index := 0; index < len(args); index++ {
@@ -544,7 +544,7 @@ func nativePolicy(args []string, model string) (map[string]string, error) {
 			return nil, fmt.Errorf("ambiguous duplicate native option %s", name)
 		}
 		if !inline {
-			if name == "kv-unified" || name == "no-kv-unified" || name == "reasoning-preserve" || name == "no-reasoning-preserve" {
+			if name == "kv-unified" || name == "no-kv-unified" || name == "no-unified-memory" || name == "reasoning-preserve" || name == "no-reasoning-preserve" {
 				value = "true"
 			} else {
 				index++
@@ -555,6 +555,9 @@ func nativePolicy(args []string, model string) (map[string]string, error) {
 			}
 		}
 		policy[name] = value
+	}
+	if isQwen4Model(model) {
+		return qwen4NativePolicy(policy, model)
 	}
 	for name, expected := range map[string]string{"ctx-size": "262144", "parallel": "4", "batch-size": "2048", "ubatch-size": "2048", "cache-type-k": "f16", "cache-type-v": "f16", "kv-unified": "true", "reasoning-preserve": "true", "load-mode": "none", "lazy-mode": "on-direct", "cache-ram": "0", "fit": "off"} {
 		if policy[name] != expected {
@@ -631,4 +634,48 @@ func gatewayOrigin(raw string) (string, error) {
 	u.Path = ""
 	u.Host = net.JoinHostPort(ip.String(), strconv.Itoa(port))
 	return u.String(), nil
+}
+
+// qwen4NativePolicy checks the reviewed lazy-mmap ROCm tuple. Qwen4 does not
+// inherit Flash-Next's resident stream reader or its cache-ram/fit/batch
+// options; the CPU engram override and explicit non-unified allocation are the
+// accepted path after the reproduced ROCm corruption.
+func qwen4NativePolicy(policy map[string]string, model string) (map[string]string, error) {
+	for name, expected := range map[string]string{
+		"ctx-size": "262144", "parallel": "4", "cache-type-k": "f16",
+		"cache-type-v": "f16", "kv-unified": "true", "reasoning-preserve": "true",
+		"load-mode": "mmap", "lazy-mode": "on", "flash-attn": "on",
+		"device": "ROCm0",
+	} {
+		if policy[name] != expected {
+			return nil, fmt.Errorf("native %s differs from frozen Qwen4 policy, expected %s", name, expected)
+		}
+	}
+	if policy["no-unified-memory"] != "true" {
+		return nil, fmt.Errorf("Qwen4 native policy must allocate without unified memory")
+	}
+	if _, opposite := policy["no-kv-unified"]; opposite || policy["no-reasoning-preserve"] != "" {
+		return nil, fmt.Errorf("native Qwen4 cache/history policy contradicts the suite")
+	}
+	if policy["ctx-checkpoints"] == "0" {
+		return nil, fmt.Errorf("disabling context checkpoints changes the protected regression path")
+	}
+	if policy["model"] == "" || policy["mmproj"] == "" || policy["chat-template-file"] == "" {
+		return nil, fmt.Errorf("selected Qwen4 model/template/projector arguments are missing")
+	}
+	if isMTPModel(model) {
+		depth, ok := qwen4MTPDepth[model]
+		if !ok {
+			return nil, fmt.Errorf("Qwen4 MTP preset lacks a reviewed draft depth")
+		}
+		if policy["spec-type"] != "draft-mtp" || policy["spec-draft-n-max"] != depth {
+			return nil, fmt.Errorf("Qwen4 MTP native policy differs from the reviewed embedded-head depth")
+		}
+		if policy["model-draft"] != "" {
+			return nil, fmt.Errorf("Qwen4 MTP must use the embedded head, not a separate draft model")
+		}
+	} else if policy["spec-type"] != "" && policy["spec-type"] != "none" {
+		return nil, fmt.Errorf("plain Qwen4 control unexpectedly enables speculation")
+	}
+	return policy, nil
 }

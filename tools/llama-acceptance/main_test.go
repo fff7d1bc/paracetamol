@@ -285,3 +285,57 @@ func TestMemoryGuardIsSynchronous(t *testing.T) {
 		t.Fatal("inference could start before initial memory guard observation")
 	}
 }
+
+func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
+	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", "sha256:" + strings.Repeat("b", 64), "--data-dir", "/example/content"}
+	opts, _, err := parseRun("check", base, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.model != regularModel+"-dflash2" {
+		t.Fatalf("default model changed to %s", opts.model)
+	}
+	for _, model := range []string{
+		regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy",
+		"unsloth-qwen4-35b-a3b-ud-q4-k-xl", "unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp",
+		"unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp",
+	} {
+		if !acceptedModel(model) {
+			t.Fatalf("refused reviewed model %s", model)
+		}
+		if _, _, err := parseRun("check", append(append([]string{}, base...), "--model", model), io.Discard); err != nil {
+			t.Fatalf("%s: %v", model, err)
+		}
+	}
+	for _, model := range []string{
+		"unsloth-qwen4-27b", "unsloth-qwen4-35b-a3b-ud-q4-k-xl-experimental",
+		"unsloth-qwen3.8-27b-ud-q8-k-xl", "other-model",
+	} {
+		if acceptedModel(model) {
+			t.Fatalf("accepted unrelated model %s", model)
+		}
+		if _, _, err := parseRun("check", append(append([]string{}, base...), "--model", model), io.Discard); err == nil {
+			t.Fatalf("parseRun accepted unrelated model %s", model)
+		}
+	}
+	if got := strings.Join(acceptanceEfforts("unsloth-qwen4-35b-a3b-ud-q4-k-xl"), ","); got != "low,high,xhigh" {
+		t.Fatalf("Qwen4 efforts=%s", got)
+	}
+	if got := strings.Join(acceptanceEfforts(regularModel), ","); got != "low,medium,xhigh" {
+		t.Fatalf("Flash-Next efforts changed to %s", got)
+	}
+	for model, want := range map[string]bool{
+		"unsloth-qwen4-35b-a3b-ud-q4-k-xl":     false,
+		"unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp": true,
+		"unsloth-qwen4-35b-a3b-ud-q8-k-xl":     false,
+		"unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": true,
+		regularModel:                           false,
+	} {
+		if got := isMTPModel(model); got != want {
+			t.Fatalf("isMTPModel(%s)=%v want %v", model, got, want)
+		}
+	}
+	if qwen4Family != "qwen4-35b-a3b" {
+		t.Fatalf("Qwen4 family widened to %s", qwen4Family)
+	}
+}

@@ -70,6 +70,12 @@ type Options struct {
 	Model    string
 	Slots    ProbeSlots
 	Tokenize Tokenize
+	// Efforts selects the native effort matrix. Empty retains the historical
+	// Flash-Next low/medium/xhigh sequence for existing callers.
+	Efforts []string
+	// Speculative runs the MTP proposal case. It is set only for a reviewed
+	// managed MTP preset; plain controls must not execute it.
+	Speculative bool
 	// DiagnosticContinue keeps running after a short-suite failure. Only an
 	// explicitly non-qualifying diagnostic run sets it; acceptance still stops
 	// at the first non-PASS case.

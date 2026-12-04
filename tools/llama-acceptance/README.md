@@ -285,6 +285,12 @@ current receipts and their normal license agreements or explicit
 `NOASSERTION` acknowledgment. The checker neither downloads content nor
 acknowledges licenses. See [content guidance](../../docs/guides/content.md).
 
+The kit also qualifies the reviewed `qwen4-35b-a3b` MoE family:
+`unsloth-qwen4-35b-a3b-ud-q4-k-xl`, `...-q4-k-xl-mtp`,
+`...-q8-k-xl` and `...-q8-k-xl-mtp`. This is a family-scoped content profile,
+not a generic Qwen4 mode; a future Qwen4 dense or Flash family needs its own
+effort matrix, speculation case and native oracle.
+
 Start a dedicated ordinary gateway explicitly, using its reviewed ROCm policy
 and four slots. Consult `./paracetamol run gateway --help` and the
 [gateway guide](../../docs/gateway.md); do not expose native backend ports.
@@ -304,9 +310,15 @@ OCI device records besides KFD and render devices, with exact character-device
 identities; unknown device records cannot be assumed unrelated to the GPU.
 This check neither grants device access nor changes the ordinary gateway runtime.
 
-The current fixture policy requires ROCm, a 262144-token shared pool, four
-slots, F16 K/V and batch/microbatch 2048. The speculative arm requires managed
-greedy DFlash2 depth three; the plain arm must disable speculation. Changing
+The fixture policy is model-scoped. Its Flash-Next arm requires ROCm, a
+262144-token shared pool, four slots, F16 K/V and batch/microbatch 2048; the
+speculative arm requires managed greedy DFlash2 depth three, and the plain arm
+must disable speculation. The Qwen4 35B-A3B arm requires the same context,
+slots and F16 K/V with `load-mode mmap`, `lazy-mode on`,
+`no-unified-memory`, the CPU engram override, `device ROCm0`, Flash Attention
+and the projector; it does not require the Flash-Next batch or cache-ram
+options. Plain Qwen4 must have no `spec-type`; its MTP preset requires the
+embedded `draft-mtp` head at the reviewed depth and no `model-draft`. Changing
 these is a separately reviewed fixture policy change, not a workaround for a
 candidate failure. Actual cache occupancy and newly evaluated tokens are
 observations, not inferred from those configured capacities.
@@ -325,6 +337,8 @@ and private paths out of tracked documentation and public result summaries.
 
 ```bash
 MODEL=unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl
+# or, for the Qwen4 35B-A3B content profile:
+# MODEL=unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp
 "$CHECKER" preflight --gateway-url "$GATEWAY_URL" \
   --container-id "$CONTAINER_ID" --image-id "$IMAGE_ID" \
   --data-dir "$DATA_DIR" --model "$MODEL"
@@ -351,7 +365,7 @@ Neither the checker nor comparison owns that transition.
 
 | Suite | Bounded coverage |
 | --- | --- |
-| `short` | Six thinking-off replay controls, low/medium/xhigh effort, nested tool calls and complete JSON/SSE round trips. |
+| `short` | Six thinking-off replay controls, the model-scoped effort matrix (Flash-Next `low/medium/xhigh`; Qwen4 `low/high/xhigh`), nested tool calls and complete JSON/SSE round trips. A Qwen4 `-mtp` preset also requires a `mtp-speculation` greedy case with nonzero drafted and accepted counters. |
 | `lifecycle` | A resident history reused after second-slot work, four slot-directed workers, both cancellation paths and synthetic media/history changes. Runs independently of near-limit retrieval. |
 | `coding` | CPU grader self-test and original Go/Python generated-code cases with the predeclared attempt policy below. |
 | `history` | Measured near-limit distributed retrieval, exact repeat, isolated edit and true appends preserving reasoning. |

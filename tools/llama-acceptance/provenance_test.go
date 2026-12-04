@@ -267,3 +267,75 @@ func TestNativePolicyKeyGuardsAndNoSecretDisclosure(t *testing.T) {
 		}
 	}
 }
+
+func validQwen4NativeArgs(model string) []string {
+	args := []string{"llama-server", "--ctx-size", "262144", "--parallel", "4", "--cache-type-k", "f16", "--cache-type-v", "f16", "--kv-unified", "--device", "ROCm0", "--model", "/models/target.gguf", "--mmproj", "/models/projector.gguf", "--chat-template-file", "/usr/local/share/paracetamol/llama-chat-templates/qwen4.jinja", "--reasoning-preserve", "--load-mode", "mmap", "--lazy-mode", "on", "--no-unified-memory", "--override-tensor", "per_layer_token_embd.weight=CPU", "--flash-attn", "on"}
+	if isMTPModel(model) {
+		args = append(args, "--spec-type", "draft-mtp", "--spec-draft-n-max", qwen4MTPDepth[model], "--device-draft", "ROCm0")
+	}
+	return args
+}
+
+func TestQwen4NativePolicyAcceptsOnlyTheLazyMmapTuple(t *testing.T) {
+	plain := "unsloth-qwen4-35b-a3b-ud-q4-k-xl"
+	mtp := plain + "-mtp"
+	for _, model := range []string{plain, mtp, "unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp"} {
+		args := validQwen4NativeArgs(model)
+		if _, err := nativePolicy(args, model); err != nil {
+			t.Fatalf("%s: %v", model, err)
+		}
+	}
+	for _, test := range []struct {
+		name string
+		args func(string) []string
+	}{
+		{"resident", func(model string) []string {
+			args := validQwen4NativeArgs(model)
+			return append(args, "--load-mode", "none")
+		}},
+		{"unified allocation", func(model string) []string {
+			args := validQwen4NativeArgs(model)
+			var kept []string
+			for _, arg := range args {
+				if arg != "--no-unified-memory" {
+					kept = append(kept, arg)
+				}
+			}
+			return kept
+		}},
+		{"explicit unified", func(model string) []string {
+			return append(validQwen4NativeArgs(model), "--no-unified-memory=false")
+		}},
+		{"quantized cache", func(model string) []string {
+			return append(validQwen4NativeArgs(model), "--cache-type-k", "q8_0")
+		}},
+		{"separate draft", func(model string) []string {
+			return append(validQwen4NativeArgs(model), "--model-draft", "/models/draft.gguf")
+		}},
+		{"wrong depth", func(model string) []string {
+			args := validQwen4NativeArgs(model)
+			for i := range args {
+				if args[i] == "--spec-draft-n-max" {
+					args[i+1] = "3"
+				}
+			}
+			return args
+		}},
+		{"unexpected speculation", func(model string) []string {
+			return append(validQwen4NativeArgs(model), "--spec-type", "draft-mtp", "--spec-draft-n-max", "2")
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			model := plain
+			if test.name == "wrong depth" || test.name == "separate draft" {
+				model = mtp
+			}
+			if _, err := nativePolicy(test.args(model), model); err == nil {
+				t.Fatalf("accepted invalid %s Qwen4 policy", test.name)
+			}
+		})
+	}
+	if _, err := nativePolicy(validQwen4NativeArgs(mtp), plain); err == nil {
+		t.Fatal("Qwen4 MTP arguments passed as a plain control")
+	}
+}

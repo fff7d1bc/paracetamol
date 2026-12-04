@@ -927,3 +927,112 @@ func TestMediaUsesFrozenImagesAndPreservesChangedHistory(t *testing.T) {
 		t.Fatal(results)
 	}
 }
+
+const (
+	qwen4Plain = "unsloth-qwen4-35b-a3b-ud-q4-k-xl"
+	qwen4MTP   = qwen4Plain + "-mtp"
+)
+
+func TestShortUsesConfiguredEffortMatrixAndMTPCase(t *testing.T) {
+	var efforts []string
+	names := map[string]bool{}
+	call := func(_ context.Context, name string, r map[string]any) (contract.Response, error) {
+		names[name] = true
+		if strings.HasPrefix(name, "effort-") {
+			efforts = append(efforts, r["reasoning_effort"].(string))
+		}
+		if strings.HasSuffix(name, "-call") {
+			return contract.Response{RequestID: name, Finish: "tool_calls", Message: map[string]any{"role": "assistant"}, Tools: []contract.ToolCall{{ID: "tool-1", Name: "lookup_record", Arguments: map[string]any{"query": map[string]any{"key": "ALDER"}}}}}, nil
+		}
+		switch {
+		case strings.HasPrefix(name, "effort-"):
+			return fakeResponse("EFFORT_271828", 400, 0), nil
+		case name == "omitted-effort":
+			if _, exists := r["reasoning_effort"]; exists {
+				t.Error("omitted-effort sends an effort")
+			}
+			return fakeResponse("DEFAULT_161803", 400, 0), nil
+		case name == "mtp-speculation":
+			if r["reasoning_effort"] != "none" || r["max_tokens"] != 64 || r["temperature"] != 0 {
+				t.Fatalf("unexpected MTP request: %v", r)
+			}
+			response := fakeResponse("MTP_314159", 10, 0)
+			response.Report.Record.BackendTimings.DraftTokens = ptr(int64(5))
+			response.Report.Record.BackendTimings.DraftAcceptedTokens = ptr(int64(3))
+			return response, nil
+		case strings.HasSuffix(name, "-result"):
+			return fakeResponse("ALDER_937261", 400, 0), nil
+		default:
+			return fakeResponse("ALDER_937261", 400, 0), nil
+		}
+	}
+	results := Short(context.Background(), contract.Options{Model: qwen4MTP, Efforts: []string{"low", "high", "xhigh"}, Speculative: true}, call)
+	if !reflect.DeepEqual(efforts, []string{"low", "high", "xhigh"}) {
+		t.Fatalf("efforts=%v", efforts)
+	}
+	for _, required := range []string{"effort-low", "effort-high", "effort-xhigh", "mtp-speculation"} {
+		if !names[required] {
+			t.Fatalf("missing %s in %v", required, names)
+		}
+	}
+	if names["effort-medium"] {
+		t.Fatal("Qwen4 executed the rejected medium level")
+	}
+	if contract.Worst(results) != contract.Pass {
+		t.Fatalf("results=%+v", results)
+	}
+	for _, result := range results {
+		if result.Name == "mtp-speculation" && (result.Measurements["drafted_tokens"] != 5 || result.Measurements["accepted_draft_tokens"] != 3) {
+			t.Fatalf("MTP counters not recorded: %+v", result)
+		}
+	}
+}
+
+func TestMTPCaseFailsClosedAndPlainControlsSkipIt(t *testing.T) {
+	makeCall := func(drafted, accepted *int64) contract.Call {
+		return func(_ context.Context, name string, r map[string]any) (contract.Response, error) {
+			if strings.HasSuffix(name, "-call") {
+				return contract.Response{RequestID: name, Finish: "tool_calls", Message: map[string]any{"role": "assistant"}, Tools: []contract.ToolCall{{ID: "tool-1", Name: "lookup_record", Arguments: map[string]any{"query": map[string]any{"key": "ALDER"}}}}}, nil
+			}
+			response := fakeResponse("ALDER_937261", 400, 0)
+			if name == "mtp-speculation" {
+				response = fakeResponse("MTP_314159", 10, 0)
+				response.Report.Record.BackendTimings.DraftTokens = drafted
+				response.Report.Record.BackendTimings.DraftAcceptedTokens = accepted
+			}
+			if strings.HasPrefix(name, "effort-") {
+				response.Text = "EFFORT_271828"
+			}
+			if name == "omitted-effort" {
+				response.Text = "DEFAULT_161803"
+			}
+			return response, nil
+		}
+	}
+	for name, call := range map[string]contract.Call{
+		"missing counters": makeCall(nil, nil),
+		"no proposals":     makeCall(ptr(int64(0)), ptr(int64(0))),
+		"no acceptance":    makeCall(ptr(int64(5)), ptr(int64(0))),
+		"accepted exceeds": makeCall(ptr(int64(2)), ptr(int64(3))),
+	} {
+		t.Run(name, func(t *testing.T) {
+			results := Short(context.Background(), contract.Options{Model: qwen4MTP, Efforts: []string{"low"}, Speculative: true}, call)
+			last := results[len(results)-1]
+			if last.Name != "mtp-speculation" || last.Status != contract.Fail {
+				t.Fatalf("%s accepted invalid MTP counters: %+v", name, last)
+			}
+		})
+	}
+	ran := false
+	call := func(_ context.Context, name string, _ map[string]any) (contract.Response, error) {
+		ran = ran || name == "mtp-speculation"
+		return makeCall(ptr(int64(5)), ptr(int64(3)))(context.Background(), name, nil)
+	}
+	results := Short(context.Background(), contract.Options{Model: qwen4Plain, Efforts: []string{"low"}}, call)
+	if ran {
+		t.Fatal("plain Qwen4 control executed the MTP speculation case")
+	}
+	if results[len(results)-1].Name != "nested-tool-stream-true" {
+		t.Fatalf("plain control gained an extra case: %+v", results[len(results)-1])
+	}
+}

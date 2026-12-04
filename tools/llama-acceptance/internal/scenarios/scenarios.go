@@ -165,7 +165,7 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 			return results
 		}
 	}
-	for _, effort := range []string{"low", "medium", "xhigh"} {
+	for _, effort := range effortMatrix(opts) {
 		name := "effort-" + effort
 		r := request(opts, []any{message("developer", "Reply with exactly the requested marker and no explanation."), message("user", "Return EFFORT_271828.")}, effort, false, false)
 		response, err := call(ctx, name, r)
@@ -198,7 +198,58 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 			return results
 		}
 	}
+	// A plain Qwen4 control never reaches this case. Only a reviewed MTP
+	// preset proves that the embedded head actually proposes accepted tokens;
+	// zero counters can otherwise accompany coherent target text.
+	if opts.Speculative {
+		result = mtpSpeculation(ctx, opts, call)
+		results = append(results, result)
+	}
 	return results
+}
+
+func effortMatrix(opts contract.Options) []string {
+	if len(opts.Efforts) != 0 {
+		return append([]string(nil), opts.Efforts...)
+	}
+	return []string{"low", "medium", "xhigh"}
+}
+
+func mtpSpeculation(ctx context.Context, opts contract.Options, call contract.Call) contract.Result {
+	const name = "mtp-speculation"
+	r := map[string]any{
+		"model": opts.Model, "messages": []any{message("user", "Return exactly MTP_314159.")},
+		"reasoning_effort": "none", "max_tokens": 64, "seed": 42, "temperature": 0,
+		"cache_prompt": false, "stream": false,
+	}
+	response, err := call(ctx, name, r)
+	if err == nil {
+		err = exact(response, "MTP_314159")
+	}
+	result := outcome(name, response, err)
+	if err != nil {
+		return result
+	}
+	record := response.Report.Record
+	if record == nil {
+		result.Status, result.Detail = contract.Fail, "gateway request report missing"
+		return result
+	}
+	drafted, accepted := record.BackendTimings.DraftTokens, record.BackendTimings.DraftAcceptedTokens
+	if drafted == nil || accepted == nil {
+		result.Status, result.Detail = contract.Fail, "MTP draft counters unavailable"
+		return result
+	}
+	if *drafted <= 0 || *accepted <= 0 || *accepted > *drafted {
+		result.Status = contract.Fail
+		result.Detail = fmt.Sprintf("MTP proposals drafted=%d accepted=%d are not usable", *drafted, *accepted)
+		return result
+	}
+	result.Measurements = map[string]float64{
+		"drafted_tokens":        float64(*drafted),
+		"accepted_draft_tokens": float64(*accepted),
+	}
+	return result
 }
 
 func toolRoundTrip(ctx context.Context, opts contract.Options, call contract.Call, stream bool) contract.Result {
