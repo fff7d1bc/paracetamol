@@ -23,7 +23,7 @@ Recipes are organized by their consuming application:
 
 ```text
 llama-cpp
-  qwen3.8  qwen3.8-flash-next  qwen4
+  qwen3.8  qwen3.8-flash-next  qwen4-35b-a3b-q4  qwen4-35b-a3b-q8
 ```
 
 Install interactively, or select one recipe explicitly:
@@ -33,8 +33,13 @@ Install interactively, or select one recipe explicitly:
 ./paracetamol content install llama-cpp qwen3.8
 ./paracetamol content install llama-cpp qwen3.8-flash-next \
   --acknowledge-license-risk
-./paracetamol content install llama-cpp qwen4
+./paracetamol content install llama-cpp qwen4-35b-a3b-q4
+./paracetamol content install llama-cpp qwen4-35b-a3b-q8
 ```
+
+The two Qwen4 recipes install the plain preset for their quantization. The
+`-mtp` presets use the embedded head and remain experimental; they are not
+recipe defaults.
 
 Before a large install, choose the [data location](operations.md#persistent-data)
 and inspect the same selection with `--dry-run`. The plan includes all required

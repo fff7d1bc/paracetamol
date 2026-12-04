@@ -146,6 +146,12 @@ Private evidence is below the ignored `build/qwen4-2026-12-04/` tree:
 The records are disposable build artifacts; the tracked fixture, catalog and
 this summary are the durable inputs.
 
+## Follow-up
+
+The Q8_K_XL and embedded-MTP continuation is recorded separately in the
+[Q8 and MTP campaign](qwen4-35b-a3b-q8-mtp-2026-12-04.md). It did not reach
+full support; this day-1 record remains the accepted Q4 integration history.
+
 ## Limitations and follow-ups
 
 - No MTP and no managed speculative decoding on day 1. The embedded MTP head

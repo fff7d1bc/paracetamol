@@ -464,15 +464,23 @@ instead, and report cold versus warm prefill, populated context depth, storage
 device, whole-request wall time, and retrieval correctness. Decode rate alone
 hides the cost of fetching a large embedding table as the prompt advances.
 
-The managed Qwen4 35B-A3B preset is the current non-MTP example of that
-path: its 11.52 GB per-layer n-gram table stays on CPU with lazy mmap, while
-the 24.72 GB target uses the requested GPU backend. ROCm additionally passes
-`--no-unified-memory`; unified-memory allocation corrupted this model after
-one token. Compare a cold table read with a warm one at the same context
-depth, and do not infer its decode rate from the Flash-Next direct-reader
-policy.
+The managed Qwen4 35B-A3B Q4 and Q8 presets are the current examples of that
+path: the per-layer n-gram table stays on CPU with lazy mmap (11.52 GB IQ4_NL
+for Q4, 21.76 GB Q8_0 for Q8), while the target uses the requested GPU backend.
+ROCm additionally passes `--no-unified-memory`; unified-memory allocation
+corrupted this model after one token. Compare a cold table read with a warm one
+at the same context depth, and do not infer its decode rate from the Flash-Next
+direct-reader policy. A loaded Q8 plain gateway at 262144 context and four
+slots used about 52 GiB of host memory with the engram in page cache.
 
-Treat the result as specific to that non-MTP preset too. Nearby variants are
+The embedded-MTP presets use the `blk.40.nextn` head at depth 2. They are
+experimental: the 2026-12-04 campaign did not pass required prefill and
+idle-history cases, Q8 MTP missed the 128K 500 pp/s floor, and long
+greedy coding output diverged from the plain control. Measure drafted and
+accepted tokens on every trial and compare target text with a plain control
+before treating a deeper or faster MTP setting as useful.
+
+Treat each result as specific to its preset, including each quantization and MTP variant. Nearby variants are
 not interchangeable performance evidence. Quantization, dense or
 mixture-of-experts layout, and active parameter count can change the kernel and
 memory workload enough for sparse Q4_K_XL to favor Vulkan while dense Q6_K

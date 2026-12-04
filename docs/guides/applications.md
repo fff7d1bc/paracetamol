@@ -142,7 +142,10 @@ For retired models, see the [upgrade notes](upgrade-notes.md).
 | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl-dflash2` | Same Huihui target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, not a new target quantization |
 | `orcarouter-qwen3.8-flash-next-uncensored-q4-k-m` | OrcaRouter abliterated Q4_K_M, gated download | Optional modified weights, screened but not promoted |
 | `orcarouter-qwen3.8-flash-next-uncensored-q4-k-m-dflash2` | Same OrcaRouter target with the shared Inco draft and greedy depth-three proposals | Optional speculative counterpart, screened but not promoted |
-| `unsloth-qwen4-35b-a3b-ud-q4-k-xl` | Qwen4 35B-A3B Dynamic Q4_K_XL with BF16 projector and mmap-lazy engram, no speculation | New 1M-context family; initial ROCm Strix Halo integration |
+| `unsloth-qwen4-35b-a3b-ud-q4-k-xl` | Qwen4 35B-A3B Dynamic Q4_K_XL with BF16 projector and mmap-lazy engram, no speculation | Recipe default; initial ROCm Strix Halo integration, not full acceptance |
+| `unsloth-qwen4-35b-a3b-ud-q8-k-xl` | Qwen4 35B-A3B Dynamic Q8_K_XL with the shared projector and Q8_0 engram, no speculation | Larger Q8 recipe default; same initial-integration limits |
+| `unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp` | Same Q4 target with the embedded `blk.40.nextn` MTP head at depth 2 | Experimental; explicit opt-in, failed required campaign cases |
+| `unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp` | Same Q8 target with the embedded MTP head at depth 2 | Experimental; explicit opt-in, failed required campaign cases |
 
 Keep whichever model succeeds on representative tasks rather than choosing
 from the parameter count or quantization name alone.
@@ -307,42 +310,60 @@ the acceptance status before relying on them.
 
 #### Qwen4 35B-A3B
 
-`unsloth-qwen4-35b-a3b-ud-q4-k-xl` is the initial Qwen4-family tuple. It pins
-Unsloth's Apache-2.0 `UD-Q4_K_XL` conversion at a full revision: two target
-shards plus a matching BF16 vision projector. The model is 35B total with
-about 3B active parameters and a 20B per-layer n-gram table; that table is
-the 11.52 GB second shard. The complete tuple is 34.6 GiB.
+`unsloth-qwen4-35b-a3b-ud-q4-k-xl` and
+`unsloth-qwen4-35b-a3b-ud-q8-k-xl` pin Unsloth's Apache-2.0 `UD-Q4_K_XL` and
+`UD-Q8_K_XL` conversions at the same full revision. Each has two target
+shards; both share one BF16 vision projector. The model is 35B total with
+about 3B active parameters and a per-layer n-gram table. That table is the
+11.52 GB IQ4_NL second shard for Q4 and the 21.76 GB Q8_0 second shard for Q8.
+The complete tuples are 34.6 GiB and 58.0 GiB.
 
 ```bash
-./paracetamol content install llama-cpp qwen4
+./paracetamol content install llama-cpp qwen4-35b-a3b-q4
 ./paracetamol run llama-cpp server --preset unsloth-qwen4-35b-a3b-ud-q4-k-xl
+./paracetamol content install llama-cpp qwen4-35b-a3b-q8
+./paracetamol run llama-cpp server --preset unsloth-qwen4-35b-a3b-ud-q8-k-xl
 ```
+
+The recipes install the plain preset for their quant. The two `-mtp` presets
+use the embedded `blk.40.nextn` head at depth 2 and are **experimental**:
+enable them with `PARACETAMOL_EXPERIMENTAL=1`, for example
+`./paracetamol run llama-cpp server --preset unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp`.
+No separate MTP file is installed.
 
 The managed default context is 262144, not the model's native 1M; pass
 `--context` for a larger window after accounting for the K/V allocation.
-On Strix Halo the preset keeps the engram in CPU memory with
+On Strix Halo both quantizations keep the engram in CPU memory with
 `--load-mode mmap --lazy-mode on` and an explicit
 `per_layer_token_embd.weight=CPU` override. ROCm also passes
 `--no-unified-memory`; with unified-memory allocation this model produced one
 correct token and then repeated `3`. That is the reviewed lazy-mmap path, not
-the tuned direct-reader `stream-token-embedding` policy used by Flash-Next. A fast local SSD matters for cold and long-context prefill; the
-installer receipt still covers the complete shard. The preset starts
-with F16 K/V and Flash Attention on. Vulkan is available and was used as a
-functional control, but it is not performance-accepted.
+the tuned direct-reader `stream-token-embedding` policy used by Flash-Next. A
+fast local SSD matters for cold and long-context prefill; the installer
+receipt still covers the complete shard. The presets start with F16 K/V and
+Flash Attention on. Vulkan is available and was used as a functional control,
+but it is not performance-accepted.
 
-Day-1 has **no MTP and no managed speculative decoding**. The embedded MTP
-head exists in the target; a depth-two MTP variant, Q8_K_XL, and an engram
-swap are follow-ups. Reasoning exposes off, low, high and xhigh with xhigh as
-the omitted-effort default; Qwen4 has no native medium, so the gateway rejects
-it for this preset unlike the Qwen3.8 family. The BF16 projector is installed and wired; a single-image request passed,
-but full image-history vision acceptance is still deferred. Treat image input
-as provisional until the research record is updated.
+Reasoning exposes off, low, high and xhigh with xhigh as the omitted-effort
+default; Qwen4 has no native medium, so the gateway rejects it for these
+presets unlike the Qwen3.8 family.
+
+This family is an initial integration, not a fully accepted one. In the
+2026-12-04 campaign, both MTP presets failed required prefill and
+idle-history cases; Q8 MTP also failed 247K retrieval and the 128K 500 pp/s
+floor, and the shared QSA/QWEN native group failed 32 `QWEN_NARROW_NORM`
+cases. Q4 plain failed idle-history and a 113.6K conditioning case; Q8 plain
+passed the short suite and the 128K diagnostic control. The lifecycle suite
+stops before its media cases, so full image-history vision is BLOCKED; a
+single-image smoke passed on the Q4 tuple. Treat image input as provisional
+and do not describe either MTP tuple as full support.
 
 The [Qwen4 integration record](../research/qwen4-35b-a3b-integration-2026-12-04.md)
-owns the pinned identities, admission audit, r93 packaging evidence, initial
-functional screen and the measured cold/warm engram baseline. Performance is
-expected to improve with later upstream and local work; this preset does not
-move the accepted 128K Flash-Next anchor.
+owns the pinned identities, admission audit, r93 packaging evidence and the
+initial functional screen. The
+[Q8 and MTP campaign](../research/qwen4-35b-a3b-q8-mtp-2026-12-04.md) owns the
+Q8 audit, depth screen, full result matrix and deferred scope. Neither record
+moves the accepted 128K Flash-Next anchor.
 
 #### Greedy Flash-Next DFlash2
 

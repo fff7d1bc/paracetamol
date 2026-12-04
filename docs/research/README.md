@@ -60,6 +60,10 @@ without the relevant acceptance checks.
   records the pinned Unsloth Q4_K_XL tuple, the reviewed xhigh-default
   template, the r93 packaging cut and ROCm allocation correction, the bounded
   Strix Halo screen and the deferred MTP, Q8, vision and long-context work.
+- [Qwen4 35B-A3B Q8_K_XL and embedded MTP, 2026-12-04](qwen4-35b-a3b-q8-mtp-2026-12-04.md)
+  records the Q8 admission and audit, the embedded-head depth screen, the full
+  Q4/Q8 MTP campaign, the failed prefill/lifecycle/retrieval/perf cases, the
+  controls, the native probes and the decision to keep MTP experimental.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

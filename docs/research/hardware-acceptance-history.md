@@ -7276,3 +7276,24 @@ engram swaps, 128K/1M retrieval, full image-history vision and other GPU
 classes remain deferred. The
 [Qwen4 integration record](qwen4-35b-a3b-integration-2026-12-04.md) owns the
 pins, audit, evidence and follow-ups.
+
+## Qwen4 35B-A3B Q8 and embedded MTP campaign (2026-12-04)
+
+Content campaign on `gfx1151` for the Q8_K_XL tuple and both embedded-MTP
+presets on the unchanged r93 binary. Q8 shards and the shared projector were
+receipt-verified and audited; the depth screen selected the publisher depth 2
+for both quantizations. Q4+MTP passed `short`, `coding`, 247K `history`,
+128K `perf` (531.62 pp/s, 38.87 tok/s) and CPU startup, but failed `prefill`
+(`condition-beta-74000`) and `lifecycle` (`history-idle-preserved`). Q8+MTP
+passed `short` and `coding`, but failed `prefill` (`condition-alpha-74000`),
+`lifecycle`, 247K `history-cold` and the 128K perf floor (469.66 pp/s). Plain
+Q4 also failed `lifecycle` and a 113.6K conditioning case; plain Q8 passed
+`short` and the 128K diagnostic control at 522.46 pp/s. Lifecycle stops before
+the media cases, so full image-history vision is BLOCKED. The shared native
+TopK and convolution probes passed; the QSA/QWEN numerical group failed 32
+`QWEN_NARROW_NORM` cases with non-finite output. Neither MTP tuple is full
+support: both presets remain experimental and both recipes launch the plain
+quantization. Vulkan, other GPU classes, native 1M context and engram swaps
+remain deferred. The
+[Q8/MTP record](qwen4-35b-a3b-q8-mtp-2026-12-04.md) owns the pins, audit,
+measurements, failures and evidence.

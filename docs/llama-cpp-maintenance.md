@@ -74,6 +74,15 @@ router startup. It is not a new source acceptance and does not move the r90
 source baseline or the r83 128K anchor. See the
 [Qwen4 integration record](research/qwen4-35b-a3b-integration-2026-12-04.md).
 
+The Q8_K_XL and embedded-MTP content campaign was also run on the unchanged
+r93 binary. It is content evidence, not a source update. Neither MTP tuple
+passed the full required suite, and the shared native QSA/QWEN numerical group
+failed 32 `QWEN_NARROW_NORM` cases with non-finite output. Do not describe the
+r93 source as fully numerically accepted until a separate reviewed source or
+kernel fix and repeat address that group. The
+[Q8/MTP record](research/qwen4-35b-a3b-q8-mtp-2026-12-04.md) owns the pins,
+depth screen, failed cases and retained evidence.
+
 The previous packaging cut is `33aeb17-r89` with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the

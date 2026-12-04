@@ -80,6 +80,25 @@ installer's verification and destination checks. When paths change, the
 [local mirror workflow](content.md#local-mirror-migration) can reuse matching
 bytes without downloading them again.
 
+### Qwen4 recipes and Q8
+
+The catch-all `qwen4` recipe was split into `qwen4-35b-a3b-q4` and
+`qwen4-35b-a3b-q8`. The Q4 bundle, preset and installed paths are unchanged;
+the old recipe ID no longer resolves. Use:
+
+```bash
+./paracetamol content install llama-cpp qwen4-35b-a3b-q4
+./paracetamol content install llama-cpp qwen4-35b-a3b-q8
+```
+
+The Q8 recipe downloads a separate 58.0 GiB tuple that reuses the installed
+shared BF16 projector. Both recipes launch the plain preset for their
+quantization. The embedded-head MTP presets
+(`unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp` and `...-q8-k-xl-mtp`) are
+experimental and require `PARACETAMOL_EXPERIMENTAL=1`; they are not recipe
+defaults because their full campaign did not pass. See the
+[Q8/MTP record](../research/qwen4-35b-a3b-q8-mtp-2026-12-04.md).
+
 Flash-Next's regular and Huihui presets now require their matching pinned
 vision projector, including for text-only use. Run the selected bundle's
 normal installer again. Existing verified target shards are reused. The

@@ -902,8 +902,12 @@ profile: `low/high/xhigh` efforts, the lazy-mmap ROCm policy with
 Qwen4 35B-A3B content acceptance is model admission, not a llama.cpp source
 update; it neither moves the Flash-Next performance anchor nor qualifies a new
 image. Plain Qwen4 presets are no-speculation controls and never run the MTP
-case. A future Qwen4 dense or Flash family needs its own profile rather than
-inheriting this one.
+case. Both Qwen4 MTP tuples failed required prefill/lifecycle cases in the
+2026-12-04 campaign, so their presets remain experimental and no recipe
+launches them. The shared r93 QSA/QWEN numerical group also failed 32
+`QWEN_NARROW_NORM` cases; treat that as a separate engine gate, not a
+model-content pass. A future Qwen4 dense or Flash family needs its own profile
+rather than inheriting this one.
 
 Current source refreshes use regular Unsloth Flash-Next UD-Q4_K_XL as the
 primary large-model acceptance case, with the managed greedy DFlash2 preset

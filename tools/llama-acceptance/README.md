@@ -289,7 +289,10 @@ The kit also qualifies the reviewed `qwen4-35b-a3b` MoE family:
 `unsloth-qwen4-35b-a3b-ud-q4-k-xl`, `...-q4-k-xl-mtp`,
 `...-q8-k-xl` and `...-q8-k-xl-mtp`. This is a family-scoped content profile,
 not a generic Qwen4 mode; a future Qwen4 dense or Flash family needs its own
-effort matrix, speculation case and native oracle.
+effort matrix, speculation case and native oracle. The two `-mtp` presets are
+experimental: their 2026-12-04 campaign failed required prefill and lifecycle
+cases, Q8 MTP failed 247K history and the 128K floor, and both failed the
+long engine-smoke coding case. Keep the plain presets as controls.
 
 Start a dedicated ordinary gateway explicitly, using its reviewed ROCm policy
 and four slots. Consult `./paracetamol run gateway --help` and the

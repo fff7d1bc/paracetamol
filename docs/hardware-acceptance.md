@@ -16,9 +16,17 @@ content tuple and the ROCm device-allocation correction on the same source
 and patch list;
 its bounded 2026-12-04 run is recorded in the
 [Qwen4 integration record](research/qwen4-35b-a3b-integration-2026-12-04.md).
-It is not a new source acceptance. Vision beyond a single-image smoke,
-long context above the measured depth, MTP, Q8, the engram swap and other GPU
-classes remain deferred.
+It is not a new source acceptance. The 2026-12-04
+[Q8 and embedded-MTP campaign](research/qwen4-35b-a3b-q8-mtp-2026-12-04.md)
+then added Q8_K_XL and the embedded MTP presets. Neither MTP tuple passed the
+full required suite: Q4+MTP failed prefill and idle-history, Q8+MTP failed
+prefill, idle-history, 247K retrieval and the 128K 500 pp/s floor. Q4 plain
+also failed idle-history and a 113.6K conditioning case. Full lifecycle vision
+is therefore BLOCKED, both MTP presets remain experimental, and the family is
+not fully supported. The shared r93 native QSA/QWEN numerical group also
+failed 32 `QWEN_NARROW_NORM` cases, which is a separate engine result.
+Vulkan performance, other GPU classes, native 1M context and the engram swap
+remain deferred.
 
 The 2026-11-25 Strix Halo r83
 [refresh record](research/llama-cpp-refresh-2026-11-24.md) remains the 128K
