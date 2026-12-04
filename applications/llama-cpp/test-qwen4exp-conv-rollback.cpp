@@ -142,13 +142,14 @@ struct fixture {
     }
     void inspect_matcher() {
         deps = bad_deps = 0;
-        ggml_backend_graph_optimize_params opt{
-            [](void * u, ggml_tensor * root, ggml_tensor * until) {
-                auto & f = *static_cast<fixture *>(u);
-                ++f.deps;
-                auto * hroot = f.history->view_src ? f.history->view_src : f.history;
-                if (until != f.out || (root != f.x && root != hroot && root != f.w)) ++f.bad_deps;
-            }, this};
+        ggml_backend_graph_optimize_params opt{};
+        opt.add_alloc_dep = [](void * u, ggml_tensor * root, ggml_tensor * until) {
+            auto & f = *static_cast<fixture *>(u);
+            ++f.deps;
+            auto * hroot = f.history->view_src ? f.history->view_src : f.history;
+            if (until != f.out || (root != f.x && root != hroot && root != f.w)) ++f.bad_deps;
+        };
+        opt.user_data = this;
         if (backend->iface.graph_optimize) backend->iface.graph_optimize(backend, graph, &opt);
     }
     ~fixture() {
@@ -260,12 +261,13 @@ struct replay_fixture {
     }
     void inspect_matcher() {
         deps = bad_deps = 0;
-        ggml_backend_graph_optimize_params opt{
-            [](void * u, ggml_tensor * root, ggml_tensor * until) {
-                auto & f = *static_cast<replay_fixture *>(u);
-                ++f.deps;
-                if (until != f.out || (root != f.x && root != f.state && root != f.w)) ++f.bad_deps;
-            }, this};
+        ggml_backend_graph_optimize_params opt{};
+        opt.add_alloc_dep = [](void * u, ggml_tensor * root, ggml_tensor * until) {
+            auto & f = *static_cast<replay_fixture *>(u);
+            ++f.deps;
+            if (until != f.out || (root != f.x && root != f.state && root != f.w)) ++f.bad_deps;
+        };
+        opt.user_data = this;
         if (backend->iface.graph_optimize) backend->iface.graph_optimize(backend, graph, &opt);
     }
     ~replay_fixture() {

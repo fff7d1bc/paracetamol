@@ -1,7 +1,7 @@
 Local Paracetamol observability change for the pinned llama.cpp server.
-Base upstream: 33aeb17f85869279e3821f746bc645357139bc2c.
+Base upstream: 74e7f44650e264c311e777cd894e24f9847dc050.
 Apply after the thirteen reviewed production patches (tree
-afac4ee27041f28facbf7d21f37962e7786797ba before this patch).
+8b2a3f8973f74ae2e45737bab320d5fa82eb718d before this patch).
 
 Expose the existing per-request accounted verification-round counter alongside
 the existing draft counters. It does not count every verification attempt:
@@ -13,7 +13,7 @@ an equivalent exact verification-step count and the matching-source JSON
 fixture passes. This is a local patch, not an imported upstream proposal.
 
 diff --git a/tools/server/server-common.cpp b/tools/server/server-common.cpp
-index 95c57f8..36f01fe 100644
+index af3ecd6cd..558f8a0fb 100644
 --- a/tools/server/server-common.cpp
 +++ b/tools/server/server-common.cpp
 @@ -160,8 +160,9 @@ json server_slot_stats::to_json() const {

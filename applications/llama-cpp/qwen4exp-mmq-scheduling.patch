@@ -8,7 +8,7 @@ F16/BF16 matrix mode or unrelated upstream scheduling changes. The upstream
 master stream-k/row-innermost code remains authoritative outside this subset.
 
 diff --git a/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh b/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh
-index ead3825..d7f4af4 100644
+index ead3825d2..d7f4af490 100644
 --- a/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh
 +++ b/ggml/src/ggml-cuda/mmq-config-rdna3-5.cuh
 @@ -87,7 +87,11 @@ static constexpr __host__ __device__ ggml_cuda_mmq_config ggml_cuda_mmq_get_conf
@@ -24,7 +24,7 @@ index ead3825..d7f4af4 100644
  // ---------------------------------------------------------------------------------------------
  
 diff --git a/ggml/src/ggml-cuda/mmq-vec-dot.cuh b/ggml/src/ggml-cuda/mmq-vec-dot.cuh
-index a75dd04..47a9900 100644
+index a75dd046e..47a99005c 100644
 --- a/ggml/src/ggml-cuda/mmq-vec-dot.cuh
 +++ b/ggml/src/ggml-cuda/mmq-vec-dot.cuh
 @@ -151,8 +151,18 @@ static __device__ __forceinline__ void ggml_cuda_mmq_vec_dot_q8_0_q8_1_mma(
@@ -79,7 +79,7 @@ index a75dd04..47a9900 100644
  }
 -
 diff --git a/ggml/src/ggml-cuda/mmq.cu b/ggml/src/ggml-cuda/mmq.cu
-index c9bcbc2..6efabea 100644
+index e58c2fc77..2f5f9df74 100644
 --- a/ggml/src/ggml-cuda/mmq.cu
 +++ b/ggml/src/ggml-cuda/mmq.cu
 @@ -5,6 +5,8 @@
@@ -91,7 +91,7 @@ index c9bcbc2..6efabea 100644
  static void ggml_cuda_mul_mat_q_switch_type(ggml_backend_cuda_context & ctx, const mmq_args & args, cudaStream_t stream, const ggml_prec prec_src1) {
      switch (args.type_x) {
          case GGML_TYPE_Q1_0:
-@@ -260,6 +262,25 @@ void ggml_cuda_mul_mat_q(
+@@ -265,6 +267,25 @@ void ggml_cuda_mul_mat_q(
      }
      GGML_ASSERT(J_best > 0);
  
@@ -117,7 +117,7 @@ index c9bcbc2..6efabea 100644
      // A tile of size J can read in at most J - 1 extra columns.
      // For simplicity, round up the padding of a full tile to a multiple of the number of bytes that nthreads can load in parallel.
      const size_t src1_load_chunk_size = nthreads_best * sizeof(int);
-@@ -307,6 +328,11 @@ void ggml_cuda_mul_mat_q(
+@@ -312,6 +333,11 @@ void ggml_cuda_mul_mat_q(
              ne02, ne12, s02, s12, s2,
              ne03, ne13, s03, s13, s3,
              ntj, J_best, fusion_device};
@@ -129,7 +129,7 @@ index c9bcbc2..6efabea 100644
          ggml_cuda_mul_mat_q_switch_type(ctx, args, stream, prec_src1);
          return;
      }
-@@ -334,8 +360,12 @@ void ggml_cuda_mul_mat_q(
+@@ -339,8 +365,12 @@ void ggml_cuda_mul_mat_q(
          const int si1  = ids->nb[1] / ggml_element_size(ids);
          const int sis1 = nb12 / nb11;
  
@@ -144,7 +144,7 @@ index c9bcbc2..6efabea 100644
          CUDA_CHECK(cudaGetLastError());
      }
  
-@@ -389,6 +419,32 @@ void ggml_cuda_mul_mat_q(
+@@ -394,6 +424,32 @@ void ggml_cuda_mul_mat_q(
          ne03, ne13, s03, s13, s3,
          ntj, J_best, fusion_device};
  
@@ -178,7 +178,7 @@ index c9bcbc2..6efabea 100644
  }
  
 diff --git a/ggml/src/ggml-cuda/mmq.cuh b/ggml/src/ggml-cuda/mmq.cuh
-index 5030ae1..ed73451 100644
+index 3bf2defde..385be6a52 100644
 --- a/ggml/src/ggml-cuda/mmq.cuh
 +++ b/ggml/src/ggml-cuda/mmq.cuh
 @@ -524,7 +524,19 @@ static __device__ __forceinline__ void ggml_cuda_mmq_write_back_mma(
@@ -484,7 +484,7 @@ index 5030ae1..ed73451 100644
           blocks_per_ne00_fd, args.nrows_x, args.ncols_dst, args.stride_row_x, args.ncols_y, args.nrows_dst,
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cu b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cu
 new file mode 100644
-index 0000000..0bb06bc
+index 000000000..0bb06bc8a
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cu
 @@ -0,0 +1,26 @@
@@ -516,7 +516,7 @@ index 0000000..0bb06bc
 +}
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cuh b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cuh
 new file mode 100644
-index 0000000..3bdf705
+index 000000000..3bdf70580
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmq-prefetch.cuh
 @@ -0,0 +1,99 @@

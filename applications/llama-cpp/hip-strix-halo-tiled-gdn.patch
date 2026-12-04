@@ -8,7 +8,7 @@ operator cases for tile tails, layouts, grouped heads and recurrent snapshots.
 No model, cache precision, allocation policy or single-token decode change.
 
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cu b/ggml/src/ggml-cuda/gated_delta_net.cu
-index 5260300..99d5cbc 100644
+index c38684e8f..830400cd4 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cu
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cu
 @@ -4,6 +4,40 @@
@@ -258,10 +258,10 @@ index 5260300..99d5cbc 100644
              return;
          }
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 772c9f0..dbf1427 100644
+index 520f31470..302f1cc14 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -14159,6 +14159,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -15813,6 +15813,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
      test_cases.emplace_back(new test_moe_reduce(2048, 15, 40, false, true));
      test_cases.emplace_back(new test_moe_reduce(2048, 16, 32, false, true));
  

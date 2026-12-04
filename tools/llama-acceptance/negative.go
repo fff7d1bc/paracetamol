@@ -19,8 +19,8 @@ import (
 //go:embed negative.Containerfile.fragment
 var negativeFragment []byte
 
-const controlCommit = "33aeb17f85869279e3821f746bc645357139bc2c"
-const controlBaseTree = "e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e"
+const controlCommit = "74e7f44650e264c311e777cd894e24f9847dc050"
+const controlBaseTree = "f453c431d918bbdbed4a1a4050d1f0b033da0510"
 
 type controlPreparation struct {
 	Schema           string            `json:"schema"`

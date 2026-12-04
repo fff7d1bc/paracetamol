@@ -1,8 +1,8 @@
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 9116830..926a910 100644
+index fbac41fdb..15208d5e3 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -6379,6 +6379,9 @@ static ggml_backend_buffer_type_t ggml_backend_cuda_device_get_buffer_type(ggml_
+@@ -4151,6 +4151,9 @@ static ggml_backend_buffer_type_t ggml_backend_cuda_device_get_buffer_type(ggml_
  
  static ggml_backend_buffer_type_t ggml_backend_cuda_device_get_host_buffer_type(ggml_backend_dev_t dev) {
      GGML_UNUSED(dev);
@@ -12,7 +12,7 @@ index 9116830..926a910 100644
      return ggml_backend_cuda_host_buffer_type();
  }
  
-@@ -6890,9 +6893,16 @@ static bool ggml_backend_cuda_device_supports_op(ggml_backend_dev_t dev, const g
+@@ -4691,9 +4694,16 @@ static bool ggml_backend_cuda_device_supports_op(ggml_backend_dev_t dev, const g
  }
  
  static bool ggml_backend_cuda_device_supports_buft(ggml_backend_dev_t dev, ggml_backend_buffer_type_t buft) {

@@ -10,7 +10,7 @@ import (
 
 func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
 	const relative = "applications/llama-cpp/dflash-mtmd-position-gap.patch"
-	const digest = "ddc9e91065942fc7861dab10e0bc4d3c2e0da5f9b154c880d77e915425a06b5e"
+	const digest = "7d7bd8bde63d0b52b1dcc0647a369542749dfe087d75f1f2f1469d1af99c789f"
 	patch, err := os.ReadFile("../../" + relative)
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
 		t.Fatal("native patch provenance label omits or reorders the late correction")
 	}
 	spec, ok := ByID(string(LlamaCPP))
-	if !ok || !strings.HasSuffix(spec.Image, "-33aeb17-r89") {
+	if !ok || !strings.HasSuffix(spec.Image, "-74e7f44-r90") {
 		t.Fatalf("native patch packaging must use its current image identity: %q", spec.Image)
 	}
 }

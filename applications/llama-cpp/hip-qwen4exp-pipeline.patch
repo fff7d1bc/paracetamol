@@ -1,5 +1,5 @@
 diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
-index b965134..2de1557 100644
+index a7f9256d7..2ca2aee39 100644
 --- a/ggml/include/ggml.h
 +++ b/ggml/include/ggml.h
 @@ -283,6 +283,9 @@ extern "C" {
@@ -12,9 +12,9 @@ index b965134..2de1557 100644
      };
  
      // model file types
-@@ -1322,7 +1325,7 @@ extern "C" {
-             struct ggml_tensor  * a,
-             struct ggml_tensor  * b);
+@@ -1334,7 +1337,7 @@ extern "C" {
+             struct ggml_tensor  * scale_a,
+             struct ggml_tensor  * scale_b);
  
 -    // change the hint of a matrix multiplication
 +    // change the hint of a direct or indirect matrix multiplication
@@ -23,7 +23,7 @@ index b965134..2de1557 100644
              enum ggml_op_hint    hint);
 diff --git a/ggml/src/ggml-cuda/conv-tail.cuh b/ggml/src/ggml-cuda/conv-tail.cuh
 new file mode 100644
-index 0000000..3ed9084
+index 000000000..3ed908477
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/conv-tail.cuh
 @@ -0,0 +1,177 @@
@@ -204,9 +204,178 @@ index 0000000..3ed9084
 +    }
 +    return x;
 +}
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index 0a31c2187..8a535fab3 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -8,6 +8,7 @@
+ #include "mmq.cuh"
+ #include "mmq-few.cuh"
+ #include "mmvf.cuh"
++#include "qwen4exp-mmv.cuh"
+ #include "mmvq.cuh"
+ #include "moe-weighted-reduction.cuh"
+ #include "norm.cuh"
+@@ -18,6 +19,14 @@
+ #include "ssm-scan.cuh"
+ #include "topk-moe.cuh"
+ #include "unary.cuh"
++#if defined(GGML_USE_HIP)
++#include "gdn-conv.cuh"
++#include "ple-conv.cuh"
++#include "qwen4exp-hc.cuh"
++#include "norm-gated.cuh"
++#endif
++
++#include <cstdlib>
+ 
+ #include <cstring>
+ #include <initializer_list>
+@@ -1952,6 +1961,15 @@ static int ggml_cuda_try_fuse_inkling2(ggml_backend_cuda_context * cuda_ctx, ggm
+     }
+ }
+ 
++#if defined(GGML_USE_HIP)
++static bool qsa_fusion_enabled(const ggml_backend_cuda_context * ctx, const char * flag) {
++    const char * graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
++    const char * score = getenv(flag);
++    return graph && strcmp(graph, "1") == 0 && (!score || strcmp(score, "0") != 0) &&
++        ggml_cuda_info().devices[ctx->device].cc == GGML_CUDA_CC_OFFSET_AMD + 0x1151;
++}
++#endif
++
+ // try and fuse nodes and return the number of nodes to skip
+ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
+     if (int n = ggml_cuda_try_fuse_inkling2(cuda_ctx, cgraph, i)) {
+@@ -1960,6 +1978,70 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+ 
+     ggml_tensor * node = cgraph->nodes[i];
+ 
++#if defined(GGML_USE_HIP)
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_MMV_GROUP") && node->op == GGML_OP_MUL_MAT) {
++        ggml_tensor * nodes[4];
++        int outputs[4], count = 0, end = i;
++        for (int j = i; j < cgraph->n_nodes && count < 4; ++j) {
++            auto * n = cgraph->nodes[j];
++            if (ggml_cuda_is_view_or_noop(n)) continue;
++            if (n->op != GGML_OP_MUL_MAT || n->src[2] || n->src[1] != node->src[1] ||
++                    !(n->flags & GGML_TENSOR_FLAG_COMPUTE) ||
++                    !ggml_cuda_qwen4exp_q8_supported(*cuda_ctx,n->src[0],n->src[1],n)) break;
++            nodes[count] = n; outputs[count++] = j; end = j;
++        }
++        const bool glu_next = end+1 < cgraph->n_nodes && cgraph->nodes[end+1]->op == GGML_OP_GLU;
++        if (count >= 2 && !glu_next && ggml_cuda_check_fusion_memory_ranges(cgraph,i,end-i+1,outputs,count)) {
++            ggml_cuda_qwen4exp_q8_group(*cuda_ctx,nodes,count);
++            return end-i;
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) {
++        qwen_hc_match hc;
++        if (qwen_hc_inject_match_at(cgraph, i, hc, true)) {
++            qwen_hc_combine_norm(*cuda_ctx, hc);
++            return 4;
++        }
++        if (qwen_hc_match_at(cgraph, i, hc, true)) {
++            qwen_hc_combine_norm(*cuda_ctx, hc);
++            return 2;
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_NARROW_NORM")) {
++        ggml_cuda_norm_gated_match norm;
++        int skip = ggml_cuda_norm_gated_match_at(cgraph, i, norm);
++        if (!skip) skip = ggml_cuda_norm_rows_match_at(cgraph, i, norm);
++        if (skip) {
++            ggml_cuda_op_norm_gated(*cuda_ctx, norm);
++            return skip;
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_PLE_CONV")) {
++        ggml_cuda_ple_conv_match conv;
++        if (node->op == GGML_OP_CONCAT && ggml_cuda_ple_conv_match_at_concat(cgraph, i, conv)) {
++            ggml_cuda_ple_conv_write_tail(*cuda_ctx, conv);
++            return 1;
++        }
++        if (node->op == GGML_OP_CONT && ggml_cuda_ple_conv_match_at_tap(cgraph, i, conv)) {
++            ggml_cuda_ple_conv_direct(*cuda_ctx, conv);
++            return conv.silu_idx-i;
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_GDN_CONV")) {
++        ggml_cuda_gdn_conv_match conv;
++        if (node->op == GGML_OP_CONCAT && ggml_cuda_gdn_conv_match_at_concat(cgraph, i, conv)) {
++            ggml_cuda_gdn_conv_write_tail(*cuda_ctx, conv);
++            return 1;
++        }
++        if (node->op == GGML_OP_SSM_CONV && ggml_cuda_gdn_conv_match_at_conv(cgraph, i, conv)) {
++            ggml_cuda_gdn_conv_direct(*cuda_ctx, conv);
++            return 1;
++        }
++    }
++#endif
++
++
++
+     // a scaled matmul only takes part in the gate/up/GLU fusion, which passes its weight scale on
+     const bool scaled_mm = (node->op == GGML_OP_MUL_MAT || node->op == GGML_OP_MUL_MAT_ID) && ggml_get_src_scale(node, 0);
+ 
+@@ -2483,6 +2565,54 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+ }
+ 
+ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, ggml_backend_graph_optimize_params * params) {
++#if defined(GGML_USE_HIP)
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_NARROW_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
++        ggml_cuda_norm_gated_match norm;
++        int skip = ggml_cuda_norm_gated_match_at(cgraph, i, norm);
++        if (!skip) skip = ggml_cuda_norm_rows_match_at(cgraph, i, norm);
++        if (skip) {
++            for (const auto * input : {norm.x, norm.w, norm.z}) {
++                if (!input) continue;
++                auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
++                params->add_alloc_dep(params->user_data, root, norm.dst);
++            }
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
++        qwen_hc_match hc;
++        if (qwen_hc_inject_match_at(cgraph, i, hc, false)) {
++            for (const auto * input : std::initializer_list<const ggml_tensor *>{hc.post->src[0], hc.post->src[1],
++                    hc.post->src[2], hc.gamma, hc.post, hc.norm, hc.inject->src[0]}) {
++                auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
++                params->add_alloc_dep(params->user_data, root, hc.inject);
++            }
++        }
++        if (qwen_hc_match_at(cgraph, i, hc, false)) {
++            for (const auto * input : std::initializer_list<const ggml_tensor *>{hc.post->src[0], hc.post->src[1], hc.post->src[2], hc.gamma, hc.post}) {
++                auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
++                params->add_alloc_dep(params->user_data, root, hc.norm);
++            }
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_PLE_CONV")) for (int i = 0; i < cgraph->n_nodes; ++i) {
++        ggml_cuda_ple_conv_match conv;
++        if (ggml_cuda_ple_conv_match_at_concat(cgraph, i, conv)) {
++            for (const auto * input : {conv.x, conv.state, conv.w}) {
++                auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
++                params->add_alloc_dep(params->user_data, root, conv.out);
++            }
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_GDN_CONV")) for (int i = 0; i < cgraph->n_nodes; ++i) {
++        ggml_cuda_gdn_conv_match conv;
++        if (ggml_cuda_gdn_conv_match_at_concat(cgraph, i, conv)) {
++            for (const auto * input : {conv.x, conv.state, conv.w}) {
++                auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
++                params->add_alloc_dep(params->user_data, root, conv.out);
++            }
++        }
++    }
++#endif
+     auto add_alloc_deps = [&](size_t start, size_t last_node) {
+ 
+         for (size_t i = start; i < last_node; ++i) {
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cu b/ggml/src/ggml-cuda/gdn-conv.cu
 new file mode 100644
-index 0000000..bb29f99
+index 000000000..bb29f997e
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cu
 @@ -0,0 +1,189 @@
@@ -401,7 +570,7 @@ index 0000000..bb29f99
 +}
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cuh b/ggml/src/ggml-cuda/gdn-conv.cuh
 new file mode 100644
-index 0000000..54745f7
+index 000000000..54745f766
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cuh
 @@ -0,0 +1,18 @@
@@ -424,184 +593,30 @@ index 0000000..54745f7
 +void ggml_cuda_gdn_conv_write_tail(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m);
 +void ggml_cuda_gdn_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 0c241be..9ff886d 100644
+index 8a78305ba..6676c21cf 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -35,6 +35,7 @@
+@@ -37,6 +37,7 @@
  #include "ggml-cuda/mmq.cuh"
  #include "ggml-cuda/mmq-few.cuh"
  #include "ggml-cuda/mmvf.cuh"
 +#include "ggml-cuda/qwen4exp-mmv.cuh"
  #include "ggml-cuda/mmvq.cuh"
- #include "ggml-cuda/moe-weighted-reduction.cuh"
  #include "ggml-cuda/norm.cuh"
-@@ -45,6 +46,12 @@
- #include "ggml-cuda/pool2d.cuh"
- #include "ggml-cuda/pool1d.cuh"
- #include "ggml-cuda/quantize.cuh"
-+#if defined(GGML_USE_HIP)
-+#include "ggml-cuda/gdn-conv.cuh"
-+#include "ggml-cuda/ple-conv.cuh"
-+#include "ggml-cuda/qwen4exp-hc.cuh"
-+#include "ggml-cuda/norm-gated.cuh"
-+#endif
- #include "ggml-cuda/rope.cuh"
- #include "ggml-cuda/roll.cuh"
- #include "ggml-cuda/scale.cuh"
-@@ -2535,6 +2542,10 @@ static bool ggml_cuda_should_fuse_mul_mat_q(const ggml_tensor * up, const ggml_t
- static void ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
+ #include "ggml-cuda/opt-step-adamw.cuh"
+@@ -2216,6 +2217,10 @@ static void ggml_cuda_mul_mat_cublas(ggml_backend_cuda_context & ctx, const ggml
+ static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
      GGML_TENSOR_BINARY_OP_LOCALS
  
 +#if defined(GGML_USE_HIP)
-+    if (ggml_cuda_qwen4exp_q8_matvec(ctx, src0, src1, dst)) return;
++    if (ggml_cuda_qwen4exp_q8_matvec(ctx, src0, src1, dst)) return true;
 +#endif
 +
      if (ggml_cuda_op_mul_mat_use_fwht(dst) && ggml_cuda_op_fwht(ctx, src1, dst)) {
-         return;
+         return false;
      }
-@@ -4527,6 +4538,16 @@ static bool ggml_cuda_can_fuse(const struct ggml_cgraph *                cgraph,
-     return false;
- }
- 
-+#if defined(GGML_USE_HIP)
-+static bool qsa_fusion_enabled(const ggml_backend_cuda_context * ctx, const char * flag) {
-+    const char * graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
-+    const char * score = getenv(flag);
-+    return graph && strcmp(graph, "1") == 0 && (!score || strcmp(score, "0") != 0) &&
-+        ggml_cuda_info().devices[ctx->device].cc == GGML_CUDA_CC_OFFSET_AMD + 0x1151;
-+}
-+
-+#endif
-+
- // try and fuse nodes and return the number of nodes to skip
- static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
- 
-@@ -4536,6 +4557,68 @@ static int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph
- 
-     ggml_tensor * node = cgraph->nodes[i];
- 
-+#if defined(GGML_USE_HIP)
-+    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_MMV_GROUP") && node->op == GGML_OP_MUL_MAT) {
-+        ggml_tensor * nodes[4];
-+        int outputs[4], count = 0, end = i;
-+        for (int j = i; j < cgraph->n_nodes && count < 4; ++j) {
-+            auto * n = cgraph->nodes[j];
-+            if (ggml_cuda_is_view_or_noop(n)) continue;
-+            if (n->op != GGML_OP_MUL_MAT || n->src[2] || n->src[1] != node->src[1] ||
-+                    !(n->flags & GGML_TENSOR_FLAG_COMPUTE) ||
-+                    !ggml_cuda_qwen4exp_q8_supported(*cuda_ctx,n->src[0],n->src[1],n)) break;
-+            nodes[count] = n; outputs[count++] = j; end = j;
-+        }
-+        const bool glu_next = end+1 < cgraph->n_nodes && cgraph->nodes[end+1]->op == GGML_OP_GLU;
-+        if (count >= 2 && !glu_next && ggml_cuda_check_fusion_memory_ranges(cgraph,i,end-i+1,outputs,count)) {
-+            ggml_cuda_qwen4exp_q8_group(*cuda_ctx,nodes,count);
-+            return end-i;
-+        }
-+    }
-+    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) {
-+        qwen_hc_match hc;
-+        if (qwen_hc_inject_match_at(cgraph, i, hc, true)) {
-+            qwen_hc_combine_norm(*cuda_ctx, hc);
-+            return 4;
-+        }
-+        if (qwen_hc_match_at(cgraph, i, hc, true)) {
-+            qwen_hc_combine_norm(*cuda_ctx, hc);
-+            return 2;
-+        }
-+    }
-+    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_NARROW_NORM")) {
-+        ggml_cuda_norm_gated_match norm;
-+        int skip = ggml_cuda_norm_gated_match_at(cgraph, i, norm);
-+        if (!skip) skip = ggml_cuda_norm_rows_match_at(cgraph, i, norm);
-+        if (skip) {
-+            ggml_cuda_op_norm_gated(*cuda_ctx, norm);
-+            return skip;
-+        }
-+    }
-+    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_PLE_CONV")) {
-+        ggml_cuda_ple_conv_match conv;
-+        if (node->op == GGML_OP_CONCAT && ggml_cuda_ple_conv_match_at_concat(cgraph, i, conv)) {
-+            ggml_cuda_ple_conv_write_tail(*cuda_ctx, conv);
-+            return 1;
-+        }
-+        if (node->op == GGML_OP_CONT && ggml_cuda_ple_conv_match_at_tap(cgraph, i, conv)) {
-+            ggml_cuda_ple_conv_direct(*cuda_ctx, conv);
-+            return conv.silu_idx-i;
-+        }
-+    }
-+    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_GDN_CONV")) {
-+        ggml_cuda_gdn_conv_match conv;
-+        if (node->op == GGML_OP_CONCAT && ggml_cuda_gdn_conv_match_at_concat(cgraph, i, conv)) {
-+            ggml_cuda_gdn_conv_write_tail(*cuda_ctx, conv);
-+            return 1;
-+        }
-+        if (node->op == GGML_OP_SSM_CONV && ggml_cuda_gdn_conv_match_at_conv(cgraph, i, conv)) {
-+            ggml_cuda_gdn_conv_direct(*cuda_ctx, conv);
-+            return 1;
-+        }
-+    }
-+#endif
-+
-     if (node->op == GGML_OP_MUL_MAT_ID && cuda_ctx->stream_context().concurrent_events.empty() &&
-             ggml_cuda_match_shared_expert(cgraph, i, i + 3) &&
-             ggml_cuda_should_fuse_mul_mat_vec_q(cgraph->nodes[i + 2]->src[1])) {
-@@ -5750,6 +5833,54 @@ static void ggml_backend_cuda_graph_optimize(ggml_backend_t backend, ggml_cgraph
-                 break;
-             }
-         }
-+#if defined(GGML_USE_HIP)
-+        if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_NARROW_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
-+            ggml_cuda_norm_gated_match norm;
-+            int skip = ggml_cuda_norm_gated_match_at(cgraph, i, norm);
-+            if (!skip) skip = ggml_cuda_norm_rows_match_at(cgraph, i, norm);
-+            if (skip) {
-+                for (const auto * input : {norm.x, norm.w, norm.z}) {
-+                    if (!input) continue;
-+                    auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
-+                    params->add_alloc_dep(params->user_data, root, norm.dst);
-+                }
-+            }
-+        }
-+        if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
-+            qwen_hc_match hc;
-+            if (qwen_hc_inject_match_at(cgraph, i, hc, false)) {
-+                for (const auto * input : std::initializer_list<const ggml_tensor *>{hc.post->src[0], hc.post->src[1],
-+                        hc.post->src[2], hc.gamma, hc.post, hc.norm, hc.inject->src[0]}) {
-+                    auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
-+                    params->add_alloc_dep(params->user_data, root, hc.inject);
-+                }
-+            }
-+            if (qwen_hc_match_at(cgraph, i, hc, false)) {
-+                for (const auto * input : std::initializer_list<const ggml_tensor *>{hc.post->src[0], hc.post->src[1], hc.post->src[2], hc.gamma, hc.post}) {
-+                    auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
-+                    params->add_alloc_dep(params->user_data, root, hc.norm);
-+                }
-+            }
-+        }
-+        if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_PLE_CONV")) for (int i = 0; i < cgraph->n_nodes; ++i) {
-+            ggml_cuda_ple_conv_match conv;
-+            if (ggml_cuda_ple_conv_match_at_concat(cgraph, i, conv)) {
-+                for (const auto * input : {conv.x, conv.state, conv.w}) {
-+                    auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
-+                    params->add_alloc_dep(params->user_data, root, conv.out);
-+                }
-+            }
-+        }
-+        if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_GDN_CONV")) for (int i = 0; i < cgraph->n_nodes; ++i) {
-+            ggml_cuda_gdn_conv_match conv;
-+            if (ggml_cuda_gdn_conv_match_at_concat(cgraph, i, conv)) {
-+                for (const auto * input : {conv.x, conv.state, conv.w}) {
-+                    auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
-+                    params->add_alloc_dep(params->user_data, root, conv.out);
-+                }
-+            }
-+        }
-+#endif
-         for (int i = 0; i < cgraph->n_nodes; ++i) {
-             // Keep the inputs of the fused gate/up/GLU MMQ kernel alive until the GLU so that they cannot alias its output (under op offload the weights are buffer copies).
-             if (i + 2 < cgraph->n_nodes && cgraph->nodes[i + 2]->op == GGML_OP_GLU) {
 diff --git a/ggml/src/ggml-cuda/mmid.cu b/ggml/src/ggml-cuda/mmid.cu
-index fe94587..71c4139 100644
+index fe9458763..71c413994 100644
 --- a/ggml/src/ggml-cuda/mmid.cu
 +++ b/ggml/src/ggml-cuda/mmid.cu
 @@ -1,5 +1,98 @@
@@ -704,7 +719,7 @@ index fe94587..71c4139 100644
  // To reduce shared memory use, store "it" and "iex_used" with 22/10 bits each.
  struct mm_ids_helper_store {
 diff --git a/ggml/src/ggml-cuda/mmid.cuh b/ggml/src/ggml-cuda/mmid.cuh
-index dc878a7..8caa53f 100644
+index dc878a71c..8caa53ffc 100644
 --- a/ggml/src/ggml-cuda/mmid.cuh
 +++ b/ggml/src/ggml-cuda/mmid.cuh
 @@ -9,6 +9,11 @@ struct ggml_cuda_mm_id_tile_spec {
@@ -720,7 +735,7 @@ index dc878a7..8caa53f 100644
          const int32_t * __restrict__ ids,
          int32_t * __restrict__ ids_src1, int32_t * __restrict__ ids_dst, ggml_cuda_mm_id_tile_spec * __restrict__ tile_spec,
 diff --git a/ggml/src/ggml-cuda/moe-weighted-reduction.cu b/ggml/src/ggml-cuda/moe-weighted-reduction.cu
-index 11ec584..fb65e43 100644
+index 11ec58497..fb65e43bc 100644
 --- a/ggml/src/ggml-cuda/moe-weighted-reduction.cu
 +++ b/ggml/src/ggml-cuda/moe-weighted-reduction.cu
 @@ -1,5 +1,28 @@
@@ -776,7 +791,7 @@ index 11ec584..fb65e43 100644
                                    (const float *) weights->data,
 diff --git a/ggml/src/ggml-cuda/norm-gated.cu b/ggml/src/ggml-cuda/norm-gated.cu
 new file mode 100644
-index 0000000..d0a0d85
+index 000000000..d0a0d8589
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/norm-gated.cu
 @@ -0,0 +1,137 @@
@@ -919,7 +934,7 @@ index 0000000..d0a0d85
 +}
 diff --git a/ggml/src/ggml-cuda/norm-gated.cuh b/ggml/src/ggml-cuda/norm-gated.cuh
 new file mode 100644
-index 0000000..f31cadc
+index 000000000..f31cadcbe
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/norm-gated.cuh
 @@ -0,0 +1,12 @@
@@ -937,7 +952,7 @@ index 0000000..f31cadc
 +int  ggml_cuda_norm_rows_match_at(const ggml_cgraph * cgraph, int i, ggml_cuda_norm_gated_match & m);
 diff --git a/ggml/src/ggml-cuda/ple-conv.cu b/ggml/src/ggml-cuda/ple-conv.cu
 new file mode 100644
-index 0000000..a128a36
+index 000000000..a128a36a7
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cu
 @@ -0,0 +1,328 @@
@@ -1271,7 +1286,7 @@ index 0000000..a128a36
 +}
 diff --git a/ggml/src/ggml-cuda/ple-conv.cuh b/ggml/src/ggml-cuda/ple-conv.cuh
 new file mode 100644
-index 0000000..c58cd0d
+index 000000000..c58cd0d4a
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cuh
 @@ -0,0 +1,19 @@
@@ -1296,7 +1311,7 @@ index 0000000..c58cd0d
 +void ggml_cuda_ple_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_ple_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cu b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 new file mode 100644
-index 0000000..acc683e
+index 000000000..acc683e90
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 @@ -0,0 +1,207 @@
@@ -1509,7 +1524,7 @@ index 0000000..acc683e
 +}
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cuh b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 new file mode 100644
-index 0000000..4de509d
+index 000000000..4de509dfa
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 @@ -0,0 +1,13 @@
@@ -1528,7 +1543,7 @@ index 0000000..4de509d
 +void qwen_hc_combine_norm(ggml_backend_cuda_context & ctx, const qwen_hc_match & match);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cu b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
 new file mode 100644
-index 0000000..685673d
+index 000000000..685673d7f
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
 @@ -0,0 +1,185 @@
@@ -1719,7 +1734,7 @@ index 0000000..685673d
 +#endif
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cuh b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 new file mode 100644
-index 0000000..3d85b3b
+index 000000000..3d85b3b83
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 @@ -0,0 +1,7 @@
@@ -1731,10 +1746,10 @@ index 0000000..3d85b3b
 +bool ggml_cuda_qwen4exp_q8_matvec(ggml_backend_cuda_context & ctx,
 +    const ggml_tensor * weights, const ggml_tensor * input, ggml_tensor * output);
 diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
-index cc31bec..9233d84 100644
+index e546057b7..399e91fac 100644
 --- a/ggml/src/ggml.c
 +++ b/ggml/src/ggml.c
-@@ -3402,7 +3402,7 @@ struct ggml_tensor * ggml_mul_mat(
+@@ -3451,7 +3451,7 @@ struct ggml_tensor * ggml_mul_mat_ext(
  void ggml_mul_mat_set_hint(
          struct ggml_tensor * a,
          enum ggml_op_hint    hint) {
@@ -1744,10 +1759,10 @@ index cc31bec..9233d84 100644
      const int32_t hint_i32 = (int32_t) hint;
  
 diff --git a/src/models/delta-net-base.cpp b/src/models/delta-net-base.cpp
-index f05bd8c..633328b 100644
+index 4ea6fb757..2617ca8d3 100644
 --- a/src/models/delta-net-base.cpp
 +++ b/src/models/delta-net-base.cpp
-@@ -98,7 +98,8 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
+@@ -142,7 +142,8 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
          int64_t              channels,
          int                  il,
          ggml_tensor *        hist_rows,
@@ -1757,7 +1772,7 @@ index f05bd8c..633328b 100644
      const auto * mctx_cur = inp->mctx;
  
      const auto kv_head = mctx_cur->get_head();
-@@ -132,18 +133,39 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
+@@ -176,18 +177,39 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
      ggml_tensor * win_cols = n_conv == inp->rep_cols_r->ne[0] ? inp->rep_cols_r : inp->rep_cols_p;
      GGML_ASSERT(win_cols && win_cols->ne[0] == n_conv);
  
@@ -1807,10 +1822,10 @@ index f05bd8c..633328b 100644
      ggml_tensor * hist_all = ggml_reshape_3d(ctx0, conv_states_all, channels, n_blk*n_hist, conv_states_all->ne[1]);
      ggml_tensor * hist_dst = ggml_view_3d(ctx0, hist_all, channels, n_dst, n_seqs, hist_all->nb[1], hist_all->nb[2],
 diff --git a/src/models/models.h b/src/models/models.h
-index b292977..72a9d20 100644
+index a932f9b16..949be106a 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
-@@ -72,6 +72,7 @@ struct llm_build_delta_net_base : public llm_graph_context {
+@@ -86,6 +86,7 @@ struct llm_build_delta_net_base : public llm_graph_context {
      // x: [channels, n_seq_tokens, n_seqs] new conv inputs; returns [n_conv + n_seq_tokens, channels, n_seqs]
      // a row of conv_states_all can hold several histories [channels, n_conv + n_pend] one after the other (KDA: q, k, v):
      // blk picks one, and hist_rows are the rows of the ubatch cells (build_rs) shared by the blocks, nullptr gathers them
@@ -1818,7 +1833,7 @@ index b292977..72a9d20 100644
      ggml_tensor * build_conv_state_replay(
              llm_graph_input_rs * inp,
              ggml_tensor *        conv_states_all,
-@@ -80,7 +81,8 @@ struct llm_build_delta_net_base : public llm_graph_context {
+@@ -94,7 +95,8 @@ struct llm_build_delta_net_base : public llm_graph_context {
              int64_t              channels,
              int                  il,
              ggml_tensor *        hist_rows = nullptr,
@@ -1828,7 +1843,7 @@ index b292977..72a9d20 100644
  
      ggml_tensor * build_recurrent_attn_replay(
              llm_graph_input_rs * inp,
-@@ -3065,7 +3067,8 @@ struct llama_model_qwen4exp : public llama_model_base {
+@@ -3237,7 +3239,8 @@ struct llama_model_qwen4exp : public llama_model_base {
                      ggml_tensor * x,
                          int64_t   state_cols,
                          int64_t   channels,
@@ -1839,10 +1854,10 @@ index b292977..72a9d20 100644
          ggml_tensor * build_inp_ple(
    const llama_memory_hybrid_idx_context * mctx_hyb);
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index a5e4364..b70e80f 100644
+index d7b11f940..282e08ed1 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -368,11 +368,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
+@@ -376,11 +376,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
      // grouped RMSNorm: reduce over one stream, then scale all streams with the [n_embd, hc] gamma
      // the converter folded each gamma to (1 + w)
      ggml_tensor * xn = ggml_mul(ctx0, ggml_rms_norm(ctx0, x, hparams.f_norm_rms_eps), w_norm);
@@ -1869,7 +1884,7 @@ index a5e4364..b70e80f 100644
      if (w_down_inject) {
          // one matmul for both: the hc_down rows, then the hc_inject rows
          const int64_t n_lo = w_down_inject->ne[1] - hc;
-@@ -414,7 +429,7 @@ llama_model_qwen4exp::graph::build_hc_mix(
+@@ -422,7 +437,7 @@ llama_model_qwen4exp::graph::build_hc_mix(
      }
      cb(mixed, "hc_mixed", il);
  
@@ -1878,8 +1893,8 @@ index a5e4364..b70e80f 100644
          inject = ggml_scale(ctx0, build_lora_mm(w_inject, xn), 1.0f / (float) hc);
          cb(inject, "hc_inject", il);
      }
-@@ -580,6 +595,25 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
-     cur = build_lora_mm(model.output, cur, model.output_s);
+@@ -588,6 +603,25 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
+     cur = build_lora_mm(model.output, cur);
      cb(cur, "result_output", -1);
      res->t_logits = cur;
 +    ggml_build_forward_expand(gf, cur);
@@ -1904,7 +1919,7 @@ index a5e4364..b70e80f 100644
  }
  
  llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
-@@ -1146,6 +1180,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
+@@ -1154,6 +1188,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
      cb(beta, "beta", il);
      cb(alpha, "alpha", il);
  
@@ -1922,7 +1937,7 @@ index a5e4364..b70e80f 100644
      beta = ggml_sigmoid(ctx0, beta);
      cb(beta, "beta_sigmoid", il);
  
-@@ -1168,7 +1213,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
+@@ -1176,7 +1221,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
      const int64_t conv_channels    = head_k_dim * num_k_heads * 2 + head_v_dim * num_v_heads;
  
      ggml_tensor * conv_input = build_conv_state_at(inp, conv_states_all, qkv_mixed,
@@ -1932,7 +1947,7 @@ index a5e4364..b70e80f 100644
  
      ggml_tensor * state = build_rs(inp, ssm_states_all, hparams.n_embd_s(), n_seqs);
      state = ggml_reshape_4d(ctx0, state, head_v_dim, head_v_dim, num_v_heads, n_seqs);
-@@ -1399,9 +1445,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
+@@ -1416,9 +1462,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
          ggml_tensor *        x,
          int64_t              state_cols,
          int64_t              channels,
@@ -1952,19 +1967,19 @@ index a5e4364..b70e80f 100644
      }
  
      const int64_t n_seqs    = ubatch.n_seqs;
-@@ -1511,6 +1565,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
+@@ -1528,6 +1582,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
      ggml_tensor * padded = build_conv_state_at(inp, inp->mctx->get_p_l(il),
              ggml_reshape_3d(ctx0, normalized, hc_dim, n_seq_tokens, n_seqs),
              hist, hc_dim, il);
 +    ggml_set_name(padded, "qwen4exp_ple_history");
  
-     ggml_tensor * conv_out = nullptr;
-     for (int64_t k = 0; k < kern; ++k) {
+     ggml_tensor * w = model.layers[il].ple_conv1d;
+ 
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 3302aa8..5eb95bc 100644
+index 7b6dbc60c..34251c47b 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -11096,6 +11096,352 @@ struct test_falcon : public test_llm {
+@@ -12199,6 +12199,352 @@ struct test_falcon : public test_llm {
  };
  
  
@@ -2317,7 +2332,7 @@ index 3302aa8..5eb95bc 100644
  struct test_qsa_prefill : public test_case {
      const int dim, queries, keys, selected, streams, ratio;
      const bool interleaved, poison;
-@@ -14332,6 +14678,80 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -15986,6 +16332,80 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
          test_cases.emplace_back(new test_qsa_order(513, selected));
          test_cases.emplace_back(new test_qsa_prefill(513, 4096, selected, true, true));
      }

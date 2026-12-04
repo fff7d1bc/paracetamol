@@ -5,11 +5,11 @@ cover a terminal or partially present normalization suffix. No kernel math
 or fusion eligibility is widened. test-topk-moe-lifetime.cpp checks the
 reported lifetime endpoints without model inference.
 
-diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 9ff886d..df2fbbb 100644
---- a/ggml/src/ggml-cuda/ggml-cuda.cu
-+++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -3982,7 +3982,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
+index 8a535fab3..3a8337623 100644
+--- a/ggml/src/ggml-cuda/fusion.cu
++++ b/ggml/src/ggml-cuda/fusion.cu
+@@ -781,7 +781,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
  
          args.norm = true;
          for (const ggml_op op : norm_ops) {
@@ -18,10 +18,10 @@ index 9ff886d..df2fbbb 100644
                  node_idx++;
              } else {
                  args.norm = false;
-@@ -3991,14 +3991,14 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
-         }
+@@ -801,14 +801,14 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+         node_idx++;
  
-         // DIV <- CLAMP, RESHAPE
+         // DIV <- CLAMP|SCALE, RESHAPE
 -        if (nodes[node_idx]->op != GGML_OP_DIV || nodes[node_idx]->src[1] != nodes[node_idx - 1] ||
 +        if (node_idx >= n_nodes || nodes[node_idx]->op != GGML_OP_DIV || nodes[node_idx]->src[1] != nodes[node_idx - 1] ||
              nodes[node_idx]->src[0] != nodes[node_idx - 3]) {
@@ -35,7 +35,7 @@ index 9ff886d..df2fbbb 100644
              args.norm = false;
              return true;
          }
-@@ -4006,7 +4006,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+@@ -816,7 +816,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
          node_idx++;
      }
  
@@ -44,21 +44,21 @@ index 9ff886d..df2fbbb 100644
          args.scale = true;
      }
  
-@@ -5797,7 +5797,7 @@ static void ggml_backend_cuda_graph_optimize(ggml_backend_t backend, ggml_cgraph
-     const bool disable_fusion = ggml_cuda_fusion_disabled();
- 
+@@ -2614,7 +2614,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+     }
+ #endif
      auto add_alloc_deps = [&](size_t start, size_t last_node) {
 -
 +        // last_node is the inclusive index of the final group node.
          for (size_t i = start; i < last_node; ++i) {
              params->add_alloc_dep(params->user_data, cgraph->nodes[i], cgraph->nodes[last_node]);
  
-@@ -5983,7 +5983,7 @@ static void ggml_backend_cuda_graph_optimize(ggml_backend_t backend, ggml_cgraph
-                         if (ggml_can_fuse_subgraph(cgraph, i, ops.size(), ops.data(), out_nodes, 2) &&
-                                 ggml_cuda_should_use_topk_moe(node, logits, weights, ids)) {
+@@ -2723,7 +2723,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+                     if (ggml_can_fuse_subgraph(cgraph, i, ops.size(), ops.data(), out_nodes, 2) &&
+                             ggml_cuda_should_use_topk_moe(node, logits, weights, ids)) {
  
--                            add_alloc_deps(i, i + ops.size());
-+                            add_alloc_deps(i, i + ops.size() - 1);
-                             i += ops.size() - 1;
-                         }
+-                        add_alloc_deps(i, i + ops.size());
++                        add_alloc_deps(i, i + ops.size() - 1);
+                         i += ops.size() - 1;
                      }
+                 }

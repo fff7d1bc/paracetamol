@@ -1,9 +1,9 @@
-# docker.io/library/ubuntu:resolute-20261105.1 (26.04), multi-architecture index resolved 2026-11-13.
+# docker.io/library/ubuntu:resolute-20261203 (26.04), multi-architecture index resolved 2026-12-03.
 ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.2-r1
-ARG UBUNTU_IMAGE=docker.io/library/ubuntu@sha256:66b8084a0d45bd4877992bd38e04b51bfa99bd57293364cb6391fb674771846e
+ARG UBUNTU_IMAGE=docker.io/library/ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 ARG ROCM_PACKAGE_INDEX=https://stable.repo.amd.com/rocm/whl-next/
 ARG ROCM_VERSION=10.2.0
-ARG LLAMA_CPP_COMMIT=33aeb17f85869279e3821f746bc645357139bc2c
+ARG LLAMA_CPP_COMMIT=74e7f44650e264c311e777cd894e24f9847dc050
 
 FROM ${UBUNTU_IMAGE} AS content-tools
 
@@ -274,7 +274,7 @@ RUN git apply --check /opt/paracetamol/llama-server-speculative-metrics.patch &&
 COPY applications/llama-cpp/dflash-mtmd-position-gap.patch \
     /opt/paracetamol/llama-dflash-mtmd-position-gap.patch
 RUN printf '%s\n' \
-        'ddc9e91065942fc7861dab10e0bc4d3c2e0da5f9b154c880d77e915425a06b5e  /opt/paracetamol/llama-dflash-mtmd-position-gap.patch' \
+        '7d7bd8bde63d0b52b1dcc0647a369542749dfe087d75f1f2f1469d1af99c789f  /opt/paracetamol/llama-dflash-mtmd-position-gap.patch' \
         | sha256sum -c - && \
     export GIT_OPTIONAL_LOCKS=0 \
         GIT_INDEX_FILE=/tmp/paracetamol-dflash-position-gap.index && \
@@ -293,7 +293,7 @@ RUN printf '%s\n' \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics && \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
-    test "$(git write-tree)" = e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e
+    test "$(git write-tree)" = f453c431d918bbdbed4a1a4050d1f0b033da0510
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
@@ -301,7 +301,7 @@ FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
 ARG DEBIAN_FRONTEND=noninteractive
 ARG LLAMA_CPP_COMMIT
 ARG ROCM_VERSION
-ARG MESA_VULKAN_VERSION=26.0.8-1ubuntu0.3
+ARG MESA_VULKAN_VERSION=26.2.4-1ubuntu1~26.04.1
 ARG VULKAN_VERSION=1.4.341.0-1
 ARG PIP_NO_CACHE_DIR=true
 ARG PIP_CACHE_DIR=/var/cache/paracetamol/pip
@@ -342,7 +342,7 @@ LABEL org.opencontainers.image.title="Paracetamol llama.cpp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}" \
       io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="f453c431d918bbdbed4a1a4050d1f0b033da0510" \
       io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,recurrent-moved-cell-snapshots,server-speculative-metrics,dflash-mtmd-position-gap" \
       io.github.fff7d1bc.paracetamol.gpu.targets="gfx1150,gfx1151,gfx1200,gfx1201"
 

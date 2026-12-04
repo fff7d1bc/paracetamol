@@ -17,10 +17,10 @@ per-layer identity views of the shared host mask otherwise become distinct
 full-cache backend copies. Reshape only a genuinely different stream layout.
 
 diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
-index 2de1557..449e620 100644
+index 2ca2aee39..20c6a1503 100644
 --- a/ggml/include/ggml.h
 +++ b/ggml/include/ggml.h
-@@ -2313,6 +2313,10 @@ extern "C" {
+@@ -2350,6 +2350,10 @@ extern "C" {
              struct ggml_tensor * top_k,
                       int64_t     n_kv_raw);
  
@@ -32,12 +32,12 @@ index 2de1557..449e620 100644
      GGML_API struct ggml_tensor * ggml_flash_attn_back(
              struct ggml_context * ctx,
 diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
-index 3f73fa6..529ca22 100644
+index 853ccbc4f..cda9110ff 100644
 --- a/ggml/src/ggml-cpu/ops.cpp
 +++ b/ggml/src/ggml-cpu/ops.cpp
 @@ -8985,10 +8985,11 @@ static void ggml_compute_forward_flash_attn_ext_f16_one_chunk(
-     const ggml_tensor * bias_table   = dst->src[6];
-     const ggml_tensor * bias_indices = dst->src[7];
+     const ggml_tensor * bias      = dst->src[6];
+     const ggml_tensor * bias_idxs = dst->src[7];
  
 -    // With no dense mask, selected IDs define visibility. Deduplicate them so
 -    // a repeated ID cannot change the softmax weight. This is also the fallback
@@ -51,10 +51,10 @@ index 3f73fa6..529ca22 100644
      GGML_TENSOR_LOCALS(int64_t, neq, q,   ne)
      GGML_TENSOR_LOCALS(size_t,  nbq, q,   nb)
 diff --git a/ggml/src/ggml-cuda/fattn.cu b/ggml/src/ggml-cuda/fattn.cu
-index a4c2616..0a88d2c 100644
+index 0733dc3c8..26e6eb0ea 100644
 --- a/ggml/src/ggml-cuda/fattn.cu
 +++ b/ggml/src/ggml-cuda/fattn.cu
-@@ -855,7 +855,8 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
+@@ -952,7 +952,8 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
          }
      }
  #endif
@@ -64,7 +64,7 @@ index a4c2616..0a88d2c 100644
      switch (ggml_cuda_get_best_fattn_kernel(ggml_cuda_get_device(), dst)) {
          case BEST_FATTN_KERNEL_NONE:
              GGML_ABORT("fatal error");
-@@ -872,7 +873,7 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
+@@ -969,7 +970,7 @@ void ggml_cuda_flash_attn_ext(ggml_backend_cuda_context & ctx, ggml_tensor * dst
  }
  
  bool ggml_cuda_flash_attn_ext_supported(int device, const ggml_tensor * dst) {
@@ -74,30 +74,24 @@ index a4c2616..0a88d2c 100644
          const char * enabled = std::getenv("PARACETAMOL_QWEN4EXP_QSA_KERNEL");
          if (!enabled || enabled[0] != '0' || enabled[1] != '\0') {
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index a0bb375..24fdddd 100644
+index 00aadca8d..a1d9c7b31 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -16831,13 +16831,11 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
-             }
-         case GGML_OP_FLASH_ATTN_EXT:
-             {
-+                if (op->src[8] && (!op->src[3] || ggml_get_op_params_i32(op, 7))) return false;
-+                // K/V row lists (ggml_flash_attn_ext_rows) are not supported
-                 if (op->src[5] != nullptr || ggml_flash_attn_ext_has_indexed_bias(op)) {
+@@ -17731,8 +17731,7 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
+                 if (ggml_flash_attn_ext_has_bias(op) && !ggml_flash_attn_ext_bias_is_indexed(op)) {
                      return false;
                  }
 -                // Selected-key IDs without a dense mask are unsupported here.
 -                if (op->src[8] && !op->src[3]) return false;
--                    return false;
--                }
-                 bool coopmat2 = device->coopmat2;
-                 uint32_t HSK = op->src[1]->ne[0];
-                 uint32_t HSV = op->src[2]->ne[0];
++                if (op->src[8] && (!op->src[3] || ggml_get_op_params_i32(op, 7))) return false;
+                 if (op->src[1]->ne[1] == 0 || (op->src[5] && op->src[5]->ne[0] == 0)) {
+                     return false;
+                 }
 diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
-index 9233d84..b8ee88e 100644
+index 399e91fac..b09a4207f 100644
 --- a/ggml/src/ggml.c
 +++ b/ggml/src/ggml.c
-@@ -5590,6 +5590,12 @@ void ggml_flash_attn_ext_add_top_k(
+@@ -5744,6 +5744,12 @@ void ggml_flash_attn_ext_add_top_k(
      ggml_set_op_params_i32(a, 6, (int32_t) n_kv_raw);
  }
  
@@ -111,10 +105,10 @@ index 9233d84..b8ee88e 100644
  
  struct ggml_tensor * ggml_flash_attn_back(
 diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
-index 20bc7c2..c6bf736 100644
+index d1a2ec568..05c54f868 100644
 --- a/src/llama-graph.cpp
 +++ b/src/llama-graph.cpp
-@@ -1301,7 +1301,7 @@ bool llm_graph_input_mem_hybrid::can_reuse(const llm_graph_params & params) {
+@@ -1339,7 +1339,7 @@ bool llm_graph_input_mem_hybrid::can_reuse(const llm_graph_params & params) {
      res &= inp_attn->self_k_idxs->ne[0] == params.ubatch.n_tokens;
    //res &= inp_attn->self_v_idxs->ne[0] == params.ubatch.n_tokens; // TODO: need to move this to the unified cache and check there
  
@@ -123,7 +117,7 @@ index 20bc7c2..c6bf736 100644
  
      res &= inp_rs->s_copy->ne[0] == mctx->get_recr()->get_n_rs();
  
-@@ -3199,6 +3199,9 @@ ggml_tensor * llm_graph_context::build_attn_mha(
+@@ -3264,6 +3264,9 @@ ggml_tensor * llm_graph_context::build_attn_mha(
          ggml_flash_attn_ext_set_n_kv_max(cur, static_cast<int32_t>(n_kv_max));
          if (top_k) {
              ggml_flash_attn_ext_add_top_k(cur, top_k, n_kv_raw);
@@ -133,7 +127,7 @@ index 20bc7c2..c6bf736 100644
          }
          ggml_prec_set_acc(cur, GGML_PREC_F32);
  
-@@ -4353,7 +4356,13 @@ llm_graph_input_mem_hybrid * llm_graph_context::build_inp_mem_hybrid() const {
+@@ -4441,7 +4444,13 @@ llm_graph_input_mem_hybrid * llm_graph_context::build_inp_mem_hybrid() const {
      const auto * mctx_cur = static_cast<const llama_memory_hybrid_context *>(mctx);
  
      auto inp_rs   = build_rs_inp_impl     (ctx0, ubatch, hparams, cparams, mctx_cur->get_recr());
@@ -149,10 +143,10 @@ index 20bc7c2..c6bf736 100644
      auto inp = std::make_unique<llm_graph_input_mem_hybrid>(cparams, std::move(inp_attn), std::move(inp_rs), mctx_cur);
  
 diff --git a/src/models/models.h b/src/models/models.h
-index b292977..9c104e2 100644
+index 949be106a..38992fb2b 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
-@@ -3038,7 +3038,9 @@ struct llama_model_qwen4exp : public llama_model_base {
+@@ -3212,7 +3212,9 @@ struct llama_model_qwen4exp : public llama_model_base {
                      ggml_tensor * inp_pos,
                      ggml_tensor * kq_mask,
                              int   il,
@@ -164,10 +158,10 @@ index b292977..9c104e2 100644
          ggml_tensor * build_layer_attn_linear(
               llm_graph_input_rs * inp,
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index d30d41f..0c94071 100644
+index 282e08ed1..0cf26b5f1 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -854,7 +854,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+@@ -862,7 +862,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
          ggml_tensor *                           inp_pos,
          ggml_tensor *                           kq_mask,
          int                                     il,
@@ -178,7 +172,7 @@ index d30d41f..0c94071 100644
      const llama_kv_cache_context * mctx_idx = mctx_hyb->get_idx();
  
      const int64_t idx_dim = hparams.indexer_head_size;
-@@ -922,7 +924,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+@@ -930,7 +932,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
  
      // keep the cells of the live picked pools and the tail, -inf elsewhere
      // all retained cells are in the token's sequence, so the kq_mask is not needed
@@ -188,7 +182,7 @@ index d30d41f..0c94071 100644
          GGML_ASSERT(kpool*n_top_pool + inp_kpool->tail_idxs->ne[0] == inp_kpool->n_sel);
  
          ggml_tensor * keep = ggml_fill(ctx0, ggml_new_tensor_1d(ctx0, type_mask, inp_kpool->n_kv), 0.0f);
-@@ -982,13 +985,24 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
+@@ -990,13 +993,24 @@ ggml_tensor * llama_model_qwen4exp::graph::build_qsa_sel(
      // Keep the full upstream mask authoritative for every fallback backend.
      *selected_ids = sel_idx;
  
@@ -214,7 +208,7 @@ index d30d41f..0c94071 100644
      cb(sel, "indexer_sel", il);
  
      return sel;
-@@ -1040,14 +1054,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_attn_qsa(
+@@ -1048,14 +1062,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_attn_qsa(
  
      // the selection replaces the kq_mask: split it into the streams of the K view
      const int64_t n_stream = k->ne[3];
@@ -231,13 +225,13 @@ index d30d41f..0c94071 100644
  
 -    const char * qsa_kernel = getenv("PARACETAMOL_QWEN4EXP_QSA_KERNEL");
 -    const bool selected_keys = qsa_kernel && qsa_kernel[0] == '1' && qsa_kernel[1] == '\0';
-     ggml_tensor * cur = build_attn_mha(q, k, v, nullptr, sel, nullptr, nullptr, nullptr, n_sel, kq_scale, il,
--            selected_keys ? selected_ids : nullptr, 0);
-+            selected_ids, 0);
+     ggml_tensor * cur = build_attn_mha(q, k, v, sel, nullptr, nullptr, nullptr, nullptr, nullptr, n_sel, kq_scale, il,
+-            nullptr, nullptr, selected_keys ? selected_ids : nullptr, 0);
++            nullptr, nullptr, selected_ids, 0);
      cb(cur, "kqv_out", il);
  
      // the rotation is its own inverse, so undo it on the value side of the output
-@@ -1071,8 +1088,25 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
+@@ -1079,8 +1096,25 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
      // indexer reads the same block input as q/k/v; no cache or no ratio means dense
      const bool qsa = inp_kpool != nullptr && hparams.dsv4_compress_ratios[il] > 0;
  
@@ -263,8 +257,8 @@ index d30d41f..0c94071 100644
 +            il, &selected_ids, selected_keys, compact_selection) : nullptr;
  
      // Qwen3Next uses a single Q projection that outputs query + gate
-     ggml_tensor * Qcur_full = build_lora_mm(model.layers[il].wq, cur, model.layers[il].wq_s); // [ (n_embd_head * 2) * n_head, n_tokens ]
-@@ -1116,7 +1150,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
+     ggml_tensor * Qcur_full = build_lora_mm(model.layers[il].wq, cur); // [ (n_embd_head * 2) * n_head, n_tokens ]
+@@ -1124,7 +1158,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
      const float kq_scale = hparams.f_attention_scale == 0.0f ? 1.0f / sqrtf(float(n_embd_head)) : hparams.f_attention_scale;
  
      if (sel) {
@@ -273,12 +267,12 @@ index d30d41f..0c94071 100644
 +                selected_keys ? selected_ids : nullptr);
      } else {
          cur = build_attn(inp,
-                     nullptr, nullptr, nullptr,
+                     nullptr, nullptr,
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 5eb95bc..baab0bb 100644
+index 34251c47b..b1f7c16fe 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -11574,6 +11574,109 @@ struct test_qsa_order : public test_qsa_prefill {
+@@ -12677,6 +12677,109 @@ struct test_qsa_order : public test_qsa_prefill {
      }
  };
  
@@ -388,7 +382,7 @@ index 5eb95bc..baab0bb 100644
  // Maskless selected attention is compared against the same FP64 oracle as the
  // masked path. The unused mask is only an independent visibility oracle.
  struct test_qsa_maskless : public test_qsa_decode {
-@@ -14673,6 +14776,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -16327,6 +16430,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
      // Selected-key paths retain an independent full-mask CPU reference.
      for (int queries : {1, 16, 513}) {
          test_cases.emplace_back(new test_qsa_order(queries, 2051));

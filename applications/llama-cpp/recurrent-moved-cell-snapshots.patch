@@ -14,10 +14,10 @@ tests/llama-context/cases-rs.cpp; it needs LLAMA_BUILD_TESTS and the models
 of test-llama-archs.
 
 diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
-index c6bf736..48032f9 100644
+index 05c54f868..bbd65ed19 100644
 --- a/src/llama-graph.cpp
 +++ b/src/llama-graph.cpp
-@@ -526,9 +526,30 @@ void llm_graph_input_cls::set_input(const llama_ubatch * ubatch) {
+@@ -563,9 +563,30 @@ void llm_graph_input_cls::set_input(const llama_ubatch * ubatch) {
      }
  }
  
@@ -48,7 +48,7 @@ index c6bf736..48032f9 100644
      if (s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(s_copy->buffer));
          int32_t * data = (int32_t *) s_copy->data;
-@@ -1278,6 +1299,8 @@ void llm_graph_input_mem_hybrid::set_input(const llama_ubatch * ubatch) {
+@@ -1316,6 +1337,8 @@ void llm_graph_input_mem_hybrid::set_input(const llama_ubatch * ubatch) {
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -57,7 +57,7 @@ index c6bf736..48032f9 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -1326,6 +1349,8 @@ void llm_graph_input_mem_hybrid_k::set_input(const llama_ubatch * ubatch) {
+@@ -1365,6 +1388,8 @@ void llm_graph_input_mem_hybrid_k::set_input(const llama_ubatch * ubatch) {
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -66,7 +66,7 @@ index c6bf736..48032f9 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -1385,6 +1410,8 @@ void llm_graph_input_mem_hybrid_iswa::set_input(const llama_ubatch * ubatch) {
+@@ -1425,6 +1450,8 @@ void llm_graph_input_mem_hybrid_iswa::set_input(const llama_ubatch * ubatch) {
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -75,7 +75,7 @@ index c6bf736..48032f9 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -1466,6 +1493,8 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
+@@ -1507,6 +1534,8 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -84,7 +84,7 @@ index c6bf736..48032f9 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -4194,6 +4223,13 @@ static std::unique_ptr<llm_graph_input_rs> build_rs_inp_impl(
+@@ -4272,6 +4301,13 @@ static std::unique_ptr<llm_graph_input_rs> build_rs_inp_impl(
      inp->s_copy_main = ggml_view_1d(ctx0, inp->s_copy, n_seqs, 0);
      inp->s_copy_tail = ggml_view_1d(ctx0, inp->s_copy, n_rs - 1, inp->s_copy->nb[0]);
  
@@ -98,14 +98,14 @@ index c6bf736..48032f9 100644
      inp->head = mctx_cur->get_head();
      inp->rs_z = mctx_cur->get_rs_z();
  
-@@ -4245,9 +4281,26 @@ ggml_tensor * llm_graph_context::build_rs(
+@@ -4333,9 +4369,26 @@ ggml_tensor * llm_graph_context::build_rs(
      // state: it still holds the n_rs - n_seqs extra states and copies no state of a single sequence ubatch
-     ggml_tensor * state_copy = get_state_rows ? inp->s_copy_tail : inp->s_copy;
+     ggml_tensor * state_copy = get_state_rows ? inp->s_copy_tail : from_cache ? inp->s_copy_rows : inp->s_copy;
  
 -    return build_rs(s, state_copy, inp->s_copy_main, state_size, n_seqs,
 +    ggml_tensor * output_states = build_rs(s, state_copy, inp->s_copy_main, state_size, n_seqs,
                      kv_state->get_n_rs(), kv_state->get_head(), kv_state->get_size(), kv_state->get_rs_z(),
-                     get_state_rows);
+                     get_state_rows, in_place, from_cache);
 +
 +    // the extra states also keep their rollback snapshots when find_slot moved them; the gather runs before this
 +    // ubatch writes its snapshots, which may land on the rows of a moved state
@@ -127,10 +127,10 @@ index c6bf736..48032f9 100644
  
  void llm_graph_context::build_conv_state_store(
 diff --git a/src/llama-graph.h b/src/llama-graph.h
-index e07f4f3..e494ac1 100644
+index 9928a39d5..51fbbd6fa 100644
 --- a/src/llama-graph.h
 +++ b/src/llama-graph.h
-@@ -323,6 +323,13 @@ public:
+@@ -336,6 +336,13 @@ public:
      ggml_tensor * s_copy_main; // I32 [n_seqs]
      ggml_tensor * s_copy_tail; // I32 [n_rs - 1]
  
@@ -145,7 +145,7 @@ index e07f4f3..e494ac1 100644
      bool          has_rep  = false;
      int64_t       n_conv   = 0;       // conv window columns, the widest conv of the model
 diff --git a/src/llama-memory-recurrent.cpp b/src/llama-memory-recurrent.cpp
-index bab6276..a88e0ef 100644
+index 0af05571c..1c2ebf243 100644
 --- a/src/llama-memory-recurrent.cpp
 +++ b/src/llama-memory-recurrent.cpp
 @@ -691,10 +691,7 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
@@ -160,7 +160,7 @@ index bab6276..a88e0ef 100644
  
              // swap tails
              for (uint32_t j = 0; j < size; ++j) {
-@@ -1497,6 +1494,14 @@ uint32_t llama_memory_recurrent_context::get_rs_rep(int i) const {
+@@ -1518,6 +1515,14 @@ uint32_t llama_memory_recurrent_context::get_rs_rep(int i) const {
      return is_full ? 0 : mem->cells[i + mem->head].rs_rep;
  }
  
@@ -176,10 +176,10 @@ index bab6276..a88e0ef 100644
      const uint32_t cell_idx = i + mem->head;
      const int32_t  src0     = mem->cells[cell_idx].src0;
 diff --git a/src/llama-memory-recurrent.h b/src/llama-memory-recurrent.h
-index 5efe9c3..8947306 100644
+index f444b9b8e..673a8d01c 100644
 --- a/src/llama-memory-recurrent.h
 +++ b/src/llama-memory-recurrent.h
-@@ -202,6 +202,10 @@ public:
+@@ -203,6 +203,10 @@ public:
  
      int32_t s_copy(int i) const;
  
@@ -188,13 +188,13 @@ index 5efe9c3..8947306 100644
 +    int32_t  s_src(int i) const;
 +
      bool     get_rs_replay() const;
+     bool     get_rs_snapshots() const; // rollback keeps per-seq snapshots: the states are never in place
      uint32_t get_rs_rep(int i) const; // pending tokens replayed by ubatch seq i
- 
 diff --git a/tests/llama-context/cases-rs.cpp b/tests/llama-context/cases-rs.cpp
-index ba4b71c..be5e482 100644
+index e5b20bab5..2f2428eb7 100644
 --- a/tests/llama-context/cases-rs.cpp
 +++ b/tests/llama-context/cases-rs.cpp
-@@ -487,11 +487,140 @@ struct case_shared_seq_reserve : ctx_test {
+@@ -535,11 +535,138 @@ struct case_clear : ctx_test {
      }
  };
  
@@ -324,8 +324,6 @@ index ba4b71c..be5e482 100644
 +        return case_result::pass();
 +    }
 +};
-+
-+
  std::vector<ctx_test_ptr> make_rs_cases() {
      std::vector<ctx_test_ptr> cases;
  
@@ -334,4 +332,4 @@ index ba4b71c..be5e482 100644
 +    cases.push_back(std::make_unique<case_moved_cell>());
      cases.push_back(std::make_unique<case_multi_seq_split_replay>());
      cases.push_back(std::make_unique<case_shared_seq_reserve>());
- 
+     cases.push_back(std::make_unique<case_clear>());
