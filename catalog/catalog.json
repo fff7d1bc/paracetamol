@@ -1141,6 +1141,82 @@
       "kv_cache": {
         "strix-halo": "f16"
       }
+    },
+    "unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp": {
+      "bundle": "llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl",
+      "artifact": "unsloth-qwen4-35b-a3b-ud-q4-k-xl-1",
+      "mmproj_artifact": "unsloth-qwen4-35b-a3b-mmproj-bf16",
+      "backends": [
+        "rocm",
+        "vulkan"
+      ],
+      "backend_profiles": {
+        "rocm": [
+          "strix-halo"
+        ]
+      },
+      "default_context": 262144,
+      "chat_template": "qwen4",
+      "sampling_policy": "qwen4-35b-a3b",
+      "agent_tools": true,
+      "reasoning_control": "effort",
+      "reasoning_levels": [
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "reasoning_default": "xhigh",
+      "reasoning_off": true,
+      "reasoning_preserve": true,
+      "flash_attention": {
+        "strix-halo": "on"
+      },
+      "model_load": {
+        "strix-halo": "mmap-lazy-token-embedding"
+      },
+      "kv_cache": {
+        "strix-halo": "f16"
+      },
+      "speculative_type": "draft-mtp",
+      "draft_tokens": 2
+    },
+    "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": {
+      "bundle": "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl",
+      "artifact": "unsloth-qwen4-35b-a3b-ud-q8-k-xl-1",
+      "mmproj_artifact": "unsloth-qwen4-35b-a3b-mmproj-bf16",
+      "backends": [
+        "rocm",
+        "vulkan"
+      ],
+      "backend_profiles": {
+        "rocm": [
+          "strix-halo"
+        ]
+      },
+      "default_context": 262144,
+      "chat_template": "qwen4",
+      "sampling_policy": "qwen4-35b-a3b",
+      "agent_tools": true,
+      "reasoning_control": "effort",
+      "reasoning_levels": [
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "reasoning_default": "xhigh",
+      "reasoning_off": true,
+      "reasoning_preserve": true,
+      "flash_attention": {
+        "strix-halo": "on"
+      },
+      "model_load": {
+        "strix-halo": "mmap-lazy-token-embedding"
+      },
+      "kv_cache": {
+        "strix-halo": "f16"
+      },
+      "speculative_type": "draft-mtp",
+      "draft_tokens": 2
     }
   }
 }

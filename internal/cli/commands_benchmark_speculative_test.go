@@ -154,3 +154,23 @@ func TestValidSpeculativeMetrics(t *testing.T) {
 		t.Fatal("impossible speculative metrics were accepted")
 	}
 }
+
+func TestSpeculativeFingerprintBindsModelLoadPolicy(t *testing.T) {
+	lazy := speculativeDefinition{Preset: "preset", ModelLoadPolicy: profileSettings(map[string]string{"strix-halo": catalog.LlamaModelLoadMMapLazyTokenEmbedding})}
+	resident := speculativeDefinition{Preset: "preset", ModelLoadPolicy: profileSettings(map[string]string{"strix-halo": catalog.LlamaModelLoadResident})}
+	lazyDigest, err := jsonDigest(lazy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	residentDigest, err := jsonDigest(resident)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lazyDigest == residentDigest {
+		t.Fatal("checkpoint fingerprint ignored a model-load policy change")
+	}
+	encoded, err := json.Marshal(lazy)
+	if err != nil || !strings.Contains(string(encoded), `"model_load_policy":[{"profile":"strix-halo","value":"mmap-lazy-token-embedding"}]`) {
+		t.Fatalf("report omits model load policy: %s err=%v", encoded, err)
+	}
+}

@@ -67,6 +67,7 @@ type speculativeDefinition struct {
 	RequestSampling      map[string]any              `json:"request_sampling,omitempty"`
 	FlashPolicy          []speculativeProfileSetting `json:"flash_policy"`
 	KVCachePolicy        []speculativeProfileSetting `json:"kv_cache_policy"`
+	ModelLoadPolicy      []speculativeProfileSetting `json:"model_load_policy"`
 	DraftProbabilityMin  float64                     `json:"draft_probability_min"`
 	DraftBackendSampling string                      `json:"draft_backend_sampling"`
 	NgramSimple          bool                        `json:"ngram_simple"`
@@ -406,7 +407,7 @@ func (app *App) benchmarkSpeculative(args []string) error {
 		ReasoningPreserve: preset.ReasoningPreserve, ReasoningControl: preset.ReasoningControl,
 		ChatTemplate: preset.ChatTemplate, SamplingPolicy: preset.SamplingPolicy, SamplingDefaults: samplingJSON,
 		RequestSampling: requestSampling,
-		FlashPolicy:     profileSettings(flashPolicy), KVCachePolicy: profileSettings(kvPolicy), DraftProbabilityMin: *draftProbability,
+		FlashPolicy:     profileSettings(flashPolicy), KVCachePolicy: profileSettings(kvPolicy), ModelLoadPolicy: profileSettings(preset.ModelLoad), DraftProbabilityMin: *draftProbability,
 		DraftBackendSampling: *draftSampling, NgramSimple: *ngram, GraphOptimization: *graphOptimization,
 		DisableGraphs: *disableGraphs, Poll: *poll, NoHost: *noHost, FlashAttention: *flash,
 		CacheTypeK: *cacheK, CacheTypeV: *cacheV, BatchSize: *batch, UBatchSize: *ubatch,

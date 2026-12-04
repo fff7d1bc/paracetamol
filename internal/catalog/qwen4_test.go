@@ -203,3 +203,43 @@ func TestQwen4Q8PresetKeepsReviewedRuntimePolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestQwen4MTPPresetsUseTheEmbeddedHead(t *testing.T) {
+	loaded, err := Load(filepath.Join("..", "..", "catalog", "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, quant := range []string{"q4", "q8"} {
+		baseID := "unsloth-qwen4-35b-a3b-ud-" + quant + "-k-xl"
+		base := loaded.LlamaPresets[baseID]
+		preset, ok := loaded.LlamaPresets[baseID+"-mtp"]
+		if !ok {
+			t.Fatalf("missing Qwen4 %s MTP preset", quant)
+		}
+		if preset.Bundle != base.Bundle || preset.Artifact != base.Artifact ||
+			preset.MMProjArtifact != base.MMProjArtifact ||
+			preset.DefaultContext != base.DefaultContext ||
+			preset.ChatTemplate != base.ChatTemplate ||
+			preset.SamplingPolicy != base.SamplingPolicy ||
+			preset.ReasoningDefault != base.ReasoningDefault ||
+			!reflect.DeepEqual(preset.Backends, base.Backends) ||
+			!reflect.DeepEqual(preset.BackendProfiles, base.BackendProfiles) ||
+			!reflect.DeepEqual(preset.ModelLoad, base.ModelLoad) ||
+			!reflect.DeepEqual(preset.FlashAttention, base.FlashAttention) ||
+			!reflect.DeepEqual(preset.KVCache, base.KVCache) {
+			t.Fatalf("Qwen4 %s MTP preset diverged from its plain tuple: %#v", quant, preset)
+		}
+		// The managed MTP path is the embedded blk.40.nextn head. A separate
+		// draft artifact would silently change the accepted tuple.
+		if preset.SpeculativeType != "draft-mtp" || preset.DraftTokens != 2 ||
+			preset.DraftArtifact != "" || len(preset.DraftTokensByBackend) != 0 ||
+			preset.SpeculativeNgramFirst || preset.Experimental {
+			t.Fatalf("unexpected Qwen4 %s MTP speculative policy: %#v", quant, preset)
+		}
+		for id, artifact := range loaded.Artifacts {
+			if artifact.Source.Path == "MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf" {
+				t.Fatalf("separate Qwen4 MTP file was admitted as %s", id)
+			}
+		}
+	}
+}
