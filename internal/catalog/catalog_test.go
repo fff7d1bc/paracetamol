@@ -22,7 +22,7 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Artifacts) != 21 || len(loaded.Bundles) != 11 || len(loaded.SamplingPolicies) != 2 || len(loaded.LlamaPresets) != 12 {
+	if len(loaded.Artifacts) != 24 || len(loaded.Bundles) != 12 || len(loaded.SamplingPolicies) != 3 || len(loaded.LlamaPresets) != 13 {
 		t.Fatalf("unexpected catalog counts: artifacts=%d bundles=%d policies=%d llama_presets=%d", len(loaded.Artifacts), len(loaded.Bundles), len(loaded.SamplingPolicies), len(loaded.LlamaPresets))
 	}
 	preset := loaded.LlamaPresets["unsloth-qwen3.8-27b-ud-q8-k-xl"]
@@ -56,7 +56,10 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 		t.Fatal("filtered catalog dropped installable content")
 	}
 	for id, preset := range loaded.LlamaPresets {
-		if preset.SamplingPolicy != "qwen3.8-flash-next" && (len(preset.BackendProfiles) != 0 || len(preset.ModelLoad) != 0) {
+		// Qwen3.8 Flash-Next and Qwen4 35B-A3B are the reviewed presets
+		// allowed to carry an exceptional loading/profile policy.
+		if preset.SamplingPolicy != "qwen3.8-flash-next" && preset.SamplingPolicy != "qwen4-35b-a3b" &&
+			(len(preset.BackendProfiles) != 0 || len(preset.ModelLoad) != 0) {
 			t.Fatalf("unrelated preset %s acquired an exceptional runtime policy", id)
 		}
 		for profile, cacheType := range preset.KVCache {

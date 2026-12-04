@@ -107,7 +107,7 @@ func TestSamplingDefaultsEveryManagedModelAndMode(t *testing.T) {
 			}
 		})
 	}
-	if !reflect.DeepEqual(policies, map[string]bool{"qwen3.8-27b": true, "qwen3.8-flash-next": true}) {
+	if !reflect.DeepEqual(policies, map[string]bool{"qwen3.8-27b": true, "qwen3.8-flash-next": true, "qwen4-35b-a3b": true}) {
 		t.Fatalf("tested policies=%v", policies)
 	}
 }

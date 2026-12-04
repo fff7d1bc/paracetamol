@@ -44,12 +44,12 @@ func TestFlashNextRequiresExactPinnedBF16Projectors(t *testing.T) {
 	for id, preset := range managed.LlamaPresets {
 		if preset.MMProjArtifact != "" {
 			withProjector++
-			if preset.SamplingPolicy != "qwen3.8-flash-next" {
+			if preset.SamplingPolicy != "qwen3.8-flash-next" && preset.SamplingPolicy != "qwen4-35b-a3b" {
 				t.Fatalf("unrelated model %s gained vision", id)
 			}
 		}
 	}
-	if withProjector != 7 {
+	if withProjector != 8 {
 		t.Fatalf("vision preset count=%d", withProjector)
 	}
 }

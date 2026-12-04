@@ -208,3 +208,31 @@ func TestMakiLiteralEscapingAndToggle(t *testing.T) {
 		t.Fatalf("generic native strength control changed: %v", got)
 	}
 }
+
+func TestQwen4MakiModesUseOnlyNativeLevels(t *testing.T) {
+	var qwen4 textmodel.Model
+	for _, model := range catalogModels(t) {
+		if model.ID == "unsloth-qwen4-35b-a3b-ud-q4-k-xl" {
+			qwen4 = model
+			break
+		}
+	}
+	if qwen4.ID == "" {
+		t.Fatal("missing Qwen4 model")
+	}
+	fields := MakiThinkingFields(qwen4)
+	if fields["adaptive"].(map[string]any)["reasoning_effort"] != "xhigh" {
+		t.Fatalf("adaptive mode = %v", fields["adaptive"])
+	}
+	for _, level := range []string{"low", "high", "xhigh"} {
+		if fields[level].(map[string]any)["reasoning_effort"] != level {
+			t.Fatalf("missing native level %s: %v", level, fields[level])
+		}
+	}
+	if fields["medium"] != nil {
+		t.Fatalf("invented medium level: %v", fields["medium"])
+	}
+	if fields["off"].(map[string]any)["reasoning_effort"] != "none" {
+		t.Fatalf("off mode = %v", fields["off"])
+	}
+}

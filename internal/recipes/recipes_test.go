@@ -68,3 +68,18 @@ func TestDwarfStarRecipesAreRetired(t *testing.T) {
 		t.Fatal("retired ComfyUI content recipes remain selectable")
 	}
 }
+
+func TestQwen4RecipeInstallsPlainQ4WithoutSpeculation(t *testing.T) {
+	recipe, err := Find("llama-cpp", "qwen4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBundles := []string{"llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl"}
+	if !reflect.DeepEqual(recipe.Bundles, wantBundles) {
+		t.Fatalf("bundles = %v, want %v", recipe.Bundles, wantBundles)
+	}
+	wantNext := "./paracetamol run llama-cpp server --preset unsloth-qwen4-35b-a3b-ud-q4-k-xl"
+	if got := recipe.NextCommand(); got != wantNext {
+		t.Fatalf("next command = %q, want %q", got, wantNext)
+	}
+}

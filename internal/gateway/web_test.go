@@ -154,3 +154,10 @@ func TestWebSnapshotUsesOnlyReadOnlyResidencyForRunningBackend(t *testing.T) {
 		t.Fatal("snapshot recorded as inference")
 	}
 }
+
+func TestModelPresentationLabelsQwen4(t *testing.T) {
+	name, family, publisher := modelPresentation("unsloth-qwen4-35b-a3b-ud-q4-k-xl")
+	if publisher != "unsloth" || family != "Qwen 4" || name != "Qwen 4 · 35b a3b ud q4 k xl" {
+		t.Fatalf("name=%q family=%q publisher=%q", name, family, publisher)
+	}
+}

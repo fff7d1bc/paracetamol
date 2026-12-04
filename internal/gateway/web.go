@@ -131,6 +131,7 @@ func modelPresentation(id string) (name, family, publisher string) {
 		{"qwen3.8-flash-next-", "Qwen 3.8 Flash-Next"},
 		{"qwen3.8-27b-", "Qwen 3.8 27B"},
 		{"gemma4-", "Gemma 4"},
+		{"qwen4-", "Qwen 4"},
 		{"qwen3-", "Qwen 3"},
 	} {
 		if strings.HasPrefix(name, group[0]) {
