@@ -110,6 +110,13 @@ not part of the image. The actual cause remains open: candidates include the
 refactored F16 float-attention tile path, a changed QSA graph/kernel match, and
 the few-row MMQ changes. No conclusion is claimed without attribution.
 
+A previous refresh had a Qwen4exp patch still apply cleanly after upstream
+moved its matching surface while the kernel or matcher no longer fired. The
+next attribution pass must verify activation of each rebased Qwen4exp path
+independently rather than treating a clean patch application as evidence:
+PLE/GDN/HC/norm fusions, QSA selected-key prefill/decode dispatch, and the MMQ
+hints.
+
 ### Deferred / not run
 
 - 32K prefill continuity, lifecycle, coding, history, the interleaved plain
