@@ -7236,3 +7236,16 @@ compatibility patch was retired and upstream's corrected sums are used. The
 [refresh record](llama-cpp-refresh-2026-11-24.md) holds identities, gate
 results, the near-tie evidence and deferrals. Other GPU classes, the GPU
 poisoned-reset fixture and dispatch/physical-span coverage remain deferred.
+
+## llama.cpp 74e7f44 refresh (2026-12-04)
+
+Bounded run on `gfx1151` for the Ubuntu base/Qwen4-architecture source move.
+The `74e7f44-r90` image passed CPU startup, `engine-smoke` on DFlash2, plain
+`short` 12/12 and both 500 pp/s / 5 tok/s absolute floors. It is **not
+accepted**: plain 128K prefill measured 654.30 pp/s against 719.13 on r89
+(-9.02%, FAIL) with decode flat, DFlash2 measured 687.97 pp/s against the r83
+713.42 anchor (-3.57%), and DFlash2 `short` failed `off-replay-seed-7` with the
+known no-thinking completed-tool-call signature. The 32K prefill continuity,
+lifecycle, coding, history, full ABBA, native matrix and other GPU classes
+remain deferred. The [refresh record](llama-cpp-refresh-2026-12-04.md) owns the
+identities, evidence directories and open attribution.

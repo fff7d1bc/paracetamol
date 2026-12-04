@@ -4,12 +4,16 @@ A successful build, CPU startup or unit test is not GPU inference acceptance.
 This reference defines the current bounded smoke, manual matrix and result
 requirements for `gfx1150`, `gfx1151`, `gfx1200` and `gfx1201`.
 
-The latest bounded llama.cpp acceptance is the 2026-11-25 Strix Halo r83
-[refresh record](research/llama-cpp-refresh-2026-11-24.md). It accepts the
-tested regular Flash-Next tuple and short controls on the `33aeb17` source, not
-every model or target GPU, and retains the known near-limit retrieval failure,
-the scoped no-thinking completed-tool-call failure, and deferred coding,
-Vulkan and broader performance coverage. The earlier r79/r80 records and the
+The latest bounded llama.cpp run is the 2026-12-04 Strix Halo r90
+[Qwen4-architecture refresh](research/llama-cpp-refresh-2026-12-04.md). It
+passes the bounded smoke and CPU startup but **fails** the plain 128K prefill
+gate (-9.02% against r89) and the DFlash2 no-thinking short case, so it is not
+accepted. The accepted source tuple remains the 2026-11-25 Strix Halo r83
+[refresh record](research/llama-cpp-refresh-2026-11-24.md): the tested regular
+Flash-Next tuple and short controls on the `33aeb17` source, not every model
+or target GPU, with the known near-limit retrieval failure, the scoped
+no-thinking completed-tool-call failure, and deferred coding, Vulkan and
+broader performance coverage. The earlier r79/r80 records and the
 2026-11-24 [ROCm 10.2.0 upgrade](research/rocm-10.2-upgrade-2026-11-24.md)
 remain the prior lineage; `gfx1150`, `gfx1200` and `gfx1201` remain deferred for
 that tuple. See

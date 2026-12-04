@@ -52,6 +52,10 @@ without the relevant acceptance checks.
   records the poisoned-template/trailing-payload incident, the community
   corrections, the reviewed-template posture and the Gemma 4 audit that led to
   [model admission](../model-admission.md).
+- [llama.cpp and base-OS refresh to Qwen4, 2026-12-04](llama-cpp-refresh-2026-12-04.md)
+  records the `74e7f44-r90` refresh, the fifteen rebased patches, the base
+  snapshot/Mesa move, Tier 0 functional evidence, the plain-prefill FAIL and
+  the deferred Qwen4 model work.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

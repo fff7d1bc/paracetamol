@@ -1371,3 +1371,18 @@ conv cannot fire under `rs_replay`. The tiled-GDN gate and store omission were
 performance-neutral and are not committed; r83 remains the accepted baseline.
 The [DFlash2 prefill record](llama-cpp-dflash2-prefill-2026-11-25.md) owns the
 measurements, evidence and follow-up scope.
+
+## llama.cpp 74e7f44 and Ubuntu base refresh (2026-12-04)
+
+The r90 refresh moves the upstream pin from `33aeb17` to
+`74e7f44650e264c311e777cd894e24f9847dc050` (the Qwen4 architecture merge),
+keeps ROCm at `10.2.0`, and moves the Ubuntu base snapshot to
+`sha256:a8417def...` with Mesa RADV `26.2.4-1ubuntu1~26.04.1`. All fifteen
+local patches are rebased; the float-attention refactor, `kv_rows` API, moved
+fusion implementation and changed graph signatures required adaptations but no
+patch drops. The image builds and passes Tier 0 functional checks, but plain
+128K prefill fails the 5% relative gate at -9.02% against r89 and DFlash2
+`short` fails the no-thinking completed-tool-call case. The image is not
+accepted and r83 remains the performance anchor. The
+[refresh record](llama-cpp-refresh-2026-12-04.md) owns the identities,
+per-patch disposition, measurements and deferred gates.
