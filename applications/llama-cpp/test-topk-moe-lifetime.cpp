@@ -52,7 +52,11 @@ int main() {
                     auto & d = *static_cast<dependencies *>(user);
                     ++d.count;
                     if (until != d.final) ++d.bad;
-                }, &deps};
+                },
+                // This fixture checks allocation dependencies only; it does not
+                // request the backend's shared scratch reservation.
+                nullptr,
+                &deps};
             backend->iface.graph_optimize(backend, graph, &params);
             const bool pass = deps.count > 0 && deps.bad == 0;
             std::printf("suffix=%d scaled=%d nodes=%d deps=%d invalid=%d %s\n",
