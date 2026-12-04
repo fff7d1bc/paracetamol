@@ -90,7 +90,7 @@ case "$qsa_graph_requested" in
 esac
 # This mirrors the host catalog allowlist so neither boundary accepts paths.
 case "$chat_template" in
-    ""|qwen3-0.6b|qwen3.8|gemma4) ;;
+    ""|qwen3-0.6b|qwen3.8|qwen4|gemma4) ;;
     *) die "unknown managed llama.cpp chat template '$chat_template'" ;;
 esac
 case "$speculative_type" in
@@ -327,6 +327,14 @@ else
                     --lazy-mode on
                     --override-tensor per_layer_token_embd.weight=CPU
                 )
+                if [[ "$backend" == rocm ]]; then
+                    # Qwen4 35B ROCm corrupted output with unified-memory
+                    # allocation; keep the lazy CPU engram reads but allocate
+                    # the device buffers explicitly, matching the accepted
+                    # stream-token-embedding reader.
+                    model_policy_args+=(--no-unified-memory)
+                    unified_memory=0
+                fi
                 ;;
             stream-token-embedding)
                 [[ "$profile" == strix-halo && "$mode" != bench ]] ||
@@ -509,7 +517,7 @@ if [[ "$mode" == server ]]; then
                 [[ "$template_path" == "$template_dir/$template_name.jinja" ]] ||
                     die "router chat template path is not canonical: $template_path"
                 case "$template_name" in
-                    qwen3-0.6b|qwen3.8|gemma4) ;;
+                    qwen3-0.6b|qwen3.8|qwen4|gemma4) ;;
                     *) die "router chat template is not allowlisted: $template_name" ;;
                 esac
                 [[ -f "$template_path" && -r "$template_path" ]] ||
@@ -606,6 +614,9 @@ if [[ "$mode" == server ]]; then
                                 print "load-mode = mmap"
                                 print "lazy-mode = on"
                                 print "override-tensor = per_layer_token_embd.weight=CPU"
+                                if (backend == "rocm") {
+                                    print "no-unified-memory = true"
+                                }
                             } else if ($0 == "stream-token-embedding") {
                                 streaming = 1
                                 print stream_ini
@@ -622,6 +633,9 @@ if [[ "$mode" == server ]]; then
                                 print "load-mode = mmap"
                                 print "lazy-mode = on"
                                 print "override-tensor = per_layer_token_embd.weight=CPU"
+                                if (backend == "rocm") {
+                                    print "no-unified-memory = true"
+                                }
                             }
                         }
                         next

@@ -53,7 +53,7 @@ func runLlamaPolicyEntrypointWithTemplates(t *testing.T, backend, arch string, e
 	if err := os.Mkdir(templateDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"qwen3-0.6b.jinja", "qwen3.8.jinja", "gemma4.jinja", "SHA256SUMS"} {
+	for _, name := range []string{"qwen3-0.6b.jinja", "qwen3.8.jinja", "qwen4.jinja", "gemma4.jinja", "SHA256SUMS"} {
 		contents, err := os.ReadFile(filepath.Join(root, "applications/llama-cpp/chat-templates", name))
 		if err != nil {
 			t.Fatal(err)
@@ -568,4 +568,75 @@ func TestLlamaEntrypointReviewedChatTemplatePolicy(t *testing.T) {
 			t.Fatalf("modified template accepted: %v\n%s", err, output)
 		}
 	})
+}
+
+func TestLlamaEntrypointMMapLazyKeepsROCmDeviceAllocation(t *testing.T) {
+	for _, test := range []struct {
+		backend   string
+		noUnified bool
+	}{
+		{"rocm", true},
+		{"vulkan", false},
+	} {
+		t.Run(test.backend, func(t *testing.T) {
+			output, err := runLlamaPolicyEntrypoint(t, test.backend, "gfx1151", []string{
+				"PARACETAMOL_LLAMA_MODEL_LOAD_STRIX_HALO=mmap-lazy-token-embedding",
+			}, nil)
+			if err != nil {
+				t.Fatalf("err=%v output=%s", err, output)
+			}
+			for _, required := range []string{
+				"ARG=<--load-mode>\nARG=<mmap>",
+				"ARG=<--lazy-mode>\nARG=<on>",
+				"ARG=<--override-tensor>\nARG=<per_layer_token_embd.weight=CPU>",
+			} {
+				if !strings.Contains(output, required) {
+					t.Fatalf("lazy engram policy lacks %q: %s", required, output)
+				}
+			}
+			hasNoUnified := strings.Contains(output, "ARG=<--no-unified-memory>")
+			if hasNoUnified != test.noUnified {
+				t.Fatalf("no-unified-memory=%v want %v: %s", hasNoUnified, test.noUnified, output)
+			}
+		})
+	}
+}
+
+func TestLlamaEntrypointRouterMMapLazyKeepsROCmDeviceAllocation(t *testing.T) {
+	for _, test := range []struct {
+		backend   string
+		noUnified bool
+	}{
+		{"rocm", true},
+		{"vulkan", false},
+	} {
+		t.Run(test.backend, func(t *testing.T) {
+			output, err := runLlamaPolicyEntrypoint(t, test.backend, "gfx1151", nil, func(string) string {
+				preset := catalog.LlamaPreset{ID: "qwen4", Artifact: "target", DefaultContext: 262144,
+					BackendProfiles: map[string][]string{"rocm": {"strix-halo"}},
+					ModelLoad:       map[string]string{"strix-halo": catalog.LlamaModelLoadMMapLazyTokenEmbedding},
+					FlashAttention:  map[string]string{"strix-halo": "on"}, KVCache: map[string]string{"strix-halo": "f16"}}
+				managed := catalog.Catalog{
+					Artifacts:    map[string]catalog.Artifact{"target": {Destination: "target.gguf"}},
+					LlamaPresets: map[string]catalog.LlamaPreset{"qwen4": preset},
+				}
+				ini, err := RenderRouterModels(managed, test.backend, "strix-halo", []string{"qwen4"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ini
+			})
+			if err != nil {
+				t.Fatalf("err=%v output=%s", err, output)
+			}
+			for _, required := range []string{"load-mode = mmap", "lazy-mode = on", "override-tensor = per_layer_token_embd.weight=CPU"} {
+				if !strings.Contains(output, required) {
+					t.Fatalf("router lazy engram policy lacks %q: %s", required, output)
+				}
+			}
+			if got := strings.Contains(output, "no-unified-memory = true"); got != test.noUnified {
+				t.Fatalf("no-unified-memory=%v want %v: %s", got, test.noUnified, output)
+			}
+		})
+	}
 }

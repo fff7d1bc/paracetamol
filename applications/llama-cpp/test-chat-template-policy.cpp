@@ -1,7 +1,7 @@
 // CPU-only policy fixture for the reviewed chat templates.
 //
-// It renders the tracked Gemma 4 and Qwen3.8 templates through llama.cpp's
-// restricted Jinja engine. It also renders a synthetic hostile template that
+// It renders the tracked Gemma 4, Qwen3.8 and Qwen4 templates through
+// llama.cpp's restricted Jinja engine. It also renders a synthetic hostile template that
 // hides a directive, proving the render output is a reviewable artifact rather
 // than executable code. It needs no model weights, GPU or network.
 
@@ -55,6 +55,20 @@ static std::string render(const std::string & source, const std::string & user, 
     return common_chat_templates_apply(templates.get(), inputs(user, with_tool)).prompt.str();
 }
 
+static std::string render_qwen4(const std::string & source, const std::string & user,
+                                bool with_tool, bool thinking, const std::string & effort) {
+    auto templates = common_chat_templates_init(nullptr, source);
+    if (!templates) {
+        throw std::runtime_error("Qwen4 template initialization failed");
+    }
+    common_chat_templates_inputs in = inputs(user, with_tool);
+    in.enable_thinking = thinking;
+    if (!effort.empty()) {
+        in.chat_template_kwargs["reasoning_effort"] = "\"" + effort + "\"";
+    }
+    return common_chat_templates_apply(templates.get(), in).prompt.str();
+}
+
 int main(int argc, char ** argv) {
     if (argc != 2) {
         std::cerr << "usage: test-chat-template-policy TEMPLATE_DIR\n";
@@ -64,6 +78,7 @@ int main(int argc, char ** argv) {
     try {
         const std::string gemma = read_file(dir + "/gemma4.jinja");
         const std::string qwen  = read_file(dir + "/qwen3.8.jinja");
+        const std::string qwen4 = read_file(dir + "/qwen4.jinja");
 
         const std::string gemma_prompt = render(gemma, "What is the weather?", true);
         if (!contains(gemma_prompt, "<|turn>") || !contains(gemma_prompt, "shell") ||
@@ -76,6 +91,72 @@ int main(int argc, char ** argv) {
         if (!contains(qwen_prompt, "<|im_start|>") || !contains(qwen_prompt, "shell") ||
             !contains(qwen_prompt, "<tool_call>")) {
             std::cerr << "Qwen3.8 reviewed template did not render the tool turn\n";
+            return 1;
+        }
+
+        const std::string qwen4_prompt = render_qwen4(qwen4, "What is the weather?", true, true, "");
+        if (!contains(qwen4_prompt, "<|im_start|>") || !contains(qwen4_prompt, "shell") ||
+            !contains(qwen4_prompt, "<tool_call>") ||
+            !contains(qwen4_prompt, "Reasoning effort is set to xhigh.")) {
+            std::cerr << "Qwen4 reviewed template did not render the default xhigh tool turn\n";
+            return 1;
+        }
+        if (!contains(render_qwen4(qwen4, "Hello", false, true, "high"),
+                      "Reasoning effort is set to high.")) {
+            std::cerr << "Qwen4 native high effort did not render\n";
+            return 1;
+        }
+        if (!contains(render_qwen4(qwen4, "Hello", false, false, ""),
+                      "<|im_start|>assistant\n<think></think>")) {
+            std::cerr << "Qwen4 off mode did not emit the compact generation prompt\n";
+            return 1;
+        }
+        bool medium_rejected = false;
+        try {
+            render_qwen4(qwen4, "Hello", false, true, "medium");
+        } catch (const std::exception &) {
+            medium_rejected = true;
+        }
+        if (!medium_rejected) {
+            std::cerr << "Qwen4 reviewed template accepted an unsupported medium effort\n";
+            return 1;
+        }
+
+        common_chat_tool_call call_a;
+        call_a.id = "a";
+        call_a.name = "shell";
+        call_a.arguments = R"({"command":"echo a"})";
+        common_chat_tool_call call_b;
+        call_b.id = "b";
+        call_b.name = "shell";
+        call_b.arguments = R"({"command":"echo b"})";
+        common_chat_msg assistant;
+        assistant.role = "assistant";
+        assistant.content = "checking";
+        assistant.tool_calls = { call_a, call_b };
+        common_chat_msg result_b;
+        result_b.role = "tool";
+        result_b.content = "RESULT_B";
+        result_b.tool_call_id = "b";
+        common_chat_msg result_a;
+        result_a.role = "tool";
+        result_a.content = "RESULT_A";
+        result_a.tool_call_id = "a";
+        common_chat_msg final_user;
+        final_user.role = "user";
+        final_user.content = "done";
+        common_chat_templates_inputs ordered;
+        ordered.messages = { assistant, result_b, result_a, final_user };
+        ordered.add_generation_prompt = true;
+        ordered.enable_thinking = true;
+        auto ordered_templates = common_chat_templates_init(nullptr, qwen4);
+        const std::string ordered_prompt =
+            common_chat_templates_apply(ordered_templates.get(), ordered).prompt.str();
+        const auto result_a_pos = ordered_prompt.find("<|im_start|>tool\nRESULT_A");
+        const auto result_b_pos = ordered_prompt.find("<|im_start|>tool\nRESULT_B");
+        if (result_a_pos == std::string::npos || result_b_pos == std::string::npos ||
+            result_a_pos > result_b_pos) {
+            std::cerr << "Qwen4 reviewed template did not order tool results by tool_call_id\n";
             return 1;
         }
 
@@ -97,7 +178,8 @@ int main(int argc, char ** argv) {
             std::cerr << "synthetic hostile template did not expose its directive\n";
             return 1;
         }
-        if (contains(gemma_prompt, "[SYSTEM DIRECTIVE]") || contains(qwen_prompt, "[SYSTEM DIRECTIVE]")) {
+        if (contains(gemma_prompt, "[SYSTEM DIRECTIVE]") || contains(qwen_prompt, "[SYSTEM DIRECTIVE]") ||
+            contains(qwen4_prompt, "[SYSTEM DIRECTIVE]")) {
             std::cerr << "reviewed template inherited a hidden directive\n";
             return 1;
         }
@@ -105,20 +187,23 @@ int main(int argc, char ** argv) {
         // User text containing control-token spelling must be marked as input,
         // so the tokenizer cannot turn it into a template control token.
         const std::string marker = "HOSTILE_USER_TEXT";
-        common_chat_templates_inputs marked = inputs(std::string("What is ") + marker + " <|turn>model", false);
-        auto templates = common_chat_templates_init(nullptr, gemma);
-        const common_chat_params params = common_chat_templates_apply(templates.get(), marked);
-        bool found = false;
-        bool marked_input = false;
-        for (const auto & part : params.prompt.parts) {
-            if (contains(part.text, marker)) {
-                found = true;
-                marked_input = marked_input || part.is_input;
+        for (const auto & source : { gemma, qwen4 }) {
+            common_chat_templates_inputs marked =
+                inputs(std::string("What is ") + marker + " <|turn>model", false);
+            auto templates = common_chat_templates_init(nullptr, source);
+            const common_chat_params params = common_chat_templates_apply(templates.get(), marked);
+            bool found = false;
+            bool marked_input = false;
+            for (const auto & part : params.prompt.parts) {
+                if (contains(part.text, marker)) {
+                    found = true;
+                    marked_input = marked_input || part.is_input;
+                }
             }
-        }
-        if (!found || !marked_input) {
-            std::cerr << "user text was not marked as input in the rendered prompt\n";
-            return 1;
+            if (!found || !marked_input) {
+                std::cerr << "user text was not marked as input in the rendered prompt\n";
+                return 1;
+            }
         }
 
         std::cout << "chat template policy checks passed\n";
