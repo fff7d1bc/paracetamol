@@ -49,7 +49,7 @@ func TestFlashNextRequiresExactPinnedBF16Projectors(t *testing.T) {
 			}
 		}
 	}
-	if withProjector != 8 {
+	if withProjector != 9 {
 		t.Fatalf("vision preset count=%d", withProjector)
 	}
 }

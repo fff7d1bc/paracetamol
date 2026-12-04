@@ -31,6 +31,16 @@ func TestQwen4IntegrationPinsReviewedTuple(t *testing.T) {
 			"unsloth-qwen4-35b-a3b-ud-q4-k-xl/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf",
 			"db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", 902822144,
 		},
+		"unsloth-qwen4-35b-a3b-ud-q8-k-xl-1": {
+			"UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+			"unsloth-qwen4-35b-a3b-ud-q8-k-xl/unsloth-Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+			"fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7", 40530169952,
+		},
+		"unsloth-qwen4-35b-a3b-ud-q8-k-xl-2": {
+			"UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+			"unsloth-qwen4-35b-a3b-ud-q8-k-xl/unsloth-Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+			"537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e", 21760487616,
+		},
 	} {
 		artifact, ok := loaded.Artifacts[id]
 		if !ok {
@@ -55,6 +65,21 @@ func TestQwen4IntegrationPinsReviewedTuple(t *testing.T) {
 			"unsloth-qwen4-35b-a3b-mmproj-bf16",
 		}) || strings.Join(bundle.Groups, ",") != "all,llama" {
 		t.Fatalf("unexpected Qwen4 bundle: %#v", bundle)
+	}
+	q8, ok := loaded.Bundles["llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl"]
+	if !ok || q8.Application != "llama-cpp" ||
+		!reflect.DeepEqual(q8.Artifacts, []string{
+			"unsloth-qwen4-35b-a3b-ud-q8-k-xl-1",
+			"unsloth-qwen4-35b-a3b-ud-q8-k-xl-2",
+			"unsloth-qwen4-35b-a3b-mmproj-bf16",
+		}) || strings.Join(q8.Groups, ",") != "all,llama" {
+		t.Fatalf("unexpected Qwen4 Q8 bundle: %#v", q8)
+	}
+	// Both quantizations intentionally share the projector at its original
+	// destination so installed Q4 receipts and paths do not move.
+	q4Projector := loaded.Artifacts["unsloth-qwen4-35b-a3b-mmproj-bf16"]
+	if q4Projector.Destination != "unsloth-qwen4-35b-a3b-ud-q4-k-xl/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf" {
+		t.Fatalf("shared projector destination moved: %s", q4Projector.Destination)
 	}
 }
 
@@ -121,6 +146,60 @@ func TestQwen4PresetKeepsReviewedRuntimePolicy(t *testing.T) {
 			if !ok || got != value {
 				t.Fatalf("Qwen4 thinking=%v %s=%v want %v", thinking, key, got, value)
 			}
+		}
+	}
+}
+
+func TestQwen4Q8PresetKeepsReviewedRuntimePolicy(t *testing.T) {
+	loaded, err := Load(filepath.Join("..", "..", "catalog", "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q4 := loaded.LlamaPresets["unsloth-qwen4-35b-a3b-ud-q4-k-xl"]
+	preset, ok := loaded.LlamaPresets["unsloth-qwen4-35b-a3b-ud-q8-k-xl"]
+	if !ok {
+		t.Fatal("missing Qwen4 Q8 preset")
+	}
+	if preset.Bundle != "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl" ||
+		preset.Artifact != "unsloth-qwen4-35b-a3b-ud-q8-k-xl-1" ||
+		preset.MMProjArtifact != "unsloth-qwen4-35b-a3b-mmproj-bf16" ||
+		preset.DefaultContext != 262144 || preset.ChatTemplate != "qwen4" ||
+		preset.SamplingPolicy != "qwen4-35b-a3b" || !preset.AgentTools ||
+		preset.ReasoningControl != "effort" ||
+		strings.Join(preset.ReasoningLevels, ",") != "low,high,xhigh" ||
+		preset.ReasoningDefault != "xhigh" || !preset.ReasoningOff || !preset.ReasoningPreserve {
+		t.Fatalf("unexpected Qwen4 Q8 preset: %#v", preset)
+	}
+	if preset.SpeculativeType != "" || preset.DraftTokens != 0 || preset.DraftArtifact != "" ||
+		len(preset.DraftTokensByBackend) != 0 || preset.SpeculativeNgramFirst ||
+		preset.Experimental || len(preset.ContextOverrideArchitectures) != 0 {
+		t.Fatalf("Qwen4 Q8 plain preset acquired speculative or override policy: %#v", preset)
+	}
+	if strings.Join(preset.Backends, ",") != "rocm,vulkan" ||
+		strings.Join(preset.BackendProfiles["rocm"], ",") != "strix-halo" ||
+		preset.ModelLoad["strix-halo"] != LlamaModelLoadMMapLazyTokenEmbedding ||
+		preset.FlashAttention["strix-halo"] != "on" ||
+		preset.KVCache["strix-halo"] != "f16" {
+		t.Fatalf("unexpected Qwen4 Q8 runtime policy: %#v", preset)
+	}
+	if !reflect.DeepEqual(preset.Backends, q4.Backends) ||
+		!reflect.DeepEqual(preset.BackendProfiles, q4.BackendProfiles) ||
+		!reflect.DeepEqual(preset.ModelLoad, q4.ModelLoad) ||
+		!reflect.DeepEqual(preset.FlashAttention, q4.FlashAttention) ||
+		!reflect.DeepEqual(preset.KVCache, q4.KVCache) {
+		t.Fatal("Qwen4 Q8 plain preset diverged from the reviewed Q4 runtime policy")
+	}
+	for _, test := range []struct {
+		backend, profile string
+		ok               bool
+	}{
+		{"rocm", "strix-halo", true},
+		{"rocm", "strix-point", false},
+		{"rocm", "rdna4", false},
+		{"vulkan", "strix-halo", true},
+	} {
+		if got := preset.SupportsRuntime(test.backend, test.profile); got != test.ok {
+			t.Fatalf("Q8 SupportsRuntime(%s,%s)=%v want %v", test.backend, test.profile, got, test.ok)
 		}
 	}
 }

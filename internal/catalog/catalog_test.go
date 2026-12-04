@@ -22,7 +22,7 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Artifacts) != 24 || len(loaded.Bundles) != 12 || len(loaded.SamplingPolicies) != 3 || len(loaded.LlamaPresets) != 13 {
+	if len(loaded.Artifacts) != 26 || len(loaded.Bundles) != 13 || len(loaded.SamplingPolicies) != 3 || len(loaded.LlamaPresets) != 14 {
 		t.Fatalf("unexpected catalog counts: artifacts=%d bundles=%d policies=%d llama_presets=%d", len(loaded.Artifacts), len(loaded.Bundles), len(loaded.SamplingPolicies), len(loaded.LlamaPresets))
 	}
 	preset := loaded.LlamaPresets["unsloth-qwen3.8-27b-ud-q8-k-xl"]
