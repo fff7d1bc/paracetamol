@@ -64,6 +64,10 @@ without the relevant acceptance checks.
   records the Q8 admission and audit, the embedded-head depth screen, the full
   Q4/Q8 MTP campaign, the failed prefill/lifecycle/retrieval/perf cases, the
   controls, the native probes and the decision to keep MTP experimental.
+- [Qwen4 35B-A3B upstream follow-up, 2026-12-05](qwen4-upstream-followup-2026-12-05.md)
+  maps the measured Qwen4/MTP faults to public llama.cpp issues and pull
+  requests, separates plausible upstream causes from our local native gate and
+  leaves a diagnostic/resume checklist.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

@@ -909,6 +909,10 @@ launches them. The shared r93 QSA/QWEN numerical group also failed 32
 model-content pass. A future Qwen4 dense or Flash family needs its own profile
 rather than inheriting this one.
 
+The [Qwen4 upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md)
+tracks the matching public issues/PRs and the isolated diagnostics that must
+run before any source refresh or MTP promotion.
+
 Current source refreshes use regular Unsloth Flash-Next UD-Q4_K_XL as the
 primary large-model acceptance case, with the managed greedy DFlash2 preset
 and a non-speculative control. Cover populated long context, prefix reuse,

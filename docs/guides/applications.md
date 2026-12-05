@@ -365,6 +365,10 @@ initial functional screen. The
 Q8 audit, depth screen, full result matrix and deferred scope. Neither record
 moves the accepted 128K Flash-Next anchor.
 
+The [upstream follow-up](../research/qwen4-upstream-followup-2026-12-05.md)
+lists the open llama.cpp issues and fix candidates that match those failures.
+Neither record moves the accepted 128K Flash-Next anchor.
+
 #### Greedy Flash-Next DFlash2
 
 The `-dflash2` presets keep the same target shards, template, reasoning

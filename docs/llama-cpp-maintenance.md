@@ -83,6 +83,15 @@ kernel fix and repeat address that group. The
 [Q8/MTP record](research/qwen4-35b-a3b-q8-mtp-2026-12-04.md) owns the pins,
 depth screen, failed cases and retained evidence.
 
+The [2026-12-05 upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md)
+tracks the matching public work: the MTP hnorm bug and its open fix
+(llama.cpp #33723/#33778), the merged MTP prefill change (#33702), the
+depth-two/multi-slot and MTP+unified-KV reports (#33673, #30368, #32560), QSA
+unified-cache isolation (#32181/#32247), the `gfx1151` HIP prefill regression
+(#33603) and the Qwen4 chat-parsing discrepancy (#33751). It also records that
+`QWEN_NARROW_NORM` is our local patch gate, not an upstream issue. Re-check
+those statuses before a source refresh.
+
 The previous packaging cut is `33aeb17-r89` with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the

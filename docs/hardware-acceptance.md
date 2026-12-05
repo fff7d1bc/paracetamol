@@ -28,6 +28,10 @@ failed 32 `QWEN_NARROW_NORM` cases, which is a separate engine result.
 Vulkan performance, other GPU classes, native 1M context and the engram swap
 remain deferred.
 
+The [upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md)
+records the public issues/PRs that match these faults and the diagnostics
+required before another promotion attempt.
+
 The 2026-11-25 Strix Halo r83
 [refresh record](research/llama-cpp-refresh-2026-11-24.md) remains the 128K
 performance baseline and prior source tuple: the tested regular Flash-Next
