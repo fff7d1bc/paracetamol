@@ -20,7 +20,7 @@ import (
 var negativeFragment []byte
 
 const controlCommit = "74e7f44650e264c311e777cd894e24f9847dc050"
-const controlBaseTree = "ac593a8982427c67c55349c570e06244a239eac7"
+const controlBaseTree = "1fefe6e53fa9e422e078d7d31b2d6c2528e0c354"
 
 type controlPreparation struct {
 	Schema           string            `json:"schema"`

@@ -87,16 +87,14 @@ struct fixture {
         if (!ple) {
             out = ggml_silu(ctx, ggml_ssm_conv(ctx, cc, w));
         } else {
-            out = nullptr;
-            for (int k = 0; k < 4; ++k) {
-                auto * shifted = ggml_cont(ctx, ggml_transpose(ctx, ggml_view_3d(ctx, cc,
-                    s.T, C, s.seq, cc->nb[1], cc->nb[2], k*3*sizeof(float))));
-                auto * wk = ggml_reshape_1d(ctx, ggml_cont(ctx, ggml_view_2d(ctx, w,
-                    1, C, w->nb[1], k*w->nb[0])), C);
-                auto * term = ggml_mul(ctx, shifted, wk);
-                out = out ? ggml_add(ctx, out, term) : term;
-            }
-            out = ggml_silu(ctx, out);
+            auto * w3 = ggml_reshape_3d(ctx, w, 4, 1, C);
+            auto * padded2 = ggml_reshape_3d(ctx, cc, cc->ne[0], 1, C*s.seq);
+            auto * kshape = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 4, 1);
+            auto * im = ggml_im2col(ctx, kshape, padded2, 1, 0, 0, 0, 3, 0, false, GGML_TYPE_F32);
+            auto * x4 = ggml_reshape_4d(ctx, im, 4, s.T, C, s.seq);
+            auto * y = ggml_mul_mat(ctx, w3, x4);
+            y = ggml_cont(ctx, ggml_permute(ctx, y, 2, 1, 0, 3));
+            out = ggml_silu(ctx, ggml_reshape_3d(ctx, y, C, s.T, s.seq));
         }
         ggml_set_output(out);
         ggml_build_forward_expand(graph, out);

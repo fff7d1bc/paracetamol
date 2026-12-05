@@ -205,7 +205,7 @@ index 0000000..3ed9084
 +    return x;
 +}
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 0a31c21..8a535fa 100644
+index 0a31c21..b803c13 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
 @@ -8,6 +8,7 @@
@@ -295,7 +295,7 @@ index 0a31c21..8a535fa 100644
 +            ggml_cuda_ple_conv_write_tail(*cuda_ctx, conv);
 +            return 1;
 +        }
-+        if (node->op == GGML_OP_CONT && ggml_cuda_ple_conv_match_at_tap(cgraph, i, conv)) {
++        if (node->op == GGML_OP_IM2COL && ggml_cuda_ple_conv_match_at_im2col(cgraph, i, conv)) {
 +            ggml_cuda_ple_conv_direct(*cuda_ctx, conv);
 +            return conv.silu_idx-i;
 +        }
@@ -959,21 +959,19 @@ index 0000000..f31cadc
 +int  ggml_cuda_norm_rows_match_at(const ggml_cgraph * cgraph, int i, ggml_cuda_norm_gated_match & m);
 diff --git a/ggml/src/ggml-cuda/ple-conv.cu b/ggml/src/ggml-cuda/ple-conv.cu
 new file mode 100644
-index 0000000..7513fc4
+index 0000000..4dd9e10
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cu
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,308 @@
 +#include "ple-conv.cuh"
 +#include "conv-tail.cuh"
 +#include "unary.cuh"
 +
 +#if defined(__HIP_PLATFORM_AMD__)
-+// the unfused graph multiplies in one kernel and adds in another: keep the two roundings apart
-+static __device__ __forceinline__ float ple_mul_rn(const float a, const float b) { float r; asm("v_mul_f32_e32 %0, %1, %2" : "=v"(r) : "v"(a), "v"(b)); return r; }
-+static __device__ __forceinline__ float ple_add_rn(const float a, const float b) { float r; asm("v_add_f32_e32 %0, %1, %2" : "=v"(r) : "v"(a), "v"(b)); return r; }
++// mul_mat accumulates the four-tap dot product with FMA: use the same rounding
++static __device__ __forceinline__ float ple_fma_rn(const float a, const float b, const float c) { float r; asm("v_fma_f32 %0, %1, %2, %3" : "=v"(r) : "v"(a), "v"(b), "v"(c)); return r; }
 +#else
-+static __device__ __forceinline__ float ple_mul_rn(const float a, const float b) { return __fmul_rn(a, b); }
-+static __device__ __forceinline__ float ple_add_rn(const float a, const float b) { return __fadd_rn(a, b); }
++static __device__ __forceinline__ float ple_fma_rn(const float a, const float b, const float c) { return __fmaf_rn(a, b, c); }
 +#endif
 +
 +// columns [tail_from, T+H) of every channel row of the concat: what the history copies read
@@ -1011,10 +1009,10 @@ index 0000000..7513fc4
 +    }
 +    const int tend = min(T, t0 + TT);
 +    for (int t = t0; t < tend; ++t) {
-+        float s = ple_mul_rn(win[0], wr[0]);
++        float s = 0.0f;
 +#pragma unroll
-+        for (int k = 1; k < K; ++k) {
-+            s = ple_add_rn(s, ple_mul_rn(win[k * DIL], wr[k]));
++        for (int k = 0; k < K; ++k) {
++            s = ple_fma_rn(win[k * DIL], wr[k], s);
 +        }
 +        y[(size_t) t * C + c] = ggml_cuda_op_silu_single(s);
 +#pragma unroll
@@ -1025,45 +1023,35 @@ index 0000000..7513fc4
 +    }
 +}
 +
-+// tap k: CONT(TRANSPOSE(VIEW of the concat at column k*dil, [T, C]))
-+static int ple_tap_index(const ggml_tensor * t, const ggml_tensor * cc, int64_t C, int64_t T, int64_t dil, int K) {
-+    if (t->op != GGML_OP_CONT || !t->src[0] || t->src[0]->op != GGML_OP_TRANSPOSE || t->type != GGML_TYPE_F32 ||
-+        t->ne[0] != C || t->ne[1] != T || t->ne[2] != 1 || t->ne[3] != 1 || !ggml_is_contiguous(t)) {
-+        return -1;
++// The F32 weight is [K, 1, C] and contiguous: element [k, 0, c] is w[c*K + k],
++// the layout the direct kernel reads.
++static const ggml_tensor * ple_conv_weight(const ggml_tensor * w, int64_t C, int64_t K) {
++    if (!w || w->type != GGML_TYPE_F32 || w->ne[0] != K || w->ne[1] != 1 || w->ne[2] != C || w->ne[3] != 1 ||
++        !ggml_is_contiguous(w)) {
++        return nullptr;
 +    }
-+    const ggml_tensor * v = t->src[0]->src[0];
-+    if (!v || v->op != GGML_OP_VIEW || v->view_src != cc || v->ne[0] != T || v->ne[1] != C || v->ne[2] != 1 ||
-+        v->nb[1] != cc->nb[1] || v->view_offs % (dil * sizeof(float)) != 0) {
-+        return -1;
-+    }
-+    const int64_t k = (int64_t) (v->view_offs / (dil * sizeof(float)));
-+    return (k >= 0 && k < K) ? (int) k : -1;
++    return w;
 +}
 +
-+// The supported GGUF has F32 convolution weights. A cast introduces separate
-+// copy allocations and lifetime rules, so leave that graph to upstream.
-+static const ggml_tensor * ple_weight_root(const ggml_tensor * wk, int64_t C, int k) {
-+    if (wk->type != GGML_TYPE_F32 || ggml_nelements(wk) != C) {
-+        return nullptr;
++// the unique node that uses t directly, or -1 when unused and -2 when used twice
++static int ple_single_use(const ggml_cgraph * cgraph, int from, const ggml_tensor * t) {
++    int found = -1;
++    for (int n = from; n < cgraph->n_nodes; ++n) {
++        const ggml_tensor * r = cgraph->nodes[n];
++        if (r == t) {
++            continue;
++        }
++        for (int s = 0; s < GGML_MAX_SRC; ++s) {
++            if (r->src[s] == t) {
++                if (found >= 0) {
++                    return -2;
++                }
++                found = n;
++                break;
++            }
++        }
 +    }
-+    const ggml_tensor * src = wk;
-+    while (src && (src->op == GGML_OP_RESHAPE || src->op == GGML_OP_VIEW)) {
-+        src = src->src[0];
-+    }
-+    if (!src || src->op != GGML_OP_CONT) {
-+        return nullptr;
-+    }
-+    const ggml_tensor * wv = src->src[0];
-+    if (!wv || wv->op != GGML_OP_VIEW || !wv->view_src) {
-+        return nullptr;
-+    }
-+    const ggml_tensor * W = wv->view_src;
-+    if (W->type != GGML_TYPE_F32 || W->ne[1] != C || W->ne[2] != 1 || W->ne[3] != 1 ||
-+        !ggml_is_contiguous(W) || wv->ne[0] != 1 || wv->ne[1] != C || wv->nb[1] != W->nb[1] ||
-+        wv->view_offs != (size_t) k * ggml_element_size(W)) {
-+        return nullptr;
-+    }
-+    return W;
++    return found;
 +}
 +
 +static bool ple_conv_check(const ggml_cgraph * cgraph, int i, ggml_cuda_ple_conv_match & m) {
@@ -1097,142 +1085,129 @@ index 0000000..7513fc4
 +        return ggml_cuda_conv_reject("ple_conv", "check 7", i);
 +    }
 +
-+    // Every later reader of the concat must be a tail reader or one of the four taps. Between the first tap and the
-+    // SiLU every node must belong to the chain, because the direct kernel replaces all of them.
++    // The im2col chain is the only reader that materializes the concat; the
++    // history store reads a suffix of it. The chain is contiguous so the
++    // fused dispatch can skip it as one unit after the store has run.
 +    int64_t tail_from = T + H;
-+    int first_tap = -1, silu = -1;
-+    int n_taps = 0;
-+    const ggml_tensor * tap_out[K] = { nullptr, nullptr, nullptr, nullptr }; // latest value of tap k: CONT, then its MUL
-+    const ggml_tensor * W = nullptr;
-+    const ggml_tensor * chain = nullptr;                                      // running ADD chain (starts at tap 0's MUL)
++    const ggml_tensor * entry = nullptr;
++    int entry_idx = -1;
 +    for (int n = i + 1; n < cgraph->n_nodes; ++n) {
 +        const ggml_tensor * t = cgraph->nodes[n];
-+        const bool reads_cc = ggml_cuda_reads(t, cc);
-+        if (silu >= 0) {
-+            if (reads_cc && !ggml_cuda_conv_tail_reader(t, cc, H, tail_from)) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 8", n);
++        if (t->op == GGML_OP_RESHAPE && t->src[0] == cc && t->type == GGML_TYPE_F32 &&
++            t->ne[0] == T + H && t->ne[1] == 1 && t->ne[2] == C && t->ne[3] == 1) {
++            if (entry) {
++                return ggml_cuda_conv_reject("ple_conv", "two im2col entries", n);
 +            }
-+            continue;
++            entry = t;
++            entry_idx = n;
 +        }
-+        if (reads_cc) {
-+            if ((t->flags & GGML_TENSOR_FLAG_OUTPUT) && ggml_cuda_conv_tail_view_col(t, cc, H) < 0) return false;
-+            const int k = ple_tap_index(t, cc, C, T, DIL, K);
-+            if (k >= 0) {
-+                if (tap_out[k] != nullptr) {
-+                    return ggml_cuda_conv_reject("ple_conv", "check 9", n);
-+                }
-+                if (first_tap < 0) {
-+                    first_tap = n;
-+                }
-+                tap_out[k] = t;
-+                ++n_taps;
-+                continue;
-+            }
-+            if (t->op == GGML_OP_VIEW || t->op == GGML_OP_TRANSPOSE) {
-+                // a tap view or its transpose (no-ops), or a tail view
-+                if (t->op == GGML_OP_VIEW && ggml_cuda_conv_tail_view_col(t, cc, H) >= 0) {
-+                    tail_from = std::min(tail_from, ggml_cuda_conv_tail_view_col(t, cc, H));
-+                    continue;
-+                }
-+                if (t->op == GGML_OP_VIEW && t->ne[0] == T && t->ne[1] == C && t->nb[1] == cc->nb[1] && t->view_offs % (DIL * sizeof(float)) == 0 && (int64_t) (t->view_offs / (DIL * sizeof(float))) < K) {
-+                    continue;
-+                }
-+                if (t->op == GGML_OP_TRANSPOSE && t->src[0] && t->src[0]->op == GGML_OP_VIEW && t->src[0]->view_src == cc && t->src[0]->ne[0] == T) {
-+                    continue;
-+                }
-+                return ggml_cuda_conv_reject("ple_conv", "check 10", n);
-+            }
-+            if (first_tap >= 0) {
-+                return false; // a tail CONT/CPY inside the chain window would be skipped with it
-+            }
-+            if (!ggml_cuda_conv_tail_reader(t, cc, H, tail_from)) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 11", n);
-+            }
-+            continue;
-+        }
-+        if (first_tap < 0) {
-+            continue; // unrelated work before the chain is computed normally
-+        }
-+        // inside the chain window: only the chain's own nodes
-+        if (t->op == GGML_OP_MUL) {
-+            const ggml_tensor * a = t->src[0];
-+            const ggml_tensor * b = t->src[1];
-+            int k = -1;
-+            for (int q = 0; q < K; ++q) {
-+                if (tap_out[q] && tap_out[q]->op == GGML_OP_CONT && (tap_out[q] == a || tap_out[q] == b)) {
-+                    k = q;
-+                }
-+            }
-+            if (k < 0 || t->type != GGML_TYPE_F32 || !ggml_is_contiguous(t) || t->ne[0] != C || t->ne[1] != T || t->ne[2] != 1) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 12", n);
-+            }
-+            const ggml_tensor * Wk = ple_weight_root(tap_out[k] == a ? b : a, C, k);
-+            if (!Wk || (W && W != Wk)) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 13", n);
-+            }
-+            W = Wk;
-+            tap_out[k] = t;
-+            if (k == 0) {
-+                chain = t;
-+            }
-+            continue;
-+        }
-+        if (t->op == GGML_OP_ADD) {
-+            if (!chain || t->src[0] != chain || t->type != GGML_TYPE_F32 || !ggml_is_contiguous(t)) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 14", n);
-+            }
-+            int k = -1;
-+            for (int q = 1; q < K; ++q) {
-+                if (tap_out[q] && tap_out[q]->op == GGML_OP_MUL && tap_out[q] == t->src[1]) {
-+                    k = q;
-+                }
-+            }
-+            if (k < 0) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 15", n);
-+            }
-+            tap_out[k] = t; // consumed
-+            chain = t;
-+            continue;
-+        }
-+        if (t->op == GGML_OP_UNARY && ggml_get_unary_op(t) == GGML_UNARY_OP_SILU && chain && t->src[0] == chain) {
-+            if (n_taps != K || !W || t->type != GGML_TYPE_F32 || !ggml_is_contiguous(t) || t->ne[0] != C || t->ne[1] != T) {
-+                return ggml_cuda_conv_reject("ple_conv", "check 16", n);
-+            }
-+            silu = n;
-+            continue;
-+        }
-+        if (t->op == GGML_OP_CONT || t->op == GGML_OP_RESHAPE || t->op == GGML_OP_VIEW || t->op == GGML_OP_CPY) {
-+            // weight column plumbing: must not read the concat (checked above) and must lead to a tap MUL
-+            continue;
-+        }
-+        return ggml_cuda_conv_reject("ple_conv", "check 17", n);
 +    }
-+    if (silu < 0 || first_tap < 0 || n_taps != K || !W) {
-+        return ggml_cuda_conv_reject("ple_conv", "check 18", i);
++    if (!entry) {
++        return ggml_cuda_conv_reject("ple_conv", "no im2col entry", i);
 +    }
-+    // chain intermediates feed only the chain: the direct kernel never produces them
-+    for (int n = first_tap; n < silu; ++n) {
++    const int im_idx = ple_single_use(cgraph, i + 1, entry);
++    if (im_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "entry use", i);
++    }
++    const ggml_tensor * im = cgraph->nodes[im_idx];
++    const ggml_tensor * ks = im->src[0];
++    if (im->op != GGML_OP_IM2COL || im->src[1] != entry || !ks || ks->type != GGML_TYPE_F32 ||
++        ks->ne[0] != K || ks->ne[1] != 1 || ks->ne[2] != 1 || ks->ne[3] != 1 ||
++        ggml_get_op_params_i32(im, 0) != 1 || ggml_get_op_params_i32(im, 1) != 0 ||
++        ggml_get_op_params_i32(im, 2) != 0 || ggml_get_op_params_i32(im, 3) != 0 ||
++        ggml_get_op_params_i32(im, 4) != DIL || ggml_get_op_params_i32(im, 5) != 0 ||
++        ggml_get_op_params_i32(im, 6) != 0 ||
++        im->type != GGML_TYPE_F32 || im->ne[0] != K || im->ne[1] != T || im->ne[2] != C || im->ne[3] != 1 ||
++        !ggml_is_contiguous(im)) {
++        return ggml_cuda_conv_reject("ple_conv", "im2col", im_idx);
++    }
++
++    const int r4_idx = ple_single_use(cgraph, im_idx + 1, im);
++    if (r4_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "im2col use", im_idx);
++    }
++    const ggml_tensor * r4 = cgraph->nodes[r4_idx];
++    if (r4->op != GGML_OP_RESHAPE || r4->ne[0] != K || r4->ne[1] != T || r4->ne[2] != C || r4->ne[3] != 1) {
++        return ggml_cuda_conv_reject("ple_conv", "reshape 4d", r4_idx);
++    }
++    const int mm_idx = ple_single_use(cgraph, r4_idx + 1, r4);
++    if (mm_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "reshape use", r4_idx);
++    }
++    const ggml_tensor * mm = cgraph->nodes[mm_idx];
++    if (mm->op != GGML_OP_MUL_MAT || mm->src[1] != r4 || mm->src[2] ||
++        mm->type != GGML_TYPE_F32 || mm->ne[0] != 1 || mm->ne[1] != T || mm->ne[2] != C || mm->ne[3] != 1) {
++        return ggml_cuda_conv_reject("ple_conv", "mul_mat", mm_idx);
++    }
++    const ggml_tensor * W = ple_conv_weight(mm->src[0], C, K);
++    if (!W) {
++        return ggml_cuda_conv_reject("ple_conv", "weight", mm_idx);
++    }
++    const int perm_idx = ple_single_use(cgraph, mm_idx + 1, mm);
++    if (perm_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "mul_mat use", mm_idx);
++    }
++    const ggml_tensor * perm = cgraph->nodes[perm_idx];
++    if (perm->op != GGML_OP_PERMUTE || ggml_get_op_params_i32(perm, 0) != 2 || ggml_get_op_params_i32(perm, 1) != 1 ||
++        ggml_get_op_params_i32(perm, 2) != 0 || ggml_get_op_params_i32(perm, 3) != 3 ||
++        perm->ne[0] != C || perm->ne[1] != T || perm->ne[2] != 1 || perm->ne[3] != 1) {
++        return ggml_cuda_conv_reject("ple_conv", "permute", perm_idx);
++    }
++    const int cont_idx = ple_single_use(cgraph, perm_idx + 1, perm);
++    if (cont_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "permute use", perm_idx);
++    }
++    const ggml_tensor * cont = cgraph->nodes[cont_idx];
++    if (cont->op != GGML_OP_CONT || cont->type != GGML_TYPE_F32 || cont->ne[0] != C || cont->ne[1] != T ||
++        cont->ne[2] != 1 || cont->ne[3] != 1 || !ggml_is_contiguous(cont)) {
++        return ggml_cuda_conv_reject("ple_conv", "cont", cont_idx);
++    }
++    const int r3_idx = ple_single_use(cgraph, cont_idx + 1, cont);
++    if (r3_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "cont use", cont_idx);
++    }
++    const ggml_tensor * r3 = cgraph->nodes[r3_idx];
++    if (r3->op != GGML_OP_RESHAPE || r3->ne[0] != C || r3->ne[1] != T || r3->ne[2] != 1 || r3->ne[3] != 1) {
++        return ggml_cuda_conv_reject("ple_conv", "reshape 3d", r3_idx);
++    }
++    const int silu_idx = ple_single_use(cgraph, r3_idx + 1, r3);
++    if (silu_idx < 0) {
++        return ggml_cuda_conv_reject("ple_conv", "reshape use", r3_idx);
++    }
++    const ggml_tensor * silu = cgraph->nodes[silu_idx];
++    if (silu->op != GGML_OP_UNARY || ggml_get_unary_op(silu) != GGML_UNARY_OP_SILU || silu->src[0] != r3 ||
++        silu->type != GGML_TYPE_F32 || silu->ne[0] != C || silu->ne[1] != T || silu->ne[2] != 1 || silu->ne[3] != 1 ||
++        !ggml_is_contiguous(silu)) {
++        return ggml_cuda_conv_reject("ple_conv", "silu", silu_idx);
++    }
++    // the dispatch skips [im2col, SiLU] as one unit, so the nodes must be consecutive
++    if (silu_idx != im_idx + 6 || entry_idx >= im_idx) {
++        return ggml_cuda_conv_reject("ple_conv", "chain order", im_idx);
++    }
++    // every other reader of the concat must be a history-store tail reader
++    for (int n = i + 1; n < cgraph->n_nodes; ++n) {
++        if (n == entry_idx || (n >= im_idx && n <= silu_idx)) {
++            continue;
++        }
 +        const ggml_tensor * t = cgraph->nodes[n];
-+        if (t->op == GGML_OP_CONT || t->op == GGML_OP_MUL || t->op == GGML_OP_ADD || t->op == GGML_OP_CPY) {
-+            if ((t->flags & GGML_TENSOR_FLAG_OUTPUT) || ggml_cuda_conv_readers(cgraph, n + 1, t, nullptr) != 1) {
-+                return ggml_cuda_conv_reject("ple_conv", "chain intermediate has another reader", n);
-+            }
++        if (!ggml_cuda_reads(t, cc)) {
++            continue;
++        }
++        if ((t->flags & GGML_TENSOR_FLAG_OUTPUT) && ggml_cuda_conv_tail_view_col(t, cc, H) < 0) {
++            return false;
++        }
++        if (!ggml_cuda_conv_tail_reader(t, cc, H, tail_from)) {
++            return ggml_cuda_conv_reject("ple_conv", "reader", n);
 +        }
 +    }
-+    m.concat_idx = i; m.first_tap_idx = first_tap; m.silu_idx = silu;
++
 +    std::vector<int> indices;
 +    std::vector<ggml_op> ops;
-+    for (int n = first_tap; n <= silu; ++n) {
-+        const auto * node = cgraph->nodes[n];
-+        // Tap and weight views remain views of external inputs. Neither
-+        // computes storage. The concat audit checks its consumers, while W
-+        // remains live until the fused output through an allocation dependency.
-+        if ((node->view_src == cc || node->view_src == W) && (node->op == GGML_OP_VIEW || node->op == GGML_OP_TRANSPOSE ||
-+                node->op == GGML_OP_RESHAPE || node->op == GGML_OP_PERMUTE)) continue;
++    for (int n = im_idx; n <= silu_idx; ++n) {
 +        indices.push_back(n);
-+        ops.push_back(node->op);
++        ops.push_back(cgraph->nodes[n]->op);
 +    }
-+    if (!ggml_can_fuse_subgraph_ext(cgraph, indices.data(), indices.size(), ops.data(), &silu, 1)) {
++    if (!ggml_can_fuse_subgraph_ext(cgraph, indices.data(), indices.size(), ops.data(), &silu_idx, 1)) {
 +        return ggml_cuda_conv_reject("ple_conv", "closure", i);
 +    }
 +    auto overlap = [](const ggml_tensor * a, const ggml_tensor * b) {
@@ -1244,14 +1219,15 @@ index 0000000..7513fc4
 +        if (overlap(input, cc)) {
 +            return ggml_cuda_conv_reject("ple_conv", "input overlaps concat", i);
 +        }
-+        if (overlap(input, cgraph->nodes[silu])) {
++        if (overlap(input, silu)) {
 +            return ggml_cuda_conv_reject("ple_conv", "input overlaps output", i);
 +        }
-+        if (!ggml_cuda_conv_input_untouched(cgraph, i+1, silu, input)) {
++        if (!ggml_cuda_conv_input_untouched(cgraph, i + 1, silu_idx, input)) {
 +            return ggml_cuda_conv_reject("ple_conv", "input touched before conv", i);
 +        }
 +    }
-+    m.x = x; m.state = st; m.concat = cc; m.w = W; m.out = cgraph->nodes[silu];
++    m.concat_idx = i; m.entry_idx = entry_idx; m.im2col_idx = im_idx; m.silu_idx = silu_idx;
++    m.x = x; m.state = st; m.concat = cc; m.w = W; m.out = const_cast<ggml_tensor *>(silu);
 +    m.C = C; m.T = T; m.H = H; m.K = K; m.dil = DIL; m.tail_from = std::max<int64_t>(0, tail_from);
 +    return true;
 +}
@@ -1260,19 +1236,16 @@ index 0000000..7513fc4
 +    return ple_conv_check(cgraph, i, m);
 +}
 +
-+bool ggml_cuda_ple_conv_match_at_tap(const ggml_cgraph * cgraph, int i, ggml_cuda_ple_conv_match & m) {
-+    const ggml_tensor * t = cgraph->nodes[i];
-+    if (t->op != GGML_OP_CONT || !t->src[0] || t->src[0]->op != GGML_OP_TRANSPOSE || !t->src[0]->src[0] ||
-+        t->src[0]->src[0]->op != GGML_OP_VIEW || !t->src[0]->src[0]->view_src) {
++bool ggml_cuda_ple_conv_match_at_im2col(const ggml_cgraph * cgraph, int i, ggml_cuda_ple_conv_match & m) {
++    const ggml_tensor * im = cgraph->nodes[i];
++    if (im->op != GGML_OP_IM2COL || !im->src[1] || im->src[1]->op != GGML_OP_RESHAPE ||
++        !im->src[1]->src[0] || im->src[1]->src[0]->op != GGML_OP_CONCAT) {
 +        return false;
 +    }
-+    const ggml_tensor * cc = t->src[0]->src[0]->view_src;
-+    if (cc->op != GGML_OP_CONCAT) {
-+        return false;
-+    }
++    const ggml_tensor * cc = im->src[1]->src[0];
 +    for (int c = i - 1; c >= 0; --c) {
 +        if (cgraph->nodes[c] == cc) {
-+            return ple_conv_check(cgraph, c, m) && m.first_tap_idx == i;
++            return ple_conv_check(cgraph, c, m) && m.im2col_idx == i;
 +        }
 +    }
 +    return false;
@@ -1300,27 +1273,28 @@ index 0000000..7513fc4
 +}
 diff --git a/ggml/src/ggml-cuda/ple-conv.cuh b/ggml/src/ggml-cuda/ple-conv.cuh
 new file mode 100644
-index 0000000..c58cd0d
+index 0000000..cb7979d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cuh
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +#pragma once
 +#include "common.cuh"
 +
-+// qwen4exp PLE convolution: concat(history, x^T) -> four dilated taps (CONT of transposed views) x F32 weight
-+// columns -> ADD chain -> SiLU. On a match the concat writes only the columns its tail copies read and one
-+// kernel computes the SiLU output straight from the history and x.
++// qwen4exp PLE convolution: concat(history, x^T) -> im2col(kernel [K, 1], dilation DIL)
++// -> MUL_MAT with the [K, 1, C] F32 weight -> PERMUTE/CONT/RESHAPE -> SiLU. On a match
++// the concat writes only the columns its tail copies read and one kernel computes the
++// SiLU output straight from the history and x.
 +struct ggml_cuda_ple_conv_match {
-+    int concat_idx = -1, first_tap_idx = -1, silu_idx = -1;
++    int concat_idx = -1, entry_idx = -1, im2col_idx = -1, silu_idx = -1;
 +    const ggml_tensor * x = nullptr;       // [C, T] F32 contiguous
 +    const ggml_tensor * state = nullptr;   // [H, C] F32 contiguous, H = (K-1)*dil
 +    const ggml_tensor * concat = nullptr;  // [T+H, C]
-+    const ggml_tensor * w = nullptr;       // [K, C] F32
++    const ggml_tensor * w = nullptr;       // [K, 1, C] F32
 +    ggml_tensor * out = nullptr;           // SiLU output [C, T]
 +    int64_t C = 0, T = 0, H = 0, K = 0, dil = 0, tail_from = 0;
 +};
 +bool ggml_cuda_ple_conv_match_at_concat(const ggml_cgraph * cgraph, int i, ggml_cuda_ple_conv_match & m);
-+bool ggml_cuda_ple_conv_match_at_tap(const ggml_cgraph * cgraph, int i, ggml_cuda_ple_conv_match & m);
++bool ggml_cuda_ple_conv_match_at_im2col(const ggml_cgraph * cgraph, int i, ggml_cuda_ple_conv_match & m);
 +void ggml_cuda_ple_conv_write_tail(ggml_backend_cuda_context & ctx, const ggml_cuda_ple_conv_match & m);
 +void ggml_cuda_ple_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_ple_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cu b/ggml/src/ggml-cuda/qwen4exp-hc.cu
@@ -2002,10 +1976,10 @@ index d7b11f9..455f37b 100644
      ggml_tensor * w = model.layers[il].ple_conv1d;
  
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 7b6dbc6..34251c4 100644
+index 7b6dbc6..a212194 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -12199,6 +12199,352 @@ struct test_falcon : public test_llm {
+@@ -12199,6 +12199,350 @@ struct test_falcon : public test_llm {
  };
  
  
@@ -2076,17 +2050,15 @@ index 7b6dbc6..34251c4 100644
 +                auto * tail = ggml_cont(ctx, ggml_view_2d(ctx, cc, 9, channels, cc->nb[1], tokens*sizeof(float)));
 +                ggml_build_forward_expand(gf, ggml_cpy(ctx, tail, history));
 +            }
-+            ggml_tensor * out = nullptr;
-+            for (int k = 0; k < 4; ++k) {
-+                auto * shifted = ggml_cont(ctx, ggml_transpose(ctx,
-+                    ggml_view_2d(ctx, cc, tokens, channels, cc->nb[1], k*3*sizeof(float))));
-+                auto * wk = ggml_cont(ctx, ggml_view_2d(ctx, weights, 1, channels, weights->nb[1], k*weights->nb[0]));
-+                wk = ggml_reshape_1d(ctx, wk, channels);
-+                if (wk->type != GGML_TYPE_F32) wk = ggml_cast(ctx, wk, GGML_TYPE_F32);
-+                auto * term = ggml_mul(ctx, shifted, wk);
-+                out = out ? ggml_add(ctx, out, term) : term;
-+            }
-+            out = ggml_silu(ctx, out);
++            auto * w3 = ggml_reshape_3d(ctx, weights, 4, 1, channels);
++            if (w3->type != GGML_TYPE_F32) w3 = ggml_cast(ctx, w3, GGML_TYPE_F32);
++            auto * padded2 = ggml_reshape_3d(ctx, cc, cc->ne[0], 1, channels);
++            auto * kshape = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 4, 1);
++            auto * im = ggml_im2col(ctx, kshape, padded2, 1, 0, 0, 0, 3, 0, false, GGML_TYPE_F32);
++            auto * x4 = ggml_reshape_4d(ctx, im, 4, tokens, channels, 1);
++            auto * y = ggml_mul_mat(ctx, w3, x4);
++            y = ggml_cont(ctx, ggml_permute(ctx, y, 2, 1, 0, 3));
++            auto * out = ggml_silu(ctx, ggml_reshape_3d(ctx, y, channels, tokens, 1));
 +            auto * combined = ggml_concat(ctx, ggml_reshape_1d(ctx, out, channels*tokens), histories, 0);
 +            if (extra_reader) combined = ggml_concat(ctx, combined,
 +                ggml_reshape_1d(ctx, ggml_sqr(ctx, cc), ggml_nelements(cc)), 0);
@@ -2358,7 +2330,7 @@ index 7b6dbc6..34251c4 100644
  struct test_qsa_prefill : public test_case {
      const int dim, queries, keys, selected, streams, ratio;
      const bool interleaved, poison;
-@@ -15986,6 +16332,80 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -15986,6 +16330,80 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
          test_cases.emplace_back(new test_qsa_order(513, selected));
          test_cases.emplace_back(new test_qsa_prefill(513, 4096, selected, true, true));
      }
