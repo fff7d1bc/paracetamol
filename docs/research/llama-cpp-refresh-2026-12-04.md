@@ -151,4 +151,6 @@ Follow-up (2026-12-05): the r94 fix restores the ordinary non-replay GDN conv
 fusion. Its plain 128K `perf-128k` measured 708.23 pp/s against the r89 719.13
 baseline (-1.51%, PASS), and the plain short/lifecycle cases pass. The plain
 prefill exception is resolved in the current tuple; this record is not
-relabelled.
+relabelled. After the DFlash2 draft was installed and verified, the r94 DFlash2
+`short` rerun reproduced the same `off-replay-seed-7` signature and
+`engine-smoke` passed 6/6 with verified speculation; the failure stays retained.

@@ -92,10 +92,15 @@ application image identity is r94.
   PASS against the 500 pp/s floor.
 - CPU-only startup on the Qwen4 35B Q4 model: `/health` ready, bounded
   `CPU_OK` completion, clean removal. CPU mode is not inference acceptance.
-- DFlash2 short/engine-smoke: **BLOCKED** because the verified managed gateway
-  model list no longer exposes a schedulable DFlash2 preset (the draft content
-  is not installed/verified). The fix does not change the replay path; the
-  known r90 DFlash2 no-thinking limitation remains historical.
+- DFlash2, after installing and verifying the pinned
+  `incoai-qwen3.8-flash-next-dflash2-q8-0-gguf` draft (bundle 6/6, model
+  schedulable): preflight PASS. `engine-smoke` **PASS 6/6** with speculation
+  verified (1278 drafted / 978 accepted). `short` **FAIL** on
+  `off-replay-seed-7` with the identical r90 signature
+  (`ALDER_937261\n</think>\n\nALDER_937261`); the preceding three replay cases
+  pass and the suite stops. This is the documented no-thinking
+  completed-tool-call limitation, retained as FAIL and not relabelled. The fix
+  does not change the replay path.
 - Qwen4 35B lifecycle: the r93 campaign's idle-history failure is not rerun
   here; the Qwen4 MTP presets remain experimental. Other GPU classes remain
   deferred.
@@ -106,8 +111,9 @@ application image identity is r94.
   inert). Expected ~1% at 128K.
 - Revisit the HC-norm/copy residual from the in-place state change only if a
   future 128K comparison leaves more than the 5% gate.
-- The DFlash2 draft content and its engine-smoke gate need a separate
-  install/verification pass.
+- The DFlash2 `short` no-thinking case remains a known limitation. The draft is
+  now installed and verified, and `engine-smoke` passes; the `short` failure is
+  retained.
 - The diagnostic new runtime (`612376f970f8`) was faster for r89 and slower
   for r90; it is not the accepted runtime for this cut. A runtime-pin
   follow-up should settle the whl-next/Ubuntu rebuild drift before it becomes
@@ -124,6 +130,8 @@ Private, below ignored `build/`:
   summaries, CPU startup logs and gateway logs.
 - `build/prefill-attribution-2026-12-05/`: the r89-attrib/r90-attrib-new
   controls, same-runtime kernel diff, matcher logs and the original diagnosis.
+- `build/dflash2-gate-2026-12-05/`: the draft install/verification, preflight
+  log, DFlash2 `short` case evidence and the engine-smoke run.
 
 ## Verdict
 
@@ -132,7 +140,9 @@ restores the ordinary GDN conv fusion, and the ordinary gateway's plain 128K
 prefill is 708.23 pp/s against the r89 719.13 baseline (-1.51%), inside the 5%
 relative gate. The r90 plain-prefill exception is resolved; the r90 record
 remains historical. The r83 128K anchor is not moved. Short and lifecycle pass,
-the Qwen4 35B short/perf controls pass, and CPU startup is clean. The PLE
-im2col matcher, DFlash2 draft content, Qwen4 lifecycle, experimental MTP
-presets, the new runtime tuple and the other GPU classes remain open and are
-not relabelled PASS.
+the Qwen4 35B short/perf controls pass, and CPU startup is clean. The DFlash2
+draft is installed and `engine-smoke` passes 6/6 with verified speculation, but
+DFlash2 `short` retains the known `off-replay-seed-7` no-thinking failure. The
+PLE im2col matcher, that DFlash2 `short` case, Qwen4 lifecycle, experimental
+MTP presets, the new runtime tuple and the other GPU classes remain open and
+are not relabelled PASS.

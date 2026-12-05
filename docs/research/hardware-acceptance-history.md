@@ -7313,10 +7313,11 @@ documented follow-up. The image builds from source tree `ac593a...` and is
 lifecycle suite passes, and `perf-128k` measures 708.23 pp/s over 130,852
 tokens against the r89 719.13 baseline (-1.51%, PASS). Qwen4 35B-A3B Q4
 `short` passes 12/12 and its 128K `perf-128k` is 566.54 pp/s (neutral against
-the r93 567.69). CPU startup returns `CPU_OK` and removes cleanly. DFlash2
-short/engine-smoke is BLOCKED because the verified model list has no
-schedulable DFlash2 draft; the Qwen4 lifecycle, experimental MTP presets, the
-shared native QSA/QWEN group, the alternate runtime and the other GPU classes
-remain deferred. The
+the r93 567.69). CPU startup returns `CPU_OK` and removes cleanly. After
+installing and verifying the pinned DFlash2 draft, preflight passes,
+`engine-smoke` passes 6/6 with verified speculation, and DFlash2 `short`
+reproduces the known r90 `off-replay-seed-7` no-thinking failure, retained as
+FAIL. The Qwen4 lifecycle, experimental MTP presets, the shared native QSA/QWEN
+group, the alternate runtime and the other GPU classes remain deferred. The
 [fix record](qwen4exp-prefill-fusion-fix-2026-12-05.md) owns the identities,
 measurements and evidence.

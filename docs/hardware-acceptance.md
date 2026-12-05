@@ -13,8 +13,10 @@ the r90 source. The tested regular Flash-Next tuple passes the plain `short`
 gate). It also passes the Qwen4 35B-A3B Q4 short/perf controls and a CPU-only
 startup. The [r90 refresh](research/llama-cpp-refresh-2026-12-04.md) remains the source/architecture record; its -9.02%
 plain-prefill exception is resolved by this cut and is not relabelled. The r83
-128K anchor is not moved. DFlash2 short/engine-smoke is BLOCKED because the
-verified managed model list does not expose a schedulable DFlash2 draft; the
+128K anchor is not moved. DFlash2 is schedulable after installing and
+verifying its pinned draft: preflight passes and `engine-smoke` passes 6/6 with
+verified speculation, while DFlash2 `short` reproduces the known r90
+`off-replay-seed-7` no-thinking failure and is retained as FAIL. The
 Qwen4 lifecycle, experimental MTP presets, the shared native QSA/QWEN group and
 the other GPU classes remain open as recorded in the
 [Qwen4 integration record](research/qwen4-35b-a3b-integration-2026-12-04.md) and
@@ -118,7 +120,7 @@ across hardware classes so the rows remain comparable.
 | Workload | Exact content or comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
 | --- | --- | --- | --- | --- | --- |
 | llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0`, ROCm and Vulkan, 32 prompt / 16 generated tokens | pending | pending | pending | pending |
-| llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-25 within the [r83 refresh scope](research/llama-cpp-refresh-2026-11-24.md); 12/12 short cases, lifecycle and coding passed; the r94 DFlash2 short/engine-smoke is BLOCKED because the verified managed model list does not expose a schedulable DFlash2 draft; the r90 no-thinking case remains historical | N/P by backend/profile policy |
+| llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-25 within the [r83 refresh scope](research/llama-cpp-refresh-2026-11-24.md); 12/12 short cases, lifecycle and coding passed; the r94 DFlash2 rerun, after installing and verifying the pinned draft, passes engine-smoke 6/6 with verified speculation but reproduces the r90 `off-replay-seed-7` no-thinking case, retained as FAIL | N/P by backend/profile policy |
 | llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-12-05 for the [r94 conv-fusion fix](research/qwen4exp-prefill-fusion-fix-2026-12-05.md): plain short 12/12, lifecycle and 128K `perf-128k` PASS at 708.23 vs 719.13 (-1.51%); the r83 control remains historical; not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
 | llama.cpp regular dense Qwen3.8 | `unsloth-qwen3.8-27b-ud-q8-k-xl`, short completion and nested tool round trip without speculation | pending, subject to model/context capacity | pending, subject to model/context capacity | short ROCm reply/tool control accepted 2026-11-14; not full dense-model acceptance | pending |
 | llama.cpp Huihui dense Qwen3.8 | `huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl`, ordinary dense policy without MTP | pending | pending | accepted 2026-10-22 for ROCm 32K retrieval and short Vulkan/API compatibility at 256K allocation; native Maki off passes, xhigh final-answer miss recorded | pending |
