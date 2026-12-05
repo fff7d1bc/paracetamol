@@ -1,5 +1,5 @@
 diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
-index a7f9256d7..2ca2aee39 100644
+index a7f9256..2ca2aee 100644
 --- a/ggml/include/ggml.h
 +++ b/ggml/include/ggml.h
 @@ -283,6 +283,9 @@ extern "C" {
@@ -23,7 +23,7 @@ index a7f9256d7..2ca2aee39 100644
              enum ggml_op_hint    hint);
 diff --git a/ggml/src/ggml-cuda/conv-tail.cuh b/ggml/src/ggml-cuda/conv-tail.cuh
 new file mode 100644
-index 000000000..3ed908477
+index 0000000..3ed9084
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/conv-tail.cuh
 @@ -0,0 +1,177 @@
@@ -205,7 +205,7 @@ index 000000000..3ed908477
 +    return x;
 +}
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 0a31c2187..8a535fab3 100644
+index 0a31c21..8a535fa 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
 @@ -8,6 +8,7 @@
@@ -375,10 +375,10 @@ index 0a31c2187..8a535fab3 100644
          for (size_t i = start; i < last_node; ++i) {
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cu b/ggml/src/ggml-cuda/gdn-conv.cu
 new file mode 100644
-index 000000000..bb29f997e
+index 0000000..4d27966
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cu
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,196 @@
 +#include "gdn-conv.cuh"
 +#include "conv-tail.cuh"
 +#include "unary.cuh"
@@ -482,7 +482,7 @@ index 000000000..bb29f997e
 +        }
 +        if (ggml_cuda_conv_whole(t, cc) && (t->op == GGML_OP_RESHAPE || t->op == GGML_OP_VIEW)) {
 +            if (t->flags & GGML_TENSOR_FLAG_OUTPUT) {
-+                return false;
++                return ggml_cuda_conv_reject("gdn_conv", "check 9 output", n);
 +            }
 +            continue; // shape plumbing into the conv; its readers are checked as readers of the concat
 +        }
@@ -520,8 +520,15 @@ index 000000000..bb29f997e
 +        return av <= bv ? bv - av < ggml_nbytes(a) : av - bv < ggml_nbytes(b);
 +    };
 +    for (const auto * input : {x, st, w}) {
-+        if (overlap(input, cc) || overlap(input, su) ||
-+                !ggml_cuda_conv_input_untouched(cgraph, i+1, conv, input)) return false;
++        if (overlap(input, cc)) {
++            return ggml_cuda_conv_reject("gdn_conv", "input overlaps concat", i);
++        }
++        if (overlap(input, su)) {
++            return ggml_cuda_conv_reject("gdn_conv", "input overlaps output", i);
++        }
++        if (!ggml_cuda_conv_input_untouched(cgraph, i+1, conv, input)) {
++            return ggml_cuda_conv_reject("gdn_conv", "input touched before conv", i);
++        }
 +    }
 +    m.concat_idx = i; m.conv_idx = conv; m.x = x; m.state = st; m.concat = cc; m.w = w; m.out = cgraph->nodes[conv + 1];
 +    m.C = C; m.T = T; m.S = S; m.tail_from = std::max<int64_t>(0, tail_from);
@@ -570,7 +577,7 @@ index 000000000..bb29f997e
 +}
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cuh b/ggml/src/ggml-cuda/gdn-conv.cuh
 new file mode 100644
-index 000000000..54745f766
+index 0000000..54745f7
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cuh
 @@ -0,0 +1,18 @@
@@ -593,7 +600,7 @@ index 000000000..54745f766
 +void ggml_cuda_gdn_conv_write_tail(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m);
 +void ggml_cuda_gdn_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 8a78305ba..6676c21cf 100644
+index 8a78305..6676c21 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
 @@ -37,6 +37,7 @@
@@ -616,7 +623,7 @@ index 8a78305ba..6676c21cf 100644
          return false;
      }
 diff --git a/ggml/src/ggml-cuda/mmid.cu b/ggml/src/ggml-cuda/mmid.cu
-index fe9458763..71c413994 100644
+index fe94587..71c4139 100644
 --- a/ggml/src/ggml-cuda/mmid.cu
 +++ b/ggml/src/ggml-cuda/mmid.cu
 @@ -1,5 +1,98 @@
@@ -719,7 +726,7 @@ index fe9458763..71c413994 100644
  // To reduce shared memory use, store "it" and "iex_used" with 22/10 bits each.
  struct mm_ids_helper_store {
 diff --git a/ggml/src/ggml-cuda/mmid.cuh b/ggml/src/ggml-cuda/mmid.cuh
-index dc878a71c..8caa53ffc 100644
+index dc878a7..8caa53f 100644
 --- a/ggml/src/ggml-cuda/mmid.cuh
 +++ b/ggml/src/ggml-cuda/mmid.cuh
 @@ -9,6 +9,11 @@ struct ggml_cuda_mm_id_tile_spec {
@@ -735,7 +742,7 @@ index dc878a71c..8caa53ffc 100644
          const int32_t * __restrict__ ids,
          int32_t * __restrict__ ids_src1, int32_t * __restrict__ ids_dst, ggml_cuda_mm_id_tile_spec * __restrict__ tile_spec,
 diff --git a/ggml/src/ggml-cuda/moe-weighted-reduction.cu b/ggml/src/ggml-cuda/moe-weighted-reduction.cu
-index 11ec58497..fb65e43bc 100644
+index 11ec584..fb65e43 100644
 --- a/ggml/src/ggml-cuda/moe-weighted-reduction.cu
 +++ b/ggml/src/ggml-cuda/moe-weighted-reduction.cu
 @@ -1,5 +1,28 @@
@@ -791,7 +798,7 @@ index 11ec58497..fb65e43bc 100644
                                    (const float *) weights->data,
 diff --git a/ggml/src/ggml-cuda/norm-gated.cu b/ggml/src/ggml-cuda/norm-gated.cu
 new file mode 100644
-index 000000000..d0a0d8589
+index 0000000..d0a0d85
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/norm-gated.cu
 @@ -0,0 +1,137 @@
@@ -934,7 +941,7 @@ index 000000000..d0a0d8589
 +}
 diff --git a/ggml/src/ggml-cuda/norm-gated.cuh b/ggml/src/ggml-cuda/norm-gated.cuh
 new file mode 100644
-index 000000000..f31cadcbe
+index 0000000..f31cadc
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/norm-gated.cuh
 @@ -0,0 +1,12 @@
@@ -952,10 +959,10 @@ index 000000000..f31cadcbe
 +int  ggml_cuda_norm_rows_match_at(const ggml_cgraph * cgraph, int i, ggml_cuda_norm_gated_match & m);
 diff --git a/ggml/src/ggml-cuda/ple-conv.cu b/ggml/src/ggml-cuda/ple-conv.cu
 new file mode 100644
-index 000000000..a128a36a7
+index 0000000..7513fc4
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cu
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,335 @@
 +#include "ple-conv.cuh"
 +#include "conv-tail.cuh"
 +#include "unary.cuh"
@@ -1234,8 +1241,15 @@ index 000000000..a128a36a7
 +        return av <= bv ? bv-av < ggml_nbytes(a) : av-bv < ggml_nbytes(b);
 +    };
 +    for (const auto * input : {x, st, W}) {
-+        if (overlap(input, cc) || overlap(input, cgraph->nodes[silu]) ||
-+                !ggml_cuda_conv_input_untouched(cgraph, i+1, silu, input)) return false;
++        if (overlap(input, cc)) {
++            return ggml_cuda_conv_reject("ple_conv", "input overlaps concat", i);
++        }
++        if (overlap(input, cgraph->nodes[silu])) {
++            return ggml_cuda_conv_reject("ple_conv", "input overlaps output", i);
++        }
++        if (!ggml_cuda_conv_input_untouched(cgraph, i+1, silu, input)) {
++            return ggml_cuda_conv_reject("ple_conv", "input touched before conv", i);
++        }
 +    }
 +    m.x = x; m.state = st; m.concat = cc; m.w = W; m.out = cgraph->nodes[silu];
 +    m.C = C; m.T = T; m.H = H; m.K = K; m.dil = DIL; m.tail_from = std::max<int64_t>(0, tail_from);
@@ -1286,7 +1300,7 @@ index 000000000..a128a36a7
 +}
 diff --git a/ggml/src/ggml-cuda/ple-conv.cuh b/ggml/src/ggml-cuda/ple-conv.cuh
 new file mode 100644
-index 000000000..c58cd0d4a
+index 0000000..c58cd0d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cuh
 @@ -0,0 +1,19 @@
@@ -1311,7 +1325,7 @@ index 000000000..c58cd0d4a
 +void ggml_cuda_ple_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_ple_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cu b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 new file mode 100644
-index 000000000..acc683e90
+index 0000000..acc683e
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 @@ -0,0 +1,207 @@
@@ -1524,7 +1538,7 @@ index 000000000..acc683e90
 +}
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cuh b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 new file mode 100644
-index 000000000..4de509dfa
+index 0000000..4de509d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 @@ -0,0 +1,13 @@
@@ -1543,7 +1557,7 @@ index 000000000..4de509dfa
 +void qwen_hc_combine_norm(ggml_backend_cuda_context & ctx, const qwen_hc_match & match);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cu b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
 new file mode 100644
-index 000000000..685673d7f
+index 0000000..685673d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
 @@ -0,0 +1,185 @@
@@ -1734,7 +1748,7 @@ index 000000000..685673d7f
 +#endif
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cuh b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 new file mode 100644
-index 000000000..3d85b3b83
+index 0000000..3d85b3b
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 @@ -0,0 +1,7 @@
@@ -1746,7 +1760,7 @@ index 000000000..3d85b3b83
 +bool ggml_cuda_qwen4exp_q8_matvec(ggml_backend_cuda_context & ctx,
 +    const ggml_tensor * weights, const ggml_tensor * input, ggml_tensor * output);
 diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
-index e546057b7..399e91fac 100644
+index e546057..399e91f 100644
 --- a/ggml/src/ggml.c
 +++ b/ggml/src/ggml.c
 @@ -3451,7 +3451,7 @@ struct ggml_tensor * ggml_mul_mat_ext(
@@ -1759,7 +1773,7 @@ index e546057b7..399e91fac 100644
      const int32_t hint_i32 = (int32_t) hint;
  
 diff --git a/src/models/delta-net-base.cpp b/src/models/delta-net-base.cpp
-index 4ea6fb757..2617ca8d3 100644
+index 4ea6fb7..2617ca8 100644
 --- a/src/models/delta-net-base.cpp
 +++ b/src/models/delta-net-base.cpp
 @@ -142,7 +142,8 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
@@ -1822,7 +1836,7 @@ index 4ea6fb757..2617ca8d3 100644
      ggml_tensor * hist_all = ggml_reshape_3d(ctx0, conv_states_all, channels, n_blk*n_hist, conv_states_all->ne[1]);
      ggml_tensor * hist_dst = ggml_view_3d(ctx0, hist_all, channels, n_dst, n_seqs, hist_all->nb[1], hist_all->nb[2],
 diff --git a/src/models/models.h b/src/models/models.h
-index a932f9b16..949be106a 100644
+index a932f9b..949be10 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
 @@ -86,6 +86,7 @@ struct llm_build_delta_net_base : public llm_graph_context {
@@ -1854,7 +1868,7 @@ index a932f9b16..949be106a 100644
          ggml_tensor * build_inp_ple(
    const llama_memory_hybrid_idx_context * mctx_hyb);
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index d7b11f940..282e08ed1 100644
+index d7b11f9..455f37b 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
 @@ -376,11 +376,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
@@ -1967,7 +1981,19 @@ index d7b11f940..282e08ed1 100644
      }
  
      const int64_t n_seqs    = ubatch.n_seqs;
-@@ -1528,6 +1582,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
+@@ -1429,7 +1483,10 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
+ 
+     auto it = rs_rows.find(conv_states_all);
+     if (it == rs_rows.end()) {
+-        it = rs_rows.emplace(conv_states_all, build_rs(inp, conv_states_all, row_total, n_seqs)).first;
++        // The conv history store writes this cache row before the conv reads
++        // the concat. Always read a private gathered copy so the direct kernel
++        // never observes the new tail; the gather is tiny next to the concat.
++        it = rs_rows.emplace(conv_states_all, build_rs(inp, conv_states_all, row_total, n_seqs, nullptr, true)).first;
+     }
+     ggml_tensor * rows = it->second;
+ 
+@@ -1528,6 +1585,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
      ggml_tensor * padded = build_conv_state_at(inp, inp->mctx->get_p_l(il),
              ggml_reshape_3d(ctx0, normalized, hc_dim, n_seq_tokens, n_seqs),
              hist, hc_dim, il);
@@ -1976,7 +2002,7 @@ index d7b11f940..282e08ed1 100644
      ggml_tensor * w = model.layers[il].ple_conv1d;
  
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 7b6dbc60c..34251c47b 100644
+index 7b6dbc6..34251c4 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
 @@ -12199,6 +12199,352 @@ struct test_falcon : public test_llm {
