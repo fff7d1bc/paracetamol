@@ -7297,3 +7297,26 @@ quantization. Vulkan, other GPU classes, native 1M context and engram swaps
 remain deferred. The
 [Q8/MTP record](qwen4-35b-a3b-q8-mtp-2026-12-04.md) owns the pins, audit,
 measurements, failures and evidence.
+
+## Qwen4exp prefill conv fusion fix (2026-12-05)
+
+Bounded `gfx1151` run for the r94 local engine fix on the r90 `74e7f44`
+source. The attribution showed the ordinary non-replay GDN conv fusion and the
+PLE conv fusion had stopped firing after the r90 refresh: the upstream
+in-place recurrent-state change made the GDN matcher decline silently, and
+upstream #33380 rewrote the PLE graph to `im2col`. The r94 patch gathers the
+non-replay conv state and prints the guard reasons; the PLE matcher is a
+documented follow-up. The image builds from source tree `ac593a...` and is
+`llama-cpp-...-74e7f44-r94` = `sha256:4ffdb567...`. The 32K trace restores
+`gdn_conv_direct_kernel` 576 / 0.468 s and `gdn_concat_tail` 576, with
+`concat_non_cont` down to 164 / 0.119 s. Plain `short` passes 12/12, the full
+lifecycle suite passes, and `perf-128k` measures 708.23 pp/s over 130,852
+tokens against the r89 719.13 baseline (-1.51%, PASS). Qwen4 35B-A3B Q4
+`short` passes 12/12 and its 128K `perf-128k` is 566.54 pp/s (neutral against
+the r93 567.69). CPU startup returns `CPU_OK` and removes cleanly. DFlash2
+short/engine-smoke is BLOCKED because the verified model list has no
+schedulable DFlash2 draft; the Qwen4 lifecycle, experimental MTP presets, the
+shared native QSA/QWEN group, the alternate runtime and the other GPU classes
+remain deferred. The
+[fix record](qwen4exp-prefill-fusion-fix-2026-12-05.md) owns the identities,
+measurements and evidence.

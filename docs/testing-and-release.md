@@ -1077,6 +1077,12 @@ fails the screen. Load time and test time are printed separately. A passing
 screen is permission to continue acceptance, not evidence of long-context
 quality, speculative correctness or a production-ready source update.
 
+For a prefill-convolution change, also require the 32K kernel activation:
+576 `gdn_conv_direct_kernel`, 576 `gdn_concat_tail`, no conv-history
+`concat_non_cont`, and the ordinary-gateway 128K ABBA inside the 5% gate. The
+r94 record's 708.23 vs 719.13 is the current example. The PLE im2col matcher
+remains a follow-up.
+
 For a separate cross-build logit comparison, repeat the unchanged baseline
 in independent processes first. A fixed sampler seed does not establish
 bit-identical inference across processes. Keep the same teacher-forced

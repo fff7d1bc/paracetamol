@@ -8,6 +8,12 @@ Qwen4 model, preset, template, ngram path or RAM estimate. Functional health
 and performance are recorded separately: the image builds and runs, but the
 refresh is **not accepted** because plain 128K prefill fails the relative gate.
 
+The 2026-12-05 [r94 prefill fusion fix](qwen4exp-prefill-fusion-fix-2026-12-05.md)
+resolves this record's explicit plain-prefill exception: the ordinary
+non-replay GDN conv fusion was silently lost on the r90 source. The r90
+measurement and verdict below remain the historical refresh evidence; the r94
+cut is the current accepted prefill tuple.
+
 ## Inputs and identities
 
 | Item | Value |
@@ -140,3 +146,9 @@ no-thinking `short` case remains the known completed-tool-call limitation. The
 plain-prefill cause is still open and the deferred gates in this record are not
 covered by the acceptance decision. The previous packaging cut remains r89;
 r83 remains the 128K performance anchor.
+
+Follow-up (2026-12-05): the r94 fix restores the ordinary non-replay GDN conv
+fusion. Its plain 128K `perf-128k` measured 708.23 pp/s against the r89 719.13
+baseline (-1.51%, PASS), and the plain short/lifecycle cases pass. The plain
+prefill exception is resolved in the current tuple; this record is not
+relabelled.

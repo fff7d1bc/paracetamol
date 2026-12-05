@@ -68,6 +68,10 @@ without the relevant acceptance checks.
   maps the measured Qwen4/MTP faults to public llama.cpp issues and pull
   requests, separates plausible upstream causes from our local native gate and
   leaves a diagnostic/resume checklist.
+- [Qwen4exp/Flash-Next prefill conv fusion fix, 2026-12-05](qwen4exp-prefill-fusion-fix-2026-12-05.md)
+  records the r94 non-replay conv-state gather, the restored 576-call GDN
+  activation, the 128K -1.51% result, the pass/deferred matrix and the
+  PLE/DFlash2 follow-ups.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

@@ -152,3 +152,13 @@ them as a model-content pass.
   depth screens, engine-smoke requests, native probe logs and gateway logs.
 - Upstream links above are public llama.cpp issues, pull requests and commits.
   Status and applicability are a 2026-12-05 snapshot, not a promise.
+
+## Local attribution update (2026-12-05)
+
+The r94 fix record identifies the local triggers for the r90 plain prefill
+drop: upstream `7b74cb92d6` (in-place recurrent state) made the non-replay GDN
+conv matcher decline silently, and upstream #33380/`7dca4a8d` rewrote the PLE
+graph to `im2col`, making the old tap-chain matcher inert. The r94 cut gathers
+the conv state and restores the GDN direct kernel; the PLE im2col matcher
+remains a follow-up. Neither trigger is #33603; #33603's first bad commit is
+already in the r89 baseline.
