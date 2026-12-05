@@ -7318,6 +7318,24 @@ installing and verifying the pinned DFlash2 draft, preflight passes,
 `engine-smoke` passes 6/6 with verified speculation, and DFlash2 `short`
 reproduces the known r90 `off-replay-seed-7` no-thinking failure, retained as
 FAIL. The Qwen4 lifecycle, experimental MTP presets, the shared native QSA/QWEN
-group, the alternate runtime and the other GPU classes remain deferred. The
 [fix record](qwen4exp-prefill-fusion-fix-2026-12-05.md) owns the identities,
+measurements and evidence.
+
+## Qwen4exp PLE im2col fusion (2026-12-05)
+
+Bounded `gfx1151` run for the r95 local engine fix on the r90 `74e7f44`
+source, following r94. Upstream #33380 rewrote `build_ple` to `im2col` plus
+`mul_mat`, so the tap-chain matcher declined at the reshape; r95 follows the
+chain, triggers the direct kernel at `IM2COL` and accumulates with FMA to match
+`mul_mat`. The image builds from source tree `1fefe6e5...` and is
+`llama-cpp-...-74e7f44-r95` = `sha256:46119546...`; the runtime remains
+`98ce94b9...`. Native `test-backend-ops` on ROCm0 passes `QWEN_PLE_CONV` 14/14,
+the mutation control, and `QWEN_GDN_CONV` 8/8. The 32K trace shows
+`gdn_conv_direct_kernel` 576 / 0.4596 s, `ple_conv_kernel` 16 / 0.0139 s and
+`ple_concat_tail` 16, with no prefill `im2col` (the ten remaining calls are
+model load and 8-token decode). Plain `short` passes 12/12; plain `perf-128k`
+measures 731.40 and 739.41 pp/s over 130,852 tokens (mean 735.41) against the
+r89 719.13 baseline (+2.26%, PASS). Lifecycle, coding, Qwen4 and DFlash2 were
+not rerun for this cut; their r94 outcomes remain recorded. The
+[fix record](qwen4exp-ple-im2col-fusion-2026-12-05.md) owns the identities,
 measurements and evidence.

@@ -5,8 +5,8 @@ refresh. The refresh's plain Flash-Next 128K prefill was accepted with an
 explicit -9.02% exception. The attribution showed that the ordinary non-replay
 GDN conv fusion and the PLE conv fusion had stopped firing even though the
 patches applied cleanly. This cut restores the GDN fusion and resolves the
-plain-prefill exception. The PLE im2col matcher remains a documented
-follow-up.
+plain-prefill exception. The PLE im2col matcher remained a documented
+follow-up, resolved later by the [r95 cut](qwen4exp-ple-im2col-fusion-2026-12-05.md).
 
 ## Inputs and identities
 
@@ -63,8 +63,9 @@ dominant regression.
 - The GDN and PLE alias/lifetime guards now print a reason under
   `GGML_CONV_FUSE_DEBUG=1` instead of returning silently.
 - The PLE im2col matcher was **not** ported in this cut. The PLE kernel and
-  tail helpers remain, but the matcher is inert on the r90 graph. The measured
-  residual is about 0.4 s at 32K (~1%).
+  tail helpers remained, but the matcher was inert on the r90 graph. The
+  measured residual was about 0.4 s at 32K (~1%); the
+  [r95 cut](qwen4exp-ple-im2col-fusion-2026-12-05.md) ports it.
 
 The acceptance tool's fixed control/trace base-tree identity moved to the new
 tree. The Containerfile tree assertion and image label use `ac593a...`; the
@@ -108,7 +109,8 @@ application image identity is r94.
 ## Limitations / follow-ups
 
 - Port the PLE matcher to the im2col graph (the old tap-chain matcher is
-  inert). Expected ~1% at 128K.
+  inert). Resolved by the r95 cut; see the
+  [PLE im2col fusion record](qwen4exp-ple-im2col-fusion-2026-12-05.md).
 - Revisit the HC-norm/copy residual from the in-place state change only if a
   future 128K comparison leaves more than the 5% gate.
 - The DFlash2 `short` no-thinking case remains a known limitation. The draft is
@@ -143,6 +145,7 @@ remains historical. The r83 128K anchor is not moved. Short and lifecycle pass,
 the Qwen4 35B short/perf controls pass, and CPU startup is clean. The DFlash2
 draft is installed and `engine-smoke` passes 6/6 with verified speculation, but
 DFlash2 `short` retains the known `off-replay-seed-7` no-thinking failure. The
-PLE im2col matcher, that DFlash2 `short` case, Qwen4 lifecycle, experimental
-MTP presets, the new runtime tuple and the other GPU classes remain open and
-are not relabelled PASS.
+PLE im2col matcher was resolved by the
+[r95 cut](qwen4exp-ple-im2col-fusion-2026-12-05.md). That DFlash2 `short` case,
+Qwen4 lifecycle, experimental MTP presets, the new runtime tuple and the other
+GPU classes remain open and are not relabelled PASS.

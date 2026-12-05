@@ -154,3 +154,6 @@ prefill exception is resolved in the current tuple; this record is not
 relabelled. After the DFlash2 draft was installed and verified, the r94 DFlash2
 `short` rerun reproduced the same `off-replay-seed-7` signature and
 `engine-smoke` passed 6/6 with verified speculation; the failure stays retained.
+The r95 follow-up follows the #33380 im2col PLE graph: the 32K trace shows 16
+`ple_conv_kernel` with no prefill `im2col`, and plain 128K `perf-128k` measures
+731.40/739.41 pp/s vs 719.13 (+2.26%, PASS). The r90 record is not relabelled.

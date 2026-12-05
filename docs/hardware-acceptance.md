@@ -4,15 +4,19 @@ A successful build, CPU startup or unit test is not GPU inference acceptance.
 This reference defines the current bounded smoke, manual matrix and result
 requirements for `gfx1150`, `gfx1151`, `gfx1200` and `gfx1201`.
 
-The latest accepted bounded llama.cpp run is the 2026-12-05 Strix Halo r94
-[prefill conv fusion fix](research/qwen4exp-prefill-fusion-fix-2026-12-05.md).
-It restores the ordinary non-replay GDN conv fusion that was silently lost on
-the r90 source. The tested regular Flash-Next tuple passes the plain `short`
-12/12, the full lifecycle suite and the ordinary-gateway 128K `perf-128k` at
-708.23 pp/s against the r89 719.13 baseline (-1.51%, inside the 5% relative
-gate). It also passes the Qwen4 35B-A3B Q4 short/perf controls and a CPU-only
-startup. The [r90 refresh](research/llama-cpp-refresh-2026-12-04.md) remains the source/architecture record; its -9.02%
-plain-prefill exception is resolved by this cut and is not relabelled. The r83
+The latest accepted bounded llama.cpp run is the 2026-12-05 Strix Halo r95
+[PLE im2col fusion](research/qwen4exp-ple-im2col-fusion-2026-12-05.md). It
+follows the r94 [prefill conv fusion fix](research/qwen4exp-prefill-fusion-fix-2026-12-05.md),
+which restored the ordinary non-replay GDN conv fusion that was silently lost
+on the r90 source; r95 also matches the upstream im2col PLE graph. The tested
+regular Flash-Next tuple passes plain `short` 12/12 and the ordinary-gateway
+128K `perf-128k` at 731.40 and 739.41 pp/s (mean 735.41) against the r89
+719.13 baseline (+2.26%, inside the 5% relative gate). The 32K trace shows 576
+GDN and 16 PLE direct calls with no prefill `im2col`. The r94 Qwen4 35B-A3B Q4
+short/perf controls and CPU-only startup remain the r94 record and were not
+rerun. The [r90 refresh](research/llama-cpp-refresh-2026-12-04.md) remains the
+source/architecture record; its -9.02% plain-prefill exception is resolved by
+the r94 cut and is not relabelled. The r83
 128K anchor is not moved. DFlash2 is schedulable after installing and
 verifying its pinned draft: preflight passes and `engine-smoke` passes 6/6 with
 verified speculation, while DFlash2 `short` reproduces the known r90
@@ -121,7 +125,7 @@ across hardware classes so the rows remain comparable.
 | --- | --- | --- | --- | --- | --- |
 | llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0`, ROCm and Vulkan, 32 prompt / 16 generated tokens | pending | pending | pending | pending |
 | llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-25 within the [r83 refresh scope](research/llama-cpp-refresh-2026-11-24.md); 12/12 short cases, lifecycle and coding passed; the r94 DFlash2 rerun, after installing and verifying the pinned draft, passes engine-smoke 6/6 with verified speculation but reproduces the r90 `off-replay-seed-7` no-thinking case, retained as FAIL | N/P by backend/profile policy |
-| llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-12-05 for the [r94 conv-fusion fix](research/qwen4exp-prefill-fusion-fix-2026-12-05.md): plain short 12/12, lifecycle and 128K `perf-128k` PASS at 708.23 vs 719.13 (-1.51%); the r83 control remains historical; not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
+| llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-12-05 for the [r95 PLE im2col fusion](research/qwen4exp-ple-im2col-fusion-2026-12-05.md), following the [r94 conv fix](research/qwen4exp-prefill-fusion-fix-2026-12-05.md): plain short 12/12 and 128K `perf-128k` 731.40/739.41 vs 719.13 (+2.26%); native PLE 14/14 and GDN 8/8; lifecycle and Qwen4 controls remain the r94 record; the r83 control remains historical; not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
 | llama.cpp regular dense Qwen3.8 | `unsloth-qwen3.8-27b-ud-q8-k-xl`, short completion and nested tool round trip without speculation | pending, subject to model/context capacity | pending, subject to model/context capacity | short ROCm reply/tool control accepted 2026-11-14; not full dense-model acceptance | pending |
 | llama.cpp Huihui dense Qwen3.8 | `huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl`, ordinary dense policy without MTP | pending | pending | accepted 2026-10-22 for ROCm 32K retrieval and short Vulkan/API compatibility at 256K allocation; native Maki off passes, xhigh final-answer miss recorded | pending |
 | llama.cpp Huihui Flash-Next | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl`, shared regular Flash-Next policy with off, low, medium and xhigh | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-10-16 on ROCm at 256K capacity and Vulkan at 32K input | ROCm N/P by model policy, Vulkan pending |

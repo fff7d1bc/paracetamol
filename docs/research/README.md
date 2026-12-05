@@ -71,7 +71,10 @@ without the relevant acceptance checks.
 - [Qwen4exp/Flash-Next prefill conv fusion fix, 2026-12-05](qwen4exp-prefill-fusion-fix-2026-12-05.md)
   records the r94 non-replay conv-state gather, the restored 576-call GDN
   activation, the 128K -1.51% result, the pass/deferred matrix and the
-  PLE/DFlash2 follow-ups.
+  DFlash2 follow-up.
+- [Qwen4exp PLE im2col fusion, 2026-12-05](qwen4exp-ple-im2col-fusion-2026-12-05.md)
+  records the r95 matcher for the #33380 im2col graph, the 16-call PLE
+  activation, the bit-exact native cases and the 128K +2.26% result.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.
