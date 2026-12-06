@@ -7365,7 +7365,8 @@ Bounded `gfx1151` run for the r97 build on the r96 runtime/content tuple. The
 image is `llama-cpp-...-74e7f44-r97` = `sha256:e35f9fe4...` on patched source
 tree `d6364b80...`; the prior image is r96 (`sha256:f390da25...`, tree
 `1fefe6e5...`). The combined stack repairs the GDN decode matcher (35 of 36
-layers fused), folds the HC down scale+SiLU into the Q8 matvec epilogue and
+layers on each of the seven decode passes; 245/252 decode slots), folds the HC
+down scale+SiLU into the Q8 matvec epilogue and
 widens its prefetch, and vectorizes the HC prefill inject. Native groups:
 QWEN_Q8_MMV 26/26 and QWEN_Q8_GROUP 12/12 (zero-diff), QWEN_GDN_DECODE
 380/380 (120 new gather-less cases) and QWEN_GDN_CONV 8/8, HC norm/gate/inject

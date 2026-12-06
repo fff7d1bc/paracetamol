@@ -21,15 +21,15 @@ combined image:
    decode has no `GET_ROWS` node for the recurrent state; the state is an
    in-place view of the ssm cache row. The matcher now accepts the gather-less
    state and the existing fused kernel takes one `state_in` pointer. The
-   get_rows path is unchanged. In the traced window the first of eight decode
-   passes runs the upstream chain for all 36 layers; each of the next seven
-   passes fuses 35 of 36 layers (the first GDN layer of the pass stays
-   upstream), 245 of 288 layer-slots aggregate. The first pass and the first
-   layer of each later pass remain open.
+   get_rows path is unchanged. In the traced window the prompt's final-token
+   pass is separate; each of the seven decode passes fuses 35 of 36 layers
+   (the first GDN layer of the pass stays upstream), 245 of 252 decode
+   layer-slots (97.2%). The first layer of each decode pass remains open.
 2. **Q8 matvec epilogue and prefetch** (`hip-qwen4exp-pipeline.patch`). The
    hinted Q8 `hc_*_down` matvec folds the exact `0.25 * x` scale and the
    following SiLU into its epilogue, removing 97 scale and 97 silu launches
-   per token. A prefetch floor widens the lookahead for long-K rows. The
+   per decode pass (one generated token). A prefetch floor widens the
+   lookahead for long-K rows. The
    coalesced-store experiment is retained but opt-in because it regressed
    `hc_down`; the Waves/occupancy experiment was not attempted.
 3. **HC prefill inject vectorization** (`hip-qwen4exp-pipeline.patch`). The
@@ -86,28 +86,31 @@ retained in the private evidence.
 
 ## Kernel corroboration
 
-An independent audit corrected an earlier seven-pass/eight-pass normalization
-error in this section; the values below are the corrected ones.
+Independent checks corrected the trace composition: the first output
+projection in the window is the prompt's final-token pass, and the seven
+decode passes follow. The values below are the corrected ones.
 
-- GDN decode: 245 fused calls in the seven fused passes (35/pass) out of 288
-  layer-slots in the eight-pass window; fused kernel 25.07 us + norm 1.41 us
-  per layer. The GDN family falls from 1.693 ms/token at r96 to ~1.157
-  ms/token per generated token when the unfused first pass is included
-  (~-0.54 ms/token, ~32%); the seven fused passes alone are 1.081 ms/token.
-  The matched family rows fall 2,891 -> 949 calls (~277/pass); the
-  whole-window kernel delta is ~246/pass. Native QWEN_GDN_DECODE exercises 60
-  fused launches in the positive cases.
-- Q8: the E fold removes 97 `scale_f32` and 97 `silu` launches per pass; the
-  whole-window decode kernel count falls 21,921 -> 20,559 (2,740 -> 2,570 per
-  generated token, ~170 fewer net after the eight-pass normalization).
-  Same-image server `predicted_ms` 342.6 -> 337.4 (-5.24 ms over eight tokens
-  = 0.65 ms/token, 1.53%) in the matched 32K trace.
+- GDN decode: 245 fused calls in the seven decode passes (35/pass) out of 252
+  decode layer-slots (97.2%); the prompt's final-token pass is separate. The
+  fused kernel is 25.07 us + norm 1.41 us per layer. The decode-only GDN family
+  falls from 1,693.4 to 1,067.1 us/token (-626.3 us, -37.0%); the whole-window
+  average including the prefill tail is 1,081.2 us/token. The matched rows fall
+  2,891 -> 931 (~280/pass) decode-only; the whole-window rows are 2,891 -> 956
+  (~276/pass), and the whole-window kernel delta is ~246/pass including the
+  prefill tail. Native QWEN_GDN_DECODE exercises 60 fused launches in the
+  positive cases.
+- Q8: the E fold removes 97 `scale_f32` and 97 `silu` launches per decode pass,
+  194 fewer kernels (2,663 -> 2,469). The whole-window count 21,921 -> 20,559
+  (2,740 -> 2,570 per output step) includes the prefill tail. Same-image server
+  `predicted_ms` 342.6 -> 337.4 (-5.24 ms over eight outputs = 0.65 ms/output
+  step, 0.75 ms/decode pass, 1.53%) in the matched 32K trace.
 - HC prefill: 1,488 calls at 32K; 2,186.5 -> 1,518.9 us/call (-30.5%),
   123.7 -> 179.0 GB/s, total 3.253 -> 2.260 s (-0.99 s, 2.49% of that trace's
   own 39.89 s prompt; 2.35% against the r96 42.16 s prompt).
 - A combined r97 trace confirms all three paths fire together (GDN decode,
-  Q8 `<16,4>` prefetch variants, HC inject; 2,326 launches/token). That trace
-  used a 14K-token prompt, so it is a path census, not a timing comparison.
+  Q8 `<16,4>` prefetch variants, HC inject; 2,326 launches per output step,
+  whole-window/8 including the prompt's final-token pass). That trace used a
+  14K-token prompt, so it is a path census, not a timing comparison.
 
 ## Retained negatives
 
@@ -117,9 +120,9 @@ error in this section; the values below are the corrected ones.
 - The Q8 coalescing variant regressed `hc_down` by 32.7% and is opt-in off in
   the accepted patch.
 - The Waves/occupancy Q8 variant was not attempted in the timebox.
-- The first decode pass and the first GDN layer of each later pass still run
-  the 12-kernel chain; the cause was not pinned. The remaining GDN opportunity
-  is bounded by those slots.
+- The first GDN layer of each of the seven decode passes (7/252 layer-slots)
+  still runs the 12-kernel chain; the cause was not pinned. The prompt's
+  final-token pass is separate and uses the prefill path.
 
 ## Limitations
 
