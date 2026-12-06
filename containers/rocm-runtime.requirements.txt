@@ -1,0 +1,14 @@
+# Hash-pinned ROCm runtime wheels for the shared minimal runtime image.
+# Generated from https://stable.repo.amd.com/rocm/whl-next/ with pip 25.1.1
+# on CPython 3.14 linux_x86_64, 2026-12-06. Package order is alphabetical.
+# Regenerate only for a reviewed ROCm version change; the Containerfile
+# checks that the rocm meta package matches ROCM_VERSION. Keep the hashes:
+# a re-uploaded or changed wheel must fail the build instead of drifting.
+
+rocm==10.2.0 --hash=sha256:1ed367cf6fcaeb183ac2cb930605320c6486888881b7d523c998f521f328f027
+rocm-sdk-core==10.2.0 --hash=sha256:0245a694c7551a317a78666f2fc518c87b40d9fb64e2d76f1f0efa165e579428
+rocm-sdk-device-gfx1150==10.2.0 --hash=sha256:2ff4771e8c708c2af5d21981edcba4614a64812a7165d561738d2cef2c195c01
+rocm-sdk-device-gfx1151==10.2.0 --hash=sha256:ae6f022bf59f5565b3a88440dd5a7c67aed73d33fa42ac89036ebcdb8df14288
+rocm-sdk-device-gfx1200==10.2.0 --hash=sha256:7732069dcff4c649b6a6b4e80cbe810eb57dfe6ddd9dc5dc546e44664389752a
+rocm-sdk-device-gfx1201==10.2.0 --hash=sha256:d6934e85db3464238e5e7abd7ada21c7e13e9458bd19e59c3f109080dcb452c9
+rocm-sdk-libraries==10.2.0 --hash=sha256:8b75768f43dc372e1b36dd2fbfe0f82add1d06780a08d09addf445b42366441e

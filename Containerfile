@@ -1,5 +1,5 @@
 # docker.io/library/ubuntu:resolute-20261203 (26.04), multi-architecture index resolved 2026-12-03.
-ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.2-r1
+ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.2-r2
 ARG UBUNTU_IMAGE=docker.io/library/ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 ARG ROCM_PACKAGE_INDEX=https://stable.repo.amd.com/rocm/whl-next/
 ARG ROCM_VERSION=10.2.0
@@ -41,9 +41,13 @@ ARG PIP_CACHE_DIR=/var/cache/paracetamol/pip
 ENV DEBIAN_FRONTEND=noninteractive \
     VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:${PATH} \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
-RUN apt-get update && \
+COPY containers/rocm-runtime.requirements.txt /opt/paracetamol/rocm-runtime.requirements.txt
+
+RUN test "$(grep -c "^rocm==${ROCM_VERSION} --hash=sha256:" /opt/paracetamol/rocm-runtime.requirements.txt)" = 1 && \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         libatomic1 \
@@ -52,10 +56,12 @@ RUN apt-get update && \
         python3-venv && \
     rm -rf /var/lib/apt/lists/* && \
     python3 -m venv "${VIRTUAL_ENV}" && \
-    python -m pip install \
+    python -m pip install --no-compile \
+        --require-hashes \
         --index-url "${ROCM_PACKAGE_INDEX}" \
-        "rocm[libraries,device-gfx1150,device-gfx1151,device-gfx1200,device-gfx1201]==${ROCM_VERSION}" && \
-    python -m pip check
+        --requirement /opt/paracetamol/rocm-runtime.requirements.txt && \
+    python -m pip check && \
+    find "${VIRTUAL_ENV}" -type d -name __pycache__ -prune -exec rm -rf {} +
 
 LABEL org.opencontainers.image.title="Paracetamol ROCm runtime" \
       org.opencontainers.image.description="Shared minimal ROCm runtime for locally built Paracetamol images" \
@@ -72,22 +78,28 @@ ARG PIP_CACHE_DIR=/var/cache/paracetamol/pip
 
 ENV VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:${PATH} \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
-RUN apt-get update && \
+COPY containers/rocm-devel.requirements.txt /opt/paracetamol/rocm-devel.requirements.txt
+
+RUN test "$(grep -c "^rocm==${ROCM_VERSION} --hash=sha256:" /opt/paracetamol/rocm-devel.requirements.txt)" = 1 && \
+    apt-get update && \
     apt-get install -y --no-install-recommends \
         build-essential \
         git \
         python3-pip && \
     git config --system init.defaultBranch main && \
     rm -rf /var/lib/apt/lists/* && \
-    python -m pip install \
+    python -m pip install --no-compile \
+        --require-hashes \
         --index-url "${ROCM_PACKAGE_INDEX}" \
-        "rocm[devel]==${ROCM_VERSION}" && \
+        --requirement /opt/paracetamol/rocm-devel.requirements.txt && \
     python -m pip check && \
     rocm-sdk init && \
     test -x "$(rocm-sdk path --bin)/hipcc" && \
-    test -d "$(rocm-sdk path --cmake)"
+    test -d "$(rocm-sdk path --cmake)" && \
+    find "${VIRTUAL_ENV}" -type d -name __pycache__ -prune -exec rm -rf {} +
 
 FROM native-rocm-sdk AS llama-rocm-sdk
 

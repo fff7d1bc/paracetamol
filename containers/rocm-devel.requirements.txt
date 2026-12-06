@@ -1,0 +1,9 @@
+# Hash-pinned ROCm build toolchain wheels for the native SDK stage.
+# Generated from https://stable.repo.amd.com/rocm/whl-next/ with pip 25.1.1
+# on CPython 3.14 linux_x86_64, 2026-12-06. Package order is alphabetical.
+# The stage already inherits the runtime lock's packages; this lock adds the
+# compiler/toolchain closure. Regenerate only for a reviewed ROCm change.
+
+rocm==10.2.0 --hash=sha256:1ed367cf6fcaeb183ac2cb930605320c6486888881b7d523c998f521f328f027
+rocm-sdk-core==10.2.0 --hash=sha256:0245a694c7551a317a78666f2fc518c87b40d9fb64e2d76f1f0efa165e579428
+rocm-sdk-devel==10.2.0 --hash=sha256:181a2c0dbf7d99bbdffc6b75540c165931d3246aa0657d09699c9f3a61c304c7

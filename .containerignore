@@ -3,6 +3,8 @@
 !containers/
 !containers/content_tools/
 !containers/content_tools/requirements.txt
+!containers/rocm-runtime.requirements.txt
+!containers/rocm-devel.requirements.txt
 !applications/
 !applications/llama-cpp/
 !applications/llama-cpp/entrypoint.sh
