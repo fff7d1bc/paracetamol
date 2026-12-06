@@ -29,7 +29,7 @@ The main pin classes are:
 | Layer | Location | Pin type |
 | --- | --- | --- |
 | Ubuntu base | global `UBUNTU_IMAGE` in `Containerfile` | registry digest |
-| ROCm runtime | runtime-stage arguments | exact package versions |
+| ROCm runtime | `containers/rocm-runtime.requirements.txt`, `containers/rocm-devel.requirements.txt` | exact versions and wheel SHA-256 hashes |
 | llama.cpp native build | llama stages | full commit and exact build dependencies |
 | Vulkan/Mesa toolchain | llama stages | exact package versions |
 | Content download tools | `containers/content_tools/requirements.txt` | full exact dependency set |
@@ -197,6 +197,7 @@ substitute for this multi-architecture image.
 Update:
 
 - `ROCM_VERSION` and `ROCM_PACKAGE_INDEX` in `Containerfile`;
+- both ROCm requirement locks, regenerated from the new resolution;
 - the shared runtime and llama.cpp SDK using the same `ROCM_VERSION`;
 - device extras if AMD renamed them;
 - every default image tag in `internal/application/registry.go`;
@@ -222,11 +223,36 @@ podman history CURRENT_LLAMA_IMAGE
 ```
 
 The runtime installs AMD's modular `rocm[libraries,device-*]` wheel at the
-exact `ROCM_VERSION`. The production builder adds only the `devel` extra,
-runs `rocm-sdk init`, and compiles against the SDK's reported CMake and
-compiler paths. Verify that `llama-cli`, `llama-server` and `llama-bench`
-resolve, and that the final image has no `ldd` gaps, before any
-hardware work.
+exact `ROCM_VERSION` from a hash-pinned lock. The production builder adds only
+the `devel` extra from its own lock, runs `rocm-sdk init`, and compiles against
+the SDK's reported CMake and compiler paths. Both stages use
+`pip --require-hashes` and assert that the lock's `rocm` meta package equals
+`ROCM_VERSION`; a changed or missing wheel fails the build. Verify that
+`llama-cli`, `llama-server` and `llama-bench` resolve, and that the final image
+has no `ldd` gaps, before any hardware work.
+
+To regenerate a lock after a reviewed ROCm change, resolve the exact extra
+with pip's report in a container that matches the runtime base (the current
+runtime image is sufficient for the runtime lock; the native SDK image for
+the devel lock):
+
+```bash
+podman run --rm -v "$PWD/build/rocm-lock:/out:Z" \
+  --entrypoint /opt/venv/bin/python CURRENT_RUNTIME_IMAGE \
+  -m pip install --dry-run --ignore-installed \
+  --report /out/runtime-report.json \
+  --index-url https://stable.repo.amd.com/rocm/whl-next/ \
+  "rocm[libraries,device-gfx1150,device-gfx1151,device-gfx1200,device-gfx1201]==VERSION"
+```
+
+Rewrite each report entry as `name==version --hash=sha256:...` and review the
+diff. The hashes are the reviewed wheel bytes; do not edit them by hand.
+Rebuild the runtime twice without cache and compare the installed payload
+hash (`find` plus `sha256sum` over the site-packages tree). Image IDs still
+differ because OCI creation metadata is not content-addressed. A deliberately
+corrupted hash must fail with pip's hash-mismatch error. The runtime install
+uses `--no-compile` and removes `__pycache__`, so build-time bytecode does not
+change the payload.
 
 Then run:
 

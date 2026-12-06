@@ -90,8 +90,10 @@ calls. It is not a prefill fallback.
 - The decode path intentionally stays on upstream `im2col` (`T < 256`).
 - The PLE conv is a small share of prefill; the measured gain is inside the
   repeatability band, so the direction is supported but not a large win.
-- The runtime pin remains open: the runtime still resolves from the moving
-  `whl-next` index even though its local ID is unchanged for this cut.
+- The runtime pin remained open for this cut: the runtime still resolved from
+  the moving `whl-next` index. Resolved by the
+  [r96 runtime pin](rocm-runtime-pin-2026-12-06.md); the r95 image remains
+  the historical measurement on `98ce94b9`.
 - `gfx1150`, `gfx1200` and `gfx1201` acceptance remains deferred. The fusion
   is enabled on `gfx1151`.
 - The Qwen4 lifecycle idle-history failure and the experimental MTP presets
@@ -117,4 +119,5 @@ The source worktree branches are `pipeline-im2col` (this patch) and
 im2col matcher is active in prefill, the 128K mean is 735.41 pp/s against the
 r89 719.13 baseline (+2.26%, PASS), and the native fusion cases are bit-exact.
 The r94 record remains historical; its PLE follow-up is resolved. Decode,
-Qwen4, DFlash2, the runtime pin and the other GPU classes are not relabelled.
+Qwen4, DFlash2 and the other GPU classes are not relabelled; the runtime pin is
+resolved by the [r96 cut](rocm-runtime-pin-2026-12-06.md).

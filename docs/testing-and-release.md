@@ -1080,7 +1080,11 @@ quality, speculative correctness or a production-ready source update.
 For a prefill-convolution change, also require the 32K kernel activation: 576
 `gdn_conv_direct_kernel`, 16 `ple_conv_kernel`, no prefill `im2col`, and the
 matching concat tails, plus the ordinary-gateway 128K ABBA inside the 5% gate.
-The r95 record's 731.40/739.41 versus 719.13 is the current example.
+The r96 record's 740.42/750.71 versus 719.13 is the current example. For a
+runtime change, also verify the hash-pinned locks: rebuild the runtime twice
+without cache, compare the installed site-packages payload (`find` plus
+`sha256sum`), and confirm a deliberately corrupted hash fails. Image IDs remain
+build-instance metadata; compare content, not IDs.
 
 For a separate cross-build logit comparison, repeat the unchanged baseline
 in independent processes first. A fixed sampler seed does not establish

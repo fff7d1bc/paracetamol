@@ -25,8 +25,12 @@ follow-up, resolved later by the [r95 cut](qwen4exp-ple-im2col-fusion-2026-12-05
 
 The r94 image uses the r90 Ubuntu base and the same ROCm 10.2.0/compiler
 versions. Its runtime image is the current local `98ce94b9` build; the r90
-record's runtime was `522ee3...`. The runtime identity is recorded because a
-rebuilt runtime changed the upstream conv cost in the diagnostic controls.
+record's runtime was `522ee3...`. The runtime identity is recorded because the
+diagnostic controls used a rebuilt `612376...` runtime. The 2026-12-06 pin
+audit found the two images have identical installed ROCm payloads; only
+build-time pip metadata and bytecode differed, so the runtime content cannot
+explain the cross-runtime performance difference. See the
+[runtime pin record](rocm-runtime-pin-2026-12-06.md).
 
 ## Diagnosis
 
@@ -117,9 +121,10 @@ application image identity is r94.
   now installed and verified, and `engine-smoke` passes; the `short` failure is
   retained.
 - The diagnostic new runtime (`612376f970f8`) was faster for r89 and slower
-  for r90; it is not the accepted runtime for this cut. A runtime-pin
-  follow-up should settle the whl-next/Ubuntu rebuild drift before it becomes
-  a release input.
+  for r90; it is not the accepted runtime for this cut. The 2026-12-06 audit
+  found its installed payload identical to `98ce94b9`; the difference was pip
+  metadata and bytecode, not ROCm content. The runtime is now hash-pinned; see
+  the [runtime pin record](rocm-runtime-pin-2026-12-06.md).
 - The gather adds a small state copy; it is part of the measured r94 result,
   not a separate optimization.
 

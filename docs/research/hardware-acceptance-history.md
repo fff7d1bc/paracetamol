@@ -7339,3 +7339,22 @@ r89 719.13 baseline (+2.26%, PASS). Lifecycle, coding, Qwen4 and DFlash2 were
 not rerun for this cut; their r94 outcomes remain recorded. The
 [fix record](qwen4exp-ple-im2col-fusion-2026-12-05.md) owns the identities,
 measurements and evidence.
+
+## ROCm runtime hash pin (2026-12-06)
+
+Bounded `gfx1151` run for the r96 build on the hash-pinned runtime `r2`. The
+audit found the accepted `98ce94b9` runtime and the diagnostic `612376f9`
+rebuild have identical installed package payloads; only build-time pip
+metadata and bytecode differed, so the runtime content cannot explain a
+cross-runtime performance difference. The runtime and devel installs now use
+hash-pinned locks with `pip --require-hashes`, so a changed or missing wheel
+fails the build. The runtime is `runtime-ubuntu26.04-rocm10.2-r2` =
+`sha256:2c954003...`; the image is `llama-cpp-...-74e7f44-r96` =
+`sha256:f390da25...` on the unchanged source tree `1fefe6e5...`. Three runtime
+builds produced the same installed payload manifest `9d6db1d4...` with no
+bytecode; a deliberately corrupted hash failed closed. The r96 32K trace shows
+576 GDN and 16 PLE direct calls with no prefill `im2col`; plain `perf-128k`
+measures 740.42 and 750.71 pp/s (mean 745.57) against the r89 719.13 baseline
+(+3.68%, PASS); plain `short` passes 12/12. Lifecycle, Qwen4 and DFlash2 were
+not rerun. The [runtime pin record](rocm-runtime-pin-2026-12-06.md) owns the
+identities and evidence.

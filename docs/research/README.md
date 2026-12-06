@@ -75,6 +75,9 @@ without the relevant acceptance checks.
 - [Qwen4exp PLE im2col fusion, 2026-12-05](qwen4exp-ple-im2col-fusion-2026-12-05.md)
   records the r95 matcher for the #33380 im2col graph, the 16-call PLE
   activation, the bit-exact native cases and the 128K +2.26% result.
+- [ROCm runtime hash pin, 2026-12-06](rocm-runtime-pin-2026-12-06.md)
+  records the wheel-hash locks, the deterministic runtime payload check, the
+  corrected runtime-confound finding and the r96 acceptance.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.

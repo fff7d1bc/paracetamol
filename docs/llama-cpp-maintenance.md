@@ -223,13 +223,13 @@ matched workload and does not compound the earlier prefill percentage. The
 2026-11-22 r79 refresh is another separate bounded comparison and does not
 compound these historical figures.
 
-The 2026-12-05 r95 cut is the current accepted prefill tuple. It gathers the
-non-replay conv state before the history store and follows the r90 im2col PLE
-graph, restoring both direct matchers. The 32K activation check must show 576
-`gdn_conv_direct_kernel`, 16 `ple_conv_kernel` and no prefill `im2col`, with
-their concat tails; the ordinary-gateway 128K `perf-128k` measured 731.40 and
-739.41 pp/s (mean 735.41) vs 719.13 on r89 (+2.26%, PASS). The r94 cut remains
-historical; the r83 128K anchor is not moved.
+The 2026-12-06 r96 cut is the current accepted prefill tuple. It builds the
+r95 PLE im2col matcher and the r94 GDN gather on the hash-pinned runtime `r2`.
+The 32K activation check must show 576 `gdn_conv_direct_kernel`, 16
+`ple_conv_kernel` and no prefill `im2col`, with their concat tails; the
+ordinary-gateway 128K `perf-128k` measured 740.42 and 750.71 pp/s (mean 745.57)
+vs 719.13 on r89 (+3.68%, PASS). The r95 and r94 cuts remain historical; the
+r83 128K anchor is not moved.
 
 The following distinctions matter for the next investigation:
 
