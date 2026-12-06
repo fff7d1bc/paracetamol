@@ -21,8 +21,11 @@ combined image:
    decode has no `GET_ROWS` node for the recurrent state; the state is an
    in-place view of the ssm cache row. The matcher now accepts the gather-less
    state and the existing fused kernel takes one `state_in` pointer. The
-   get_rows path is unchanged. 35 of 36 GDN layers per decode step fuse; the
-   first GDN layer of each step still runs the upstream chain (open).
+   get_rows path is unchanged. In the traced window the first of eight decode
+   passes runs the upstream chain for all 36 layers; each of the next seven
+   passes fuses 35 of 36 layers (the first GDN layer of the pass stays
+   upstream), 245 of 288 layer-slots aggregate. The first pass and the first
+   layer of each later pass remain open.
 2. **Q8 matvec epilogue and prefetch** (`hip-qwen4exp-pipeline.patch`). The
    hinted Q8 `hc_*_down` matvec folds the exact `0.25 * x` scale and the
    following SiLU into its epilogue, removing 97 scale and 97 silu launches
@@ -83,16 +86,25 @@ retained in the private evidence.
 
 ## Kernel corroboration
 
-- GDN decode: 245 fused calls in 7 decode steps (35/token); fused kernel
-  25.07 us + norm 1.41 us per layer; the GDN family drops 1.693 -> 0.946
-  ms/token GPU and ~315 launches/token disappear. Native QWEN_GDN_DECODE
-  exercises 60 fused launches in the positive cases.
-- Q8: 97 scale + 97 silu launches/token removed; decode kernels 3,132 ->
-  2,937/token; same-image server `predicted_ms` 342.6 -> 337.4 (0.65
-  ms/token, 1.9%) in the matched 32K trace.
+An independent audit corrected an earlier seven-pass/eight-pass normalization
+error in this section; the values below are the corrected ones.
+
+- GDN decode: 245 fused calls in the seven fused passes (35/pass) out of 288
+  layer-slots in the eight-pass window; fused kernel 25.07 us + norm 1.41 us
+  per layer. The GDN family falls from 1.693 ms/token at r96 to ~1.157
+  ms/token per generated token when the unfused first pass is included
+  (~-0.54 ms/token, ~32%); the seven fused passes alone are 1.081 ms/token.
+  The matched family rows fall 2,891 -> 949 calls (~277/pass); the
+  whole-window kernel delta is ~246/pass. Native QWEN_GDN_DECODE exercises 60
+  fused launches in the positive cases.
+- Q8: the E fold removes 97 `scale_f32` and 97 `silu` launches per pass; the
+  whole-window decode kernel count falls 21,921 -> 20,559 (2,740 -> 2,570 per
+  generated token, ~170 fewer net after the eight-pass normalization).
+  Same-image server `predicted_ms` 342.6 -> 337.4 (-5.24 ms over eight tokens
+  = 0.65 ms/token, 1.53%) in the matched 32K trace.
 - HC prefill: 1,488 calls at 32K; 2,186.5 -> 1,518.9 us/call (-30.5%),
-  123.7 -> 179.0 GB/s, total 3.253 -> 2.260 s (-0.99 s, 2.35% of the 42.16 s
-  prompt).
+  123.7 -> 179.0 GB/s, total 3.253 -> 2.260 s (-0.99 s, 2.49% of that trace's
+  own 39.89 s prompt; 2.35% against the r96 42.16 s prompt).
 - A combined r97 trace confirms all three paths fire together (GDN decode,
   Q8 `<16,4>` prefetch variants, HC inject; 2,326 launches/token). That trace
   used a 14K-token prompt, so it is a path census, not a timing comparison.
@@ -105,8 +117,9 @@ retained in the private evidence.
 - The Q8 coalescing variant regressed `hc_down` by 32.7% and is opt-in off in
   the accepted patch.
 - The Waves/occupancy Q8 variant was not attempted in the timebox.
-- The first GDN layer per decode step still runs the 12-kernel chain; the cause
-  was not pinned. The remaining GDN opportunity is bounded by that one layer.
+- The first decode pass and the first GDN layer of each later pass still run
+  the 12-kernel chain; the cause was not pinned. The remaining GDN opportunity
+  is bounded by those slots.
 
 ## Limitations
 
