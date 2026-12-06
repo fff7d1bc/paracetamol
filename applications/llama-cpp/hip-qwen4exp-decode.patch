@@ -17,7 +17,7 @@ The scalar softplus expression must also match upstream unary.cu: retain
 log1pf(expf(x)) rather than rounding 1 + expf(x) before taking logf.
 
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 3a8337623..db30b906f 100644
+index 73d649886..0f7b74ba1 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
 @@ -419,7 +419,7 @@ static bool ggml_cuda_should_fuse_rms_norm_mul_rope(const ggml_tensor * rms_norm
@@ -38,7 +38,7 @@ index 3a8337623..db30b906f 100644
          !std::equal(expected_ne.begin(), expected_ne.end(), dst->ne) ||
          dst->nb[0] != ggml_type_size(GGML_TYPE_F32) || dst->nb[1] != (size_t) ggml_row_size(GGML_TYPE_F32, D)) {
          return 0;
-@@ -521,6 +521,335 @@ static int ggml_cuda_try_gdn_cache_fusion(
+@@ -521,6 +521,369 @@ static int ggml_cuda_try_gdn_cache_fusion(
      return skip;
  }
  
@@ -93,6 +93,14 @@ index 3a8337623..db30b906f 100644
 +            ++j;
 +            continue;
 +        }
++        if (found == 1 && t->op != GGML_OP_GET_ROWS) {
++            // The in-place decode path builds no gather: the state is the cache row itself.
++            // Accept the missing GET_ROWS and test this node against SSM_CONV instead.
++            n[1]   = nullptr;
++            idx[1] = -1;
++            found  = 2;
++            continue;
++        }
 +        if (found == 4 || found == 5) {
 +            const int iqk = found - 4;
 +            if (t->op == GGML_OP_RMS_NORM && t->src[1] == nullptr) {
@@ -135,6 +143,9 @@ index 3a8337623..db30b906f 100644
 +        return 0;
 +    }
 +    for (int k = 0; k < n_ops; ++k) {
++        if (n[k] == nullptr) {
++            continue;
++        }
 +        if (k != 0 && k != 11 && k != 13 && (n[k]->flags & GGML_TENSOR_FLAG_OUTPUT)) {
 +            return 0;
 +        }
@@ -231,21 +242,41 @@ index 3a8337623..db30b906f 100644
 +        return 0;
 +    }
 +
-+    // gated_delta_net(q, k, v, gate, beta, state) with the state gathered from the cache by get_rows
++    // gated_delta_net(q, k, v, gate, beta, state). The recurrence state is either gathered
++    // from the cache by get_rows or, in place, the same cache row exposed as a 4D view.
 +    if (gdn->src[0] != qk_scale[0] || gdn->src[1] != qk_scale[1] || !is_view_of(gdn->src[3], mul_a, 0) ||
 +        !is_view_of(gdn->src[4], sigmoid, 0) || gdn->src[3]->ne[0] != 1 || ggml_nelements(gdn->src[3]) != H_v ||
-+        ggml_nelements(gdn->src[4]) != H_v || !is_view_of(gdn->src[5], get_rows, 0) ||
-+        ggml_nelements(get_rows) != S * S * H_v) {
++        ggml_nelements(gdn->src[4]) != H_v) {
 +        return 0;
 +    }
-+    {
-+        const ggml_tensor * cache = get_rows->src[0];
-+        const ggml_tensor * ids   = get_rows->src[1];
-+        if (cache->type != GGML_TYPE_F32 || cache->ne[0] != S * S * H_v || cache->nb[0] != sizeof(float) ||
-+            cache->nb[1] < S * S * H_v * sizeof(float) || cache->nb[1] % sizeof(float) != 0 ||
-+            ids->type != GGML_TYPE_I32 || ggml_nelements(ids) != 1) {
++    const ggml_tensor * state_view = gdn->src[5];
++    const ggml_tensor * state_ids  = get_rows ? get_rows->src[1] : nullptr;
++    const ggml_tensor * cache      = nullptr;
++    const float *       state_in   = nullptr;
++    if (get_rows) {
++        if (!is_view_of(state_view, get_rows, 0) || ggml_nelements(get_rows) != S * S * H_v) {
 +            return 0;
 +        }
++        cache = get_rows->src[0];
++        if (cache->type != GGML_TYPE_F32 || cache->ne[0] != S * S * H_v || cache->nb[0] != sizeof(float) ||
++            cache->nb[1] < S * S * H_v * sizeof(float) || cache->nb[1] % sizeof(float) != 0 ||
++            state_ids->type != GGML_TYPE_I32 || ggml_nelements(state_ids) != 1) {
++            return 0;
++        }
++    } else {
++        // get_rs_in_place() makes build_rs return the cache row itself, so the state read and
++        // the state store below touch the same row. Each thread reads its shard cells before
++        // it writes them, so the overlap is exact.
++        cache = state_view->view_src;
++        if (state_view->op != GGML_OP_RESHAPE || state_view->type != GGML_TYPE_F32 || cache == nullptr ||
++            cache->type != GGML_TYPE_F32 || state_view->ne[0] != S || state_view->ne[1] != S ||
++            state_view->ne[2] != H_v || state_view->ne[3] != 1 || !ggml_is_contiguous(state_view) ||
++            cache->ne[0] < S * S * H_v || cache->nb[0] != sizeof(float) ||
++            cache->nb[1] < S * S * H_v * sizeof(float) || cache->nb[1] % sizeof(float) != 0 ||
++            state_view->view_offs % cache->nb[1] != 0 || (aliases && state_view->data == nullptr)) {
++            return 0;
++        }
++        state_in = (const float *) state_view->data;
 +    }
 +
 +    // new state -> cache (same check as the standalone gated_delta_net + cpy fusion)
@@ -279,7 +310,6 @@ index 3a8337623..db30b906f 100644
 +        }
 +        const auto * conv_out  = cpy_conv->src[1];
 +        const auto * state_out = n[11]->src[1];
-+        const auto * cache     = get_rows->src[0];
 +        auto         overlaps  = [](const ggml_tensor * a, const ggml_tensor * b) {
 +            if (!a->data || !b->data) {
 +                return false;
@@ -295,7 +325,10 @@ index 3a8337623..db30b906f 100644
 +        // through several such views, none of which is an additional read.
 +        for (const auto * src : std::initializer_list<const ggml_tensor *>{
 +                 conv_state, qkv_t, ssm_conv->src[1], add->src[0], add->src[1], mul_a->src[1], sigmoid->src[0], cache,
-+                 get_rows->src[1], mul_w->src[1] }) {
++                 state_ids, mul_w->src[1] }) {
++            if (src == nullptr) {
++                continue;
++            }
 +            if (overlaps(conv_out, src)) {
 +                return 0;
 +            }
@@ -333,9 +366,10 @@ index 3a8337623..db30b906f 100644
 +        args.qk_scale_add[0] = ggml_get_op_params_f32(qk_scale[0], 1);
 +        args.qk_scale_add[1] = ggml_get_op_params_f32(qk_scale[1], 1);
 +    }
-+    args.state_cache      = (const float *) get_rows->src[0]->data;
-+    args.state_ids        = (const int32_t *) get_rows->src[1]->data;
-+    args.state_row_stride = get_rows->src[0]->nb[1] / sizeof(float);
++    args.state_in         = state_in;
++    args.state_cache      = get_rows ? (const float *) cache->data : nullptr;
++    args.state_ids        = get_rows ? (const int32_t *) state_ids->data : nullptr;
++    args.state_row_stride = get_rows ? cache->nb[1] / sizeof(float) : 0;
 +    args.state_out        = state_cpy.data;
 +    args.scale            = 1.0f / sqrtf((float) S);
 +    args.norm_w           = (const float *) mul_w->src[1]->data;
@@ -374,7 +408,7 @@ index 3a8337623..db30b906f 100644
  // match ssm_scan + the strided cpy that scatters its state snapshots into the cache, so the kernel writes them and skips the cpy
  static int ggml_cuda_try_ssm_scan_cache_fusion(
          const ggml_cgraph * cgraph, int node_idx, ggml_cuda_ssm_scan_fused_cache & fused_state_cpy) {
-@@ -1979,6 +2308,14 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -1979,6 +2342,14 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
      ggml_tensor * node = cgraph->nodes[i];
  
  #if defined(GGML_USE_HIP)
@@ -389,7 +423,7 @@ index 3a8337623..db30b906f 100644
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_MMV_GROUP") && node->op == GGML_OP_MUL_MAT) {
          ggml_tensor * nodes[4];
          int outputs[4], count = 0, end = i;
-@@ -1998,6 +2335,12 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -1998,6 +2369,12 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
      }
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) {
          qwen_hc_match hc;
@@ -402,7 +436,7 @@ index 3a8337623..db30b906f 100644
          if (qwen_hc_inject_match_at(cgraph, i, hc, true)) {
              qwen_hc_combine_norm(*cuda_ctx, hc);
              return 4;
-@@ -2566,6 +2909,23 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -2566,6 +2943,23 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
  
  void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, ggml_backend_graph_optimize_params * params) {
  #if defined(GGML_USE_HIP)
@@ -426,7 +460,7 @@ index 3a8337623..db30b906f 100644
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_NARROW_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
          ggml_cuda_norm_gated_match norm;
          int skip = ggml_cuda_norm_gated_match_at(cgraph, i, norm);
-@@ -2580,6 +2940,11 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+@@ -2580,6 +2974,11 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
      }
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
          qwen_hc_match hc;
@@ -439,7 +473,7 @@ index 3a8337623..db30b906f 100644
              for (const auto * input : std::initializer_list<const ggml_tensor *>{hc.post->src[0], hc.post->src[1],
                      hc.post->src[2], hc.gamma, hc.post, hc.norm, hc.inject->src[0]}) {
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cu b/ggml/src/ggml-cuda/gated_delta_net.cu
-index 830400cd4..20c8c9e7a 100644
+index 830400cd4..567b5f347 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cu
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cu
 @@ -3,6 +3,7 @@
@@ -450,7 +484,7 @@ index 830400cd4..20c8c9e7a 100644
  
  #if defined(GGML_USE_HIP) && (defined(RDNA3) || defined(RDNA4))
  template <int mask>
-@@ -755,3 +756,193 @@ void ggml_cuda_op_gated_delta_net_fused_cache(
+@@ -755,3 +756,194 @@ void ggml_cuda_op_gated_delta_net_fused_cache(
          ggml_backend_cuda_context & ctx, ggml_tensor * dst, ggml_cuda_gated_delta_net_fused_cache cache) {
      ggml_cuda_op_gated_delta_net_impl(ctx, dst, &cache);
  }
@@ -567,8 +601,9 @@ index 830400cd4..20c8c9e7a 100644
 +    {
 +        const int     local = lane % lanes_per_col;
 +        const int     col   = col_base + warp * 4 + lane / lanes_per_col;
-+        const float * state_in =
-+            args.state_cache + int64_t(args.state_ids[0]) * args.state_row_stride + int64_t(h) * S * S + col * S;
++        const float * state_in = (args.state_in ? args.state_in
++                                                : args.state_cache + int64_t(args.state_ids[0]) * args.state_row_stride) +
++                                 int64_t(h) * S * S + col * S;
 +        float shard[rows], kr[rows], qr[rows];
 +#pragma unroll
 +        for (int r = 0; r < rows; ++r) {
@@ -645,10 +680,10 @@ index 830400cd4..20c8c9e7a 100644
 +    ggml_cuda_kernel_launch(gdn_decode_norm_cuda<128>, norm_params, attn.get(), args.norm_w, args.out, args.eps_rms);
 +}
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cuh b/ggml/src/ggml-cuda/gated_delta_net.cuh
-index 97c3e0963..b3556e2d6 100644
+index 97c3e0963..a7bd02826 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cuh
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cuh
-@@ -1,6 +1,40 @@
+@@ -1,6 +1,41 @@
  #include "common.cuh"
  #include "ggml.h"
  
@@ -671,6 +706,7 @@ index 97c3e0963..b3556e2d6 100644
 +    float           qk_scale_mul[2] = { 0.0f, 0.0f };
 +    float           qk_scale_add[2] = { 0.0f, 0.0f };
 +    // recurrence
++    const float *   state_in = nullptr;  // in-place decode: [S, S, H_v] row the recurrence reads, overrides the cache lookup
 +    const float *   state_cache;  // [S*S*H_v, n_slots] cache, row = state_ids[0] (transposed per head: [col][row])
 +    const int32_t * state_ids;
 +    int64_t         state_row_stride;
@@ -854,7 +890,7 @@ index 4de509dfa..b457c9e41 100644
  bool qwen_hc_inject_match_at(const ggml_cgraph * graph, int index, qwen_hc_match & match, bool aliases);
  void qwen_hc_combine_norm(ggml_backend_cuda_context & ctx, const qwen_hc_match & match);
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index b1f7c16fe..e8939a395 100644
+index cd05358a8..70cf34956 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
 @@ -12202,11 +12202,12 @@ struct test_falcon : public test_llm {
@@ -891,29 +927,32 @@ index b1f7c16fe..e8939a395 100644
          auto * z = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cols, rows);
          auto branch = [&](bool marked) {
              auto * norm = ggml_rms_norm(ctx, x, 1e-6f);
-@@ -12288,13 +12300,152 @@ struct test_qwen_ple_conv : public test_case {
+@@ -12286,13 +12298,163 @@ struct test_qwen_ple_conv : public test_case {
      }
  };
  
 +struct test_qwen_gdn_decode : public test_case {
 +    int  key_heads, guard;
-+    bool materialized, inplace, reshaped;
++    bool materialized, inplace, reshaped, gathered;
 +
 +    // Guards cover exposed intermediates, a non-Qwen graph, an external
 +    // reader, a shifted state output, overwritten convolution history and
 +    // a misaligned norm weight that requires upstream's scalar RMS path.
 +    // Each must fall back while still producing the same result. Reshaped
 +    // cache roots reproduce the model's metadata views without adding reads.
-+    test_qwen_gdn_decode(int key_heads, int guard, bool materialized, bool inplace, bool reshaped) :
++    // gathered = false covers the in-place decode state, which the model reads
++    // as a plain view of the cache row instead of a get_rows result.
++    test_qwen_gdn_decode(int key_heads, int guard, bool materialized, bool inplace, bool reshaped, bool gathered = true) :
 +        key_heads(key_heads),
 +        guard(guard),
 +        materialized(materialized),
 +        inplace(inplace),
-+        reshaped(reshaped) {}
++        reshaped(reshaped),
++        gathered(gathered) {}
 +
 +    std::string op_desc(ggml_tensor *) override { return "QWEN_GDN_DECODE"; }
 +
-+    std::string vars() override { return VARS_TO_STR5(key_heads, guard, materialized, inplace, reshaped); }
++    std::string vars() override { return VARS_TO_STR6(key_heads, guard, materialized, inplace, reshaped, gathered); }
 +
 +    bool run_whole_graph() override { return true; }
 +
@@ -987,9 +1026,17 @@ index b1f7c16fe..e8939a395 100644
 +            }
 +            auto * conv_copy = ggml_cpy(ctx, tail, conv_dst);
 +            ggml_build_forward_expand(gf, conv_copy);
-+            auto * state = ggml_get_rows(ctx, reshaped ? ggml_reshape_2d(ctx, input_cache, D, 2) : input_cache, ids);
-+            ggml_build_forward_expand(gf, state);
-+            state       = ggml_reshape_4d(ctx, state, S, S, H, 1);
++            ggml_tensor * state = nullptr;
++            if (gathered) {
++                state = ggml_get_rows(ctx, reshaped ? ggml_reshape_2d(ctx, input_cache, D, 2) : input_cache, ids);
++                ggml_build_forward_expand(gf, state);
++                state = ggml_reshape_4d(ctx, state, S, S, H, 1);
++            } else {
++                // in-place decode: build_rs exposes the cache row as a 2D view
++                ggml_tensor * row = ggml_view_2d(ctx, input_cache, D, 1, input_cache->nb[1], 0);
++                ggml_build_forward_expand(gf, row);
++                state = ggml_reshape_4d(ctx, row, S, S, H, 1);
++            }
 +            auto * silu = ggml_silu(ctx, ggml_ssm_conv(ctx, cc, taps));
 +            auto   view = [&](int heads, int start) {
 +                return ggml_view_4d(ctx, silu, S, heads, 1, 1, S * sizeof(float), C * sizeof(float), C * sizeof(float),
@@ -1049,7 +1096,7 @@ index b1f7c16fe..e8939a395 100644
      bool run_whole_graph() override { return true; }
      double max_nmse_err() override { return 0; }
      double err(const float * actual, const float *, size_t n) override {
-@@ -12306,8 +12457,15 @@ struct test_qwen_hc_norm : public test_case {
+@@ -12304,8 +12466,15 @@ struct test_qwen_hc_norm : public test_case {
          auto * res = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, embd, 4, tokens);
          auto * weights = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 4, tokens);
          auto * gamma = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, embd, 4);
@@ -1066,7 +1113,7 @@ index b1f7c16fe..e8939a395 100644
              if (marked) ggml_set_name(post, "qwen4exp_hc_combine");
              auto * norm = ggml_rms_norm(ctx, post, 1e-6f);
              auto * result = ggml_mul(ctx, norm, gamma);
-@@ -12326,10 +12484,10 @@ struct test_qwen_hc_norm : public test_case {
+@@ -12324,10 +12493,10 @@ struct test_qwen_hc_norm : public test_case {
  
  struct test_qwen_hc_inject : public test_case {
      int embd, tokens;
@@ -1081,7 +1128,7 @@ index b1f7c16fe..e8939a395 100644
      bool run_whole_graph() override { return true; }
      double max_nmse_err() override { return 1e-10; }
      double err(const float * a,const float * b,size_t n) override {
-@@ -12348,7 +12506,8 @@ struct test_qwen_hc_inject : public test_case {
+@@ -12346,7 +12515,8 @@ struct test_qwen_hc_inject : public test_case {
          auto * gamma=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,embd,4);
          auto * projection=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,embd*4,4);
          auto branch=[&](bool marked) {
@@ -1091,7 +1138,7 @@ index b1f7c16fe..e8939a395 100644
              if (marked) ggml_set_name(post,"qwen4exp_hc_combine");
              auto * rms=ggml_rms_norm(ctx,post,1e-6f);
              auto * norm=ggml_mul(ctx,rms,gamma);
-@@ -16445,18 +16604,36 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -16443,18 +16613,42 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
      for (int tokens : {1, 255, 256, 257, 512, 2048}) {
          test_cases.emplace_back(new test_qwen_gdn_conv(512, tokens, 3));
      }
@@ -1110,6 +1157,12 @@ index b1f7c16fe..e8939a395 100644
 +        for (int guard : {0,1,2,3,4,5,6}) for (bool materialized : {false,true}) for (bool inplace : {false,true}) for (bool reshaped : {false,true}) {
 +            if (guard == 4 && !inplace) continue;
 +            test_cases.emplace_back(new test_qwen_gdn_decode(keys,guard,materialized,inplace,reshaped));
++        }
++        // gather-less state: the model's in-place layout needs a 2D cache root.
++        // A shifted state store (guard 4) has no meaning there: the read and the
++        // store would overlap by one element, which no in-place decode does.
++        for (int guard : {0,1,2,3,5,6}) for (bool materialized : {false,true}) for (bool inplace : {false,true}) {
++            test_cases.emplace_back(new test_qwen_gdn_decode(keys,guard,materialized,inplace,false,false));
 +        }
 +    }
      for (int embd : {1024, 2560, 3072}) {

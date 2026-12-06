@@ -223,18 +223,25 @@ matched workload and does not compound the earlier prefill percentage. The
 2026-11-22 r79 refresh is another separate bounded comparison and does not
 compound these historical figures.
 
-The 2026-12-06 r96 cut is the current accepted prefill tuple. It builds the
-r95 PLE im2col matcher and the r94 GDN gather on the hash-pinned runtime `r2`.
-The 32K activation check must show 576 `gdn_conv_direct_kernel`, 16
-`ple_conv_kernel` and no prefill `im2col`, with their concat tails; the
-ordinary-gateway 128K `perf-128k` measured 740.42 and 750.71 pp/s (mean 745.57)
-vs 719.13 on r89 (+3.68%, PASS). The r95 and r94 cuts remain historical; the
-r83 128K anchor is not moved.
+The 2026-12-06 r97 cut is the current accepted tuple. It adds the GDN decode
+matcher repair, the Q8 epilogue/prefetch work and the HC prefill vectorization
+to the r96 runtime pin, r95 PLE im2col matcher and r94 GDN gather. The clean
+ordinary-gateway 128K `perf-128k` block measured 726.41 -> 751.14 pp/s and
+19.72 -> 20.38 tok/s (-3.29% and -3.24% time/token), PASS; a first block is
+retained as REVIEW because the baseline's own prefill spread was 6.67% (its
+generation effect was -4.50% time/token). The r96 cut (740.42 and 750.71 pp/s
+vs 719.13, +3.68%) remains the prior accepted prefill tuple; the r95 and r94
+cuts remain historical; the r83 128K anchor is not moved. The
+[decode optimization record](research/qwen4exp-decode-optimization-2026-12-06.md)
+owns the identities and evidence.
 
 The following distinctions matter for the next investigation:
 
 | Area | Established result | What remains open |
 | --- | --- | --- |
+| GDN decode fusion | The r97 repair fuses 35 of 36 GDN layers per decode step; QWEN_GDN_DECODE is zero-diff in 380 cases and the family drops 1.693 -> 0.946 ms/token GPU. | The first GDN layer of each step still runs the 12-kernel chain; the cause is not pinned, so the remaining gain is bounded by that layer. |
+| Q8 matvec | The r97 epilogue fold removes 194 launches/token and the prefetch floor is neutral-to-positive; QWEN_Q8_MMV/GROUP stay zero-diff (26/12, including new epilogue cases). | The coalesced-store variant regressed `hc_down` by 32.7% and stays opt-in off; the Waves/occupancy variant was not attempted. |
+| HC prefill inject | The r97 float4 streaming takes the kernel from 2,186.5 -> 1,518.9 us/call (-30.5%, 179 GB/s) at 32K; the norm output stays bit-identical. | The launch-bounds, `__restrict__` and shared-partial items are blocked by the decode patch's pre-image; a patch-order restructure could revisit them. |
 | HIP MMQ sums | Upstream's corrected Q8_1 auxiliary sums are accepted in r83. The former compatibility patch was retired after the refresh reproduced the frozen replay effect without it and the pin no longer preserved the fixture. | No incorrect upstream arithmetic was demonstrated. The scoped no-thinking limitation is a numerical-trajectory near-tie, not a general accuracy verdict. |
 | No-thinking terminal tag | The **plain** completed-tool-call replay with thinking off can append `</think>` and repeat the value (5/6 in the r83 fast gate); DFlash2 passed 12/12. The content is still correct and terminates naturally; this is a scoped acceptance, not a general no-thinking quality claim. | Revisit if upstream changes the QSA/speculative path or a new structural symptom appears. Do not use the limitation to excuse a new failure in another route. |
 | DFlash2 prefill | r83 was about 4-5% below the r81 fast-mode 32K prefill and 4.8% at 100K (pp/s); plain 32K was flat. The r86 replay layout fused eligible shapes; the r87 sequence-aware layout covers the managed four-sequence `nseq=4 ntok=512` batches. The clean block measured prompt processing 695.00 -> 732.51 tok/s (-5.12% time/token), generation 29.65 -> 29.76 tok/s (-0.38% time/token, within 5%); the overall comparison is REVIEW from the short decode sample, so r83 remains the 128K anchor. | The normal concat-tail path (plain) remains single-sequence; a direct p1/p4 probe measured about 2% headroom inside the host drift, so a sequence-aware tail writer was not implemented. The tiled-GDN and pending-store attempts remain no-gain. |

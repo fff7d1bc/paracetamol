@@ -7358,3 +7358,20 @@ measures 740.42 and 750.71 pp/s (mean 745.57) against the r89 719.13 baseline
 (+3.68%, PASS); plain `short` passes 12/12. Lifecycle, Qwen4 and DFlash2 were
 not rerun. The [runtime pin record](rocm-runtime-pin-2026-12-06.md) owns the
 identities and evidence.
+
+## Qwen3.8 Flash-Next decode and HC prefill stack (2026-12-06)
+
+Bounded `gfx1151` run for the r97 build on the r96 runtime/content tuple. The
+image is `llama-cpp-...-74e7f44-r97` = `sha256:e35f9fe4...` on patched source
+tree `d6364b80...`; the prior image is r96 (`sha256:f390da25...`, tree
+`1fefe6e5...`). The combined stack repairs the GDN decode matcher (35 of 36
+layers fused), folds the HC down scale+SiLU into the Q8 matvec epilogue and
+widens its prefetch, and vectorizes the HC prefill inject. Native groups:
+QWEN_Q8_MMV 26/26 and QWEN_Q8_GROUP 12/12 (zero-diff), QWEN_GDN_DECODE
+380/380 (120 new gather-less cases) and QWEN_GDN_CONV 8/8, HC norm/gate/inject
+46 cases. The clean 128K `perf-128k` block measured 726.41 -> 751.14 pp/s and
+19.72 -> 20.38 tok/s (-3.29%/-3.24% time/token, PASS); a first block is
+retained as REVIEW because the baseline's own prefill spread was 6.67% (the
+generation effect was -4.50% time/token). Plain `short` passes. The
+[decode optimization record](qwen4exp-decode-optimization-2026-12-06.md) owns
+the identities, traces and evidence.

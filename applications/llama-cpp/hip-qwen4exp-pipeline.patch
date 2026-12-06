@@ -205,7 +205,7 @@ index 0000000..3ed9084
 +    return x;
 +}
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 0a31c21..b803c13 100644
+index 0a31c21..9d9afb6 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
 @@ -8,6 +8,7 @@
@@ -231,7 +231,7 @@ index 0a31c21..b803c13 100644
  
  #include <cstring>
  #include <initializer_list>
-@@ -1952,6 +1961,15 @@ static int ggml_cuda_try_fuse_inkling2(ggml_backend_cuda_context * cuda_ctx, ggm
+@@ -1952,6 +1961,104 @@ static int ggml_cuda_try_fuse_inkling2(ggml_backend_cuda_context * cuda_ctx, ggm
      }
  }
  
@@ -244,10 +244,99 @@ index 0a31c21..b803c13 100644
 +}
 +#endif
 +
++#if defined(GGML_USE_HIP)
++// Variant E: hinted Q8 MUL_MAT -> SCALE(0.25, bias 0) -> SILU whose result is
++// the activation of the next hinted Q8 MUL_MAT. The matvec writes
++// silu(0.25f*sum) into the SILU tensor and both intermediate launches are
++// skipped, so every other reader of the MUL_MAT or of the SCALE result, any
++// output flag on the skipped nodes, and any shape mismatch reject the match.
++static int qwen_q8_epilogue_reader(const ggml_cgraph * cgraph, int from, const ggml_tensor * t) {
++    int found = -1;
++    for (int n = from; n < cgraph->n_nodes; ++n) {
++        const ggml_tensor * r = cgraph->nodes[n];
++        for (int s = 0; s < GGML_MAX_SRC; ++s) {
++            if (r->src[s] != t) {
++                continue;
++            }
++            if (found >= 0) {
++                return -2;
++            }
++            found = n;
++            break;
++        }
++    }
++    return found;
++}
++
++static int qwen_q8_epilogue_next(const ggml_cgraph * cgraph, int from) {
++    for (int n = from; n < cgraph->n_nodes; ++n) {
++        if (!ggml_cuda_is_view_or_noop(cgraph->nodes[n])) {
++            return n;
++        }
++    }
++    return -1;
++}
++
++// Returns the number of nodes to skip (through the SiLU) or 0. Fails closed.
++static int qwen_q8_epilogue_match_at(const ggml_cgraph * cgraph, int i, ggml_tensor *& silu_out) {
++    silu_out = nullptr;
++    const ggml_tensor * mm = cgraph->nodes[i];
++    if (mm->op != GGML_OP_MUL_MAT || mm->src[0] == nullptr || mm->src[1] == nullptr || mm->src[2] != nullptr ||
++        !(mm->flags & GGML_TENSOR_FLAG_COMPUTE) || (mm->flags & GGML_TENSOR_FLAG_OUTPUT) ||
++        ggml_get_op_params_i32(mm, 1) != GGML_HINT_QWEN4EXP_Q8_DECODE) {
++        return 0;
++    }
++    const int si = qwen_q8_epilogue_next(cgraph, i + 1);
++    if (si < 0) {
++        return 0;
++    }
++    const ggml_tensor * scale = cgraph->nodes[si];
++    float params[2] = { 0.0f, 0.0f };
++    if (scale->op != GGML_OP_SCALE || scale->src[0] != mm || scale->src[1] != nullptr ||
++        (scale->flags & GGML_TENSOR_FLAG_OUTPUT) || scale->type != GGML_TYPE_F32 ||
++        !ggml_is_contiguous(scale) || scale->ne[0] != mm->ne[0] || scale->ne[1] != mm->ne[1] ||
++        scale->ne[2] != 1 || scale->ne[3] != 1) {
++        return 0;
++    }
++    memcpy(params, scale->op_params, sizeof(params));
++    // 0.25 is exact in F32 and the reference kernel adds an exact 0 bias.
++    if (params[0] != 0.25f || params[1] != 0.0f) {
++        return 0;
++    }
++    const int ui = qwen_q8_epilogue_next(cgraph, si + 1);
++    if (ui < 0) {
++        return 0;
++    }
++    const ggml_tensor * silu = cgraph->nodes[ui];
++    if (silu->op != GGML_OP_UNARY || ggml_get_unary_op(silu) != GGML_UNARY_OP_SILU ||
++        silu->src[0] != scale || silu->src[1] != nullptr || (silu->flags & GGML_TENSOR_FLAG_OUTPUT) ||
++        silu->type != GGML_TYPE_F32 || !ggml_is_contiguous(silu) ||
++        silu->ne[0] != mm->ne[0] || silu->ne[1] != mm->ne[1] || silu->ne[2] != 1 || silu->ne[3] != 1) {
++        return 0;
++    }
++    // The two elided results must have no other reader; the SiLU result must
++    // feed exactly one hinted Q8 MUL_MAT, the chain the model builds.
++    if (qwen_q8_epilogue_reader(cgraph, i + 1, mm) != si || qwen_q8_epilogue_reader(cgraph, si + 1, scale) != ui) {
++        return 0;
++    }
++    const int consumer = qwen_q8_epilogue_reader(cgraph, ui + 1, silu);
++    if (consumer < 0) {
++        return 0;
++    }
++    const ggml_tensor * next = cgraph->nodes[consumer];
++    if (next->op != GGML_OP_MUL_MAT || next->src[1] != silu ||
++        ggml_get_op_params_i32(next, 1) != GGML_HINT_QWEN4EXP_Q8_DECODE) {
++        return 0;
++    }
++    silu_out = const_cast<ggml_tensor *>(silu);
++    return ui - i;
++}
++#endif
++
  // try and fuse nodes and return the number of nodes to skip
  int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
      if (int n = ggml_cuda_try_fuse_inkling2(cuda_ctx, cgraph, i)) {
-@@ -1960,6 +1978,70 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -1960,6 +2067,83 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
  
      ggml_tensor * node = cgraph->nodes[i];
  
@@ -267,6 +356,19 @@ index 0a31c21..b803c13 100644
 +        if (count >= 2 && !glu_next && ggml_cuda_check_fusion_memory_ranges(cgraph,i,end-i+1,outputs,count)) {
 +            ggml_cuda_qwen4exp_q8_group(*cuda_ctx,nodes,count);
 +            return end-i;
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_Q8_EPILOGUE") && node->op == GGML_OP_MUL_MAT) {
++        ggml_tensor * silu = nullptr;
++        const int skip = qwen_q8_epilogue_match_at(cgraph, i, silu);
++        if (skip) {
++            const int silu_idx = i + skip;
++            // One output: the SiLU tensor. Inputs of the elided nodes may not
++            // alias it unless they are produced inside the skipped range.
++            if (ggml_cuda_check_fusion_memory_ranges(cgraph, i, skip + 1, &silu_idx, 1) &&
++                    ggml_cuda_qwen4exp_q8_matvec_epilogue(*cuda_ctx, node->src[0], node->src[1], node, silu)) {
++                return skip;
++            }
 +        }
 +    }
 +    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) {
@@ -318,7 +420,7 @@ index 0a31c21..b803c13 100644
      // a scaled matmul only takes part in the gate/up/GLU fusion, which passes its weight scale on
      const bool scaled_mm = (node->op == GGML_OP_MUL_MAT || node->op == GGML_OP_MUL_MAT_ID) && ggml_get_src_scale(node, 0);
  
-@@ -2483,6 +2565,54 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -2483,6 +2667,65 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
  }
  
  void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, ggml_backend_graph_optimize_params * params) {
@@ -358,6 +460,17 @@ index 0a31c21..b803c13 100644
 +                auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
 +                params->add_alloc_dep(params->user_data, root, conv.out);
 +            }
++        }
++    }
++    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_Q8_EPILOGUE")) for (int i = 0; i < cgraph->n_nodes; ++i) {
++        ggml_tensor * silu = nullptr;
++        if (!qwen_q8_epilogue_match_at(cgraph, i, silu)) continue;
++        // The elided MUL_MAT/SCALE outputs never execute; the epilogue writes
++        // the SiLU tensor, so its weight and activation inputs stay alive until
++        // that write. Matching must work before allocation (no tensor data).
++        for (const auto * input : {cgraph->nodes[i]->src[0], cgraph->nodes[i]->src[1]}) {
++            auto * root = const_cast<ggml_tensor *>(input->view_src ? input->view_src : input);
++            params->add_alloc_dep(params->user_data, root, silu);
 +        }
 +    }
 +    if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_GDN_CONV")) for (int i = 0; i < cgraph->n_nodes; ++i) {
@@ -1299,10 +1412,10 @@ index 0000000..cb7979d
 +void ggml_cuda_ple_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_ple_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cu b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 new file mode 100644
-index 0000000..acc683e
+index 0000000..e6d61c1
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cu
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,215 @@
 +#include "qwen4exp-hc.cuh"
 +#include "ggml-backend-impl.h"
 +
@@ -1367,17 +1480,22 @@ index 0000000..acc683e
 +        float values[4][4]={};
 +#pragma unroll
 +        for (int group=0;group<4;++group) {
-+            float sum=0;
-+#pragma unroll
-+            for (int k=0;k<4;++k) {
-+                const int col=4*(tid+group*256)+k;
-+                if (col<embd) {
-+                    float v=x[int64_t(token)*embd+col]*w;
-+                    v+=residual[row*embd+col];
-+                    post[row*embd+col]=v;
-+                    values[group][k]=v;
-+                }
++            const int col4=4*(tid+group*256);
++            if (col4<embd) {
++                // embd % 4 == 0 is a matcher precondition, so the four columns a
++                // group covers are either all inside the row or all outside it.
++                const float4 xv=*reinterpret_cast<const float4 *>(x+int64_t(token)*embd+col4);
++                const float4 rv=*reinterpret_cast<const float4 *>(residual+row*embd+col4);
++                float4 comb;
++                comb.x=xv.x*w; comb.x+=rv.x;
++                comb.y=xv.y*w; comb.y+=rv.y;
++                comb.z=xv.z*w; comb.z+=rv.z;
++                comb.w=xv.w*w; comb.w+=rv.w;
++                *reinterpret_cast<float4 *>(post+row*embd+col4)=comb;
++                values[group][0]=comb.x; values[group][1]=comb.y;
++                values[group][2]=comb.z; values[group][3]=comb.w;
 +            }
++            float sum=0;
 +            const float * v=values[group];
 +            sum=v[0]*v[0]+v[1]*v[1]+v[2]*v[2]+v[3]*v[3];
 +            sum=warp_reduce_sum(sum);
@@ -1388,14 +1506,16 @@ index 0000000..acc683e
 +        const float scale=rsqrtf(sum/embd+eps);
 +#pragma unroll
 +        for (int group=0;group<4;++group) {
++            const int col4=4*(tid+group*256);
++            if (col4<embd) {
++                float nv[4];
 +#pragma unroll
-+            for (int k=0;k<4;++k) {
-+                const int col=4*(tid+group*256)+k;
-+                if (col<embd) {
-+                    const float v=scale*values[group][k]*gamma[stream*embd+col];
-+                    norm[row*embd+col]=v;
++                for (int k=0;k<4;++k) nv[k]=scale*values[group][k]*gamma[stream*embd+col4+k];
++                *reinterpret_cast<float4 *>(norm+row*embd+col4)=make_float4(nv[0],nv[1],nv[2],nv[3]);
 +#pragma unroll
-+                    for (int r=0;r<4;++r) dot[r]+=v*projection[(r*4+stream)*embd+col];
++                for (int r=0;r<4;++r) {
++#pragma unroll
++                    for (int k=0;k<4;++k) dot[r]+=nv[k]*projection[(r*4+stream)*embd+col4+k];
 +                }
 +            }
 +        }
@@ -1435,8 +1555,9 @@ index 0000000..acc683e
 +            gamma->ne[0] != embd || gamma->ne[1] != 4 || gamma->ne[2] != 1 || gamma->ne[3] != 1 ||
 +            !ggml_can_fuse_subgraph(graph, i, {GGML_OP_DSV4_HC_POST, GGML_OP_RMS_NORM, GGML_OP_MUL}, {i, i+2})) return false;
 +    if (aliases) {
-+        // Otherwise upstream would select a different scalar reduction.
-+        for (const auto * t : std::initializer_list<const ggml_tensor *>{post, rms, mul, gamma}) {
++        // Otherwise upstream would select a different scalar reduction. The
++        // float4 loads and stores below also require 16-byte-aligned rows.
++        for (const auto * t : std::initializer_list<const ggml_tensor *>{post, rms, mul, gamma, x, res}) {
 +            if (!ggml_cuda_is_aligned(t, 16)) return false;
 +        }
 +        auto overlap = [](const ggml_tensor * a, const ggml_tensor * b) {
@@ -1510,6 +1631,7 @@ index 0000000..acc683e
 +    }
 +    CUDA_CHECK(cudaGetLastError());
 +}
+
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cuh b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 new file mode 100644
 index 0000000..4de509d
@@ -1531,15 +1653,38 @@ index 0000000..4de509d
 +void qwen_hc_combine_norm(ggml_backend_cuda_context & ctx, const qwen_hc_match & match);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cu b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
 new file mode 100644
-index 0000000..685673d
+index 0000000..ad71570
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,321 @@
 +// Q8-only extraction from halo-box/strix-llama.cpp, MIT,
 +// 7a9196dad8b13b70fb3420886aadaf98fc09b849. No BF16 shadow weights or residuals.
 +#include "qwen4exp-mmv.cuh"
 +#include "vecdotq.cuh"
++
++#include <type_traits>
 +#if defined(GGML_USE_HIP)
++
++// Experiment gates, default on; "0" restores the r96 kernel. The winning set
++// is hard-coded and these flags are removed in the final integration.
++static inline bool qwen_q8_flag(const char * name) {
++    const char * v = getenv(name);
++    return !v || strcmp(v, "0") != 0;
++}
++static inline bool qwen_q8_pipe()     { return qwen_q8_flag("PARACETAMOL_QWEN4EXP_Q8_PIPE"); }
++// Widened loads and the staged store lost 33% on the hc_down class in the
++// q8-stack trace pre-gate (20.7 -> 27.5 us/call, +6.9% on the r2560 pair), so
++// coalescing stays opt-in instead of matching the other default-on gates.
++static inline bool qwen_q8_coalesce() {
++    const char * v = getenv("PARACETAMOL_QWEN4EXP_Q8_COALESCE");
++    return v && strcmp(v, "0") != 0;
++}
++
++// Verbatim ggml_cuda_op_silu_single() from unary.cuh: the epilogue must round
++// exactly like the separate unary kernel it replaces.
++static __device__ __forceinline__ float qwen_q8_silu_single(float x) {
++    return x / (1.0f + expf(-x));
++}
 +
 +template<int Prefetch>
 +struct qwen_q8_chunk {
@@ -1547,17 +1692,49 @@ index 0000000..685673d
 +    half d[Prefetch];
 +};
 +
-+template<int Prefetch>
++// Load VDR int8 groups of one weight block. The default path keeps the 2-byte
++// loads the fork needs for unaligned blocks. Coalesce picks the widest
++// naturally aligned load instead: (block*34+2) is 8-byte aligned iff block%4
++// == 3, 4-byte aligned iff block%4 == 1, and only 2-byte aligned otherwise.
++// step is a multiple of 4, so every block a lane reads shares first%4 and the
++// alignment class is loop invariant.
++template<int Prefetch, bool Coalesce>
 +static __device__ __forceinline__ void qwen_q8_load(qwen_q8_chunk<Prefetch> & c,
-+        const block_q8_0 * __restrict__ weights, int first, int offset, int blocks) {
++        const block_q8_0 * __restrict__ weights, int first, int offset, int blocks, int lane) {
 +    constexpr int step = VDR_Q8_0_Q8_1_MMVQ*32/QI8_0;
++    const int cls = first & 3; // block % 4 for every iteration below
 +#pragma unroll
 +    for (int i=0;i<Prefetch;++i) {
 +        const int block=first+i*step;
 +        if (block<blocks) {
++            if constexpr (Coalesce) {
++                const int8_t * q = weights[block].qs + 4*offset;
++                if (cls == 3) {
++                    const int2 v = *reinterpret_cast<const int2 *>(q);
++                    c.qs[i][0]=v.x; c.qs[i][1]=v.y;
++                } else if (cls == 1) {
++                    c.qs[i][0]=get_int_b4(q,0); c.qs[i][1]=get_int_b4(q,1);
++                } else {
 +#pragma unroll
-+            for (int j=0;j<VDR_Q8_0_Q8_1_MMVQ;++j) c.qs[i][j]=get_int_b2(weights[block].qs,offset+j);
-+            c.d[i]=weights[block].d;
++                    for (int j=0;j<VDR_Q8_0_Q8_1_MMVQ;++j) c.qs[i][j]=get_int_b2(q,j);
++                }
++            } else {
++#pragma unroll
++                for (int j=0;j<VDR_Q8_0_Q8_1_MMVQ;++j) c.qs[i][j]=get_int_b2(weights[block].qs,offset+j);
++                c.d[i]=weights[block].d;
++            }
++        }
++        if constexpr (Coalesce) {
++            // The four lanes of one block group read the same 2-byte scale:
++            // load it once and broadcast. Every lane executes the shuffle (the
++            // block guard is not wave-uniform), so keep it outside the branch.
++            const int bd = block<blocks ? block : blocks-1;
++            union { half h; unsigned short u; } bits;
++            bits.h = weights[bd].d;
++            unsigned short db = (lane&3)==0 ? bits.u : 0;
++            db = __shfl_sync(0xffffffffffffffffull, db, lane & ~3);
++            bits.u = db;
++            if (block<blocks) c.d[i]=bits.h;
 +        }
 +    }
 +}
@@ -1572,10 +1749,15 @@ index 0000000..685673d
 +    int count;
 +};
 +
-+template<int Waves, int Prefetch, bool Grouped = false>
++// epilogue != 0 folds a single-use scale(0.25)->SiLU chain into the store: the
++// SILU tensor receives silu(0.25f*sum) and the SCALE/SILU launches are skipped.
++// The expression reproduces scale.cu's scale*x + bias (bias 0) so the sign of
++// zero matches the unfused chain too.
++template<int Waves, int Prefetch, bool Grouped = false, bool Coalesce = false>
 +static __global__ __launch_bounds__(Waves*32,1) void qwen_q8_matvec(
 +        const block_q8_0 * __restrict__ weights, const float * __restrict__ input,
-+        float * __restrict__ output, int cols, int rows, size_t row_stride, qwen_q8_group_args group) {
++        float * __restrict__ output, int cols, int rows, size_t row_stride, qwen_q8_group_args group,
++        int epilogue) {
 +    int block_index = blockIdx.x;
 +    if constexpr (Grouped) {
 +        int s = 0;
@@ -1592,7 +1774,7 @@ index 0000000..685673d
 +    // Incomplete final row groups must still reach the shared-memory barrier.
 +    const auto * w=weights+size_t(row<rows ? row : rows-1)*row_stride;
 +    qwen_q8_chunk<Prefetch> current;
-+    qwen_q8_load(current,w,first,offset,blocks);
++    qwen_q8_load<Prefetch,Coalesce>(current,w,first,offset,blocks,lane);
 +    extern __shared__ char storage[];
 +    auto * activation=(block_q8_1 *)storage;
 +    for (int i=tid;i<4*blocks;i+=Waves*32) {
@@ -1615,23 +1797,37 @@ index 0000000..685673d
 +        if (part==0) activation[block].ds=make_half2(d,0.0f); // Q8_0 dot ignores the sum component.
 +    }
 +    __syncthreads();
-+    if (row>=rows) return;
 +    float sum=0;
-+    for (int b=first;b<blocks;b+=Prefetch*step) {
-+        qwen_q8_chunk<Prefetch> next;
-+        if (b+Prefetch*step<blocks) qwen_q8_load(next,w,b+Prefetch*step,offset,blocks);
++    if (row<rows) {
++        for (int b=first;b<blocks;b+=Prefetch*step) {
++            qwen_q8_chunk<Prefetch> next;
++            if (b+Prefetch*step<blocks) qwen_q8_load<Prefetch,Coalesce>(next,w,b+Prefetch*step,offset,blocks,lane);
 +#pragma unroll
-+        for (int i=0;i<Prefetch;++i) if (b+i*step<blocks) {
-+            const auto * a=activation+b+i*step;
-+            int packed[vdr];
++            for (int i=0;i<Prefetch;++i) if (b+i*step<blocks) {
++                const auto * a=activation+b+i*step;
++                int packed[vdr];
 +#pragma unroll
-+            for (int j=0;j<vdr;++j) packed[j]=get_int_b4(a->qs,offset+j);
-+            sum+=vec_dot_q8_0_q8_1_impl<float,vdr>(current.qs[i],packed,current.d[i],__low2half(a->ds));
++                for (int j=0;j<vdr;++j) packed[j]=get_int_b4(a->qs,offset+j);
++                sum+=vec_dot_q8_0_q8_1_impl<float,vdr>(current.qs[i],packed,current.d[i],__low2half(a->ds));
++            }
++            if (b+Prefetch*step<blocks) current=next;
 +        }
-+        if (b+Prefetch*step<blocks) current=next;
++        sum=warp_reduce_sum<32>(sum);
 +    }
-+    sum=warp_reduce_sum<32>(sum);
-+    if (lane==0) output[row]=sum;
++    if constexpr (Coalesce) {
++        // One contiguous Waves-wide store per block instead of one 4-byte store
++        // per wave. rows_out follows the activation staging in dynamic shared
++        // memory; the guard below keeps the partial final row correct.
++        auto * rows_out=(float *)(storage + size_t(blocks)*sizeof(block_q8_1));
++        if (lane==0) rows_out[threadIdx.y]=sum;
++        __syncthreads();
++        if (tid<Waves) {
++            const int r=block_index*Waves+tid;
++            if (r<rows) output[r]=epilogue ? qwen_q8_silu_single(0.25f*rows_out[tid]+0.0f) : rows_out[tid];
++        }
++    } else {
++        if (row<rows && lane==0) output[row]=epilogue ? qwen_q8_silu_single(0.25f*sum+0.0f) : sum;
++    }
 +}
 +
 +bool ggml_cuda_qwen4exp_q8_supported(ggml_backend_cuda_context & ctx,
@@ -1652,27 +1848,100 @@ index 0000000..685673d
 +    return true;
 +}
 +
++// r96 used one 8-deep chunk only for >=4096-column rows under 1024 rows. The
++// pipe variant also keeps four blocks in flight for >=2048-column rows, where
++// the 2-deep chunk under-covered the load latency. Same load order, same
++// dot-product order: bit-exact by construction.
++static inline int qwen_q8_prefetch(int cols, int rows) {
++    constexpr int step = VDR_Q8_0_Q8_1_MMVQ*32/QI8_0;
++    if (qwen_q8_pipe()) {
++        if (cols/32 >= 128 && rows <= 1024) return 8;
++        if (cols/32 >= 64) return 4;
++        return 2;
++    }
++    return cols/32 >= 16*step && rows <= 1024 ? 8 : 2;
++}
++
++static inline int qwen_q8_waves(int rows, int nsm) {
++    int waves = 16;
++    while (waves > 4 && (rows + waves - 1)/waves < 2*nsm) waves /= 2;
++    return waves;
++}
++
++// One launch table for every (waves, depth, grouped, coalesce) combination the
++// dispatch can select; keeping it in one place prevents the single and grouped
++// paths from drifting apart.
++template<int Waves, int Prefetch, bool Grouped>
++static inline void qwen_q8_launch(bool coalesce, dim3 grid, dim3 block, size_t shared,
++        cudaStream_t stream, const block_q8_0 * weights, const float * input, float * output,
++        int cols, int rows, size_t stride, qwen_q8_group_args group, int epilogue) {
++    if (coalesce) {
++        qwen_q8_matvec<Waves,Prefetch,Grouped,true><<<grid,block,shared,stream>>>(
++                weights,input,output,cols,rows,stride,group,epilogue);
++    } else {
++        qwen_q8_matvec<Waves,Prefetch,Grouped,false><<<grid,block,shared,stream>>>(
++                weights,input,output,cols,rows,stride,group,epilogue);
++    }
++}
++
++template<bool Grouped>
++static void qwen_q8_dispatch(int waves, int prefetch, bool coalesce, dim3 grid, dim3 block,
++        size_t shared, cudaStream_t stream, const block_q8_0 * weights, const float * input,
++        float * output, int cols, int rows, size_t stride, qwen_q8_group_args group, int epilogue) {
++    auto go = [&](auto waves_c, auto prefetch_c) {
++        qwen_q8_launch<decltype(waves_c)::value,decltype(prefetch_c)::value,Grouped>(coalesce, grid, block,
++                shared, stream, weights, input, output, cols, rows, stride, group, epilogue);
++    };
++    if (waves == 16) {
++        if (prefetch == 8) go(std::integral_constant<int,16>{}, std::integral_constant<int,8>{});
++        else if (prefetch == 4) go(std::integral_constant<int,16>{}, std::integral_constant<int,4>{});
++        else go(std::integral_constant<int,16>{}, std::integral_constant<int,2>{});
++    } else if (waves == 8) {
++        if (prefetch == 8) go(std::integral_constant<int,8>{}, std::integral_constant<int,8>{});
++        else if (prefetch == 4) go(std::integral_constant<int,8>{}, std::integral_constant<int,4>{});
++        else go(std::integral_constant<int,8>{}, std::integral_constant<int,2>{});
++    } else {
++        if (prefetch == 8) go(std::integral_constant<int,4>{}, std::integral_constant<int,8>{});
++        else if (prefetch == 4) go(std::integral_constant<int,4>{}, std::integral_constant<int,4>{});
++        else go(std::integral_constant<int,4>{}, std::integral_constant<int,2>{});
++    }
++}
++
++static inline size_t qwen_q8_shared(int cols, int waves, bool coalesce) {
++    return (cols/32)*sizeof(block_q8_1) + (coalesce ? size_t(waves)*sizeof(float) : 0);
++}
++
 +bool ggml_cuda_qwen4exp_q8_matvec(ggml_backend_cuda_context & ctx,
 +        const ggml_tensor * w, const ggml_tensor * x, ggml_tensor * dst) {
 +    if (!ggml_cuda_qwen4exp_q8_supported(ctx, w, x, dst)) return false;
 +    const int cols=w->ne[0], rows=w->ne[1];
-+    const size_t shared=(cols/32)*sizeof(block_q8_1);
-+    auto launch=[&](auto kernel,int waves) {
-+        kernel<<<dim3((rows+waves-1)/waves),dim3(32,waves),shared,ctx.stream()>>>(
-+            (const block_q8_0 *)w->data,(const float *)x->data,(float *)dst->data,cols,rows,w->nb[1]/sizeof(block_q8_0),qwen_q8_group_args{});
-+    };
-+    int waves = 16;
-+    while (waves > 4 && (rows + waves - 1)/waves < 2*ggml_cuda_info().devices[ctx.device].nsm) waves /= 2;
-+    constexpr int step = VDR_Q8_0_Q8_1_MMVQ*32/QI8_0;
-+    const bool long_rows = cols/32 >= 16*step && rows <= 1024;
-+    if (waves == 16) launch(qwen_q8_matvec<16,2>,16);
-+    else if (waves == 8) {
-+        if (long_rows) launch(qwen_q8_matvec<8,8>,8);
-+        else launch(qwen_q8_matvec<8,2>,8);
-+    } else {
-+        if (long_rows) launch(qwen_q8_matvec<4,8>,4);
-+        else launch(qwen_q8_matvec<4,2>,4);
-+    }
++    const bool coalesce=qwen_q8_coalesce();
++    const int waves=qwen_q8_waves(rows, ggml_cuda_info().devices[ctx.device].nsm);
++    const int prefetch=qwen_q8_prefetch(cols, rows);
++    const size_t shared=qwen_q8_shared(cols, waves, coalesce);
++    qwen_q8_dispatch<false>(waves, prefetch, coalesce, dim3((rows+waves-1)/waves), dim3(32,waves), shared,
++            ctx.stream(), (const block_q8_0 *)w->data, (const float *)x->data, (float *)dst->data,
++            cols, rows, w->nb[1]/sizeof(block_q8_0), qwen_q8_group_args{}, 0);
++    CUDA_CHECK(cudaGetLastError());
++    return true;
++}
++
++// Fused scale/SiLU epilogue: `mm` is the hinted MUL_MAT the caller is about to
++// skip, `out` the SILU tensor that receives silu(0.25f*sum). Everything the
++// caller validated is re-checked here so the launch fails closed.
++bool ggml_cuda_qwen4exp_q8_matvec_epilogue(ggml_backend_cuda_context & ctx,
++        const ggml_tensor * w, const ggml_tensor * x, const ggml_tensor * mm, ggml_tensor * out) {
++    if (!ggml_cuda_qwen4exp_q8_supported(ctx, w, x, mm)) return false;
++    if (!out || out->type!=GGML_TYPE_F32 || !ggml_is_contiguous(out) || !out->data ||
++            out->ne[0]!=mm->ne[0] || out->ne[1]!=mm->ne[1] || out->ne[2]!=1 || out->ne[3]!=1) return false;
++    const int cols=w->ne[0], rows=w->ne[1];
++    const bool coalesce=qwen_q8_coalesce();
++    const int waves=qwen_q8_waves(rows, ggml_cuda_info().devices[ctx.device].nsm);
++    const int prefetch=qwen_q8_prefetch(cols, rows);
++    const size_t shared=qwen_q8_shared(cols, waves, coalesce);
++    qwen_q8_dispatch<false>(waves, prefetch, coalesce, dim3((rows+waves-1)/waves), dim3(32,waves), shared,
++            ctx.stream(), (const block_q8_0 *)w->data, (const float *)x->data, (float *)out->data,
++            cols, rows, w->nb[1]/sizeof(block_q8_0), qwen_q8_group_args{}, 1);
 +    CUDA_CHECK(cudaGetLastError());
 +    return true;
 +}
@@ -1690,8 +1959,7 @@ index 0000000..685673d
 +        largest = std::max(largest, int(nodes[i]->ne[0]));
 +        total_rows += nodes[i]->ne[0];
 +    }
-+    int waves = 16;
-+    while (waves > 4 && (largest + waves-1)/waves < 2*ggml_cuda_info().devices[ctx.device].nsm) waves /= 2;
++    const int waves=qwen_q8_waves(largest, ggml_cuda_info().devices[ctx.device].nsm);
 +    qwen_q8_group_args group{};
 +    group.count = count;
 +    int64_t blocks = 0;
@@ -1702,30 +1970,20 @@ index 0000000..685673d
 +        blocks += (w->ne[1] + waves-1)/waves;
 +    }
 +    GGML_ASSERT(blocks <= INT_MAX);
-+    const size_t shared = (cols/32)*sizeof(block_q8_1);
-+    auto launch = [&](auto kernel) {
-+        kernel<<<dim3(blocks),dim3(32,waves),shared,ctx.stream()>>>(
-+            nullptr,(const float *)x->data,nullptr,cols,0,0,group);
-+    };
-+    constexpr int step = VDR_Q8_0_Q8_1_MMVQ*32/QI8_0;
-+    const bool long_rows = cols/32 >= 16*step && total_rows <= 1024;
-+    if (waves == 16) launch(qwen_q8_matvec<16,2,true>);
-+    else if (waves == 8) {
-+        if (long_rows) launch(qwen_q8_matvec<8,8,true>);
-+        else launch(qwen_q8_matvec<8,2,true>);
-+    } else {
-+        if (long_rows) launch(qwen_q8_matvec<4,8,true>);
-+        else launch(qwen_q8_matvec<4,2,true>);
-+    }
++    const bool coalesce=qwen_q8_coalesce();
++    const int prefetch=qwen_q8_prefetch(cols, int(total_rows));
++    const size_t shared=qwen_q8_shared(cols, waves, coalesce);
++    qwen_q8_dispatch<true>(waves, prefetch, coalesce, dim3(blocks), dim3(32,waves), shared, ctx.stream(),
++            nullptr, (const float *)x->data, nullptr, cols, 0, 0, group, 0);
 +    CUDA_CHECK(cudaGetLastError());
 +}
 +#endif
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cuh b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 new file mode 100644
-index 0000000..3d85b3b
+index 0000000..3f3525d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,11 @@
 +#pragma once
 +#include "common.cuh"
 +bool ggml_cuda_qwen4exp_q8_supported(ggml_backend_cuda_context & ctx,
@@ -1733,6 +1991,10 @@ index 0000000..3d85b3b
 +void ggml_cuda_qwen4exp_q8_group(ggml_backend_cuda_context & ctx, ggml_tensor * const * nodes, int count);
 +bool ggml_cuda_qwen4exp_q8_matvec(ggml_backend_cuda_context & ctx,
 +    const ggml_tensor * weights, const ggml_tensor * input, ggml_tensor * output);
++// Fused scale(0.25)->SiLU epilogue: writes silu(0.25f*sum) into `silu` and
++// leaves the MUL_MAT dst `mm` untouched; the caller skips SCALE and SILU.
++bool ggml_cuda_qwen4exp_q8_matvec_epilogue(ggml_backend_cuda_context & ctx,
++    const ggml_tensor * weights, const ggml_tensor * input, const ggml_tensor * mm, ggml_tensor * silu);
 diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
 index e546057..399e91f 100644
 --- a/ggml/src/ggml.c
@@ -1976,10 +2238,10 @@ index d7b11f9..455f37b 100644
      ggml_tensor * w = model.layers[il].ple_conv1d;
  
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 7b6dbc6..a212194 100644
+index 7b6dbc6..db91d45 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -12199,6 +12199,350 @@ struct test_falcon : public test_llm {
+@@ -12199,6 +12199,383 @@ struct test_falcon : public test_llm {
  };
  
  
@@ -2326,11 +2588,44 @@ index 7b6dbc6..a212194 100644
 +    }
 +};
 +
++// Hinted Q8 MUL_MAT -> scale(0.25) -> SiLU, with the SiLU result feeding the
++// next hinted Q8 MUL_MAT: the shape the HC mixer builds. The fused kernel writes
++// silu(0.25f*sum) into the SiLU tensor, so the whole chain must stay bit-equal
++// to the generic path. Existing Q8 cases and tolerances are unchanged.
++struct test_qwen_q8_epilogue : public test_case {
++    int cols, rows, up_rows;
++    test_qwen_q8_epilogue(int cols,int rows,int up_rows) : cols(cols),rows(rows),up_rows(up_rows) {}
++    std::string op_desc(ggml_tensor *) override {return "QWEN_Q8_MMV";}
++    std::string vars() override {return VARS_TO_STR3(cols,rows,up_rows);}
++    bool run_whole_graph() override {return true;}
++    double max_nmse_err() override {return 0;}
++    double err(const float * actual,const float *,size_t n) override {
++        for (size_t i=0;i<n;++i) if (actual[i]!=0.0f) return INFINITY;
++        return 0;
++    }
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        auto * w_down=ggml_new_tensor_2d(ctx,GGML_TYPE_Q8_0,cols,rows);
++        auto * x=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,cols,1);
++        auto * w_up=ggml_new_tensor_2d(ctx,GGML_TYPE_Q8_0,rows,up_rows);
++        auto branch=[&](bool marked) {
++            auto * mm=ggml_mul_mat(ctx,w_down,x);
++            if (marked) ggml_mul_mat_set_hint(mm,GGML_HINT_QWEN4EXP_Q8_DECODE);
++            auto * act=ggml_silu(ctx,ggml_scale(ctx,mm,0.25f));
++            auto * up=ggml_mul_mat(ctx,w_up,act);
++            if (marked) ggml_mul_mat_set_hint(up,GGML_HINT_QWEN4EXP_Q8_DECODE);
++            return up;
++        };
++        auto * fast=branch(true);
++        auto * original=branch(false);
++        return ggml_sub(ctx,fast,original);
++    }
++};
++
 +
  struct test_qsa_prefill : public test_case {
      const int dim, queries, keys, selected, streams, ratio;
      const bool interleaved, poison;
-@@ -15986,6 +16330,80 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -15986,6 +16363,83 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
          test_cases.emplace_back(new test_qsa_order(513, selected));
          test_cases.emplace_back(new test_qsa_prefill(513, 4096, selected, true, true));
      }
@@ -2408,6 +2703,9 @@ index 7b6dbc6..a212194 100644
 +    test_cases.emplace_back(new test_qwen_q8_matvec(2560,257,512));
 +    test_cases.emplace_back(new test_qwen_q8_matvec(320,128,129));
 +    test_cases.emplace_back(new test_qwen_q8_matvec(2560,128,512,true));
++    test_cases.emplace_back(new test_qwen_q8_epilogue(10240,320,10240));
++    test_cases.emplace_back(new test_qwen_q8_epilogue(320,320,2560));
++    test_cases.emplace_back(new test_qwen_q8_epilogue(2560,2048,2560));
      test_cases.emplace_back(new test_qsa_prefill(128, 2048, 512));
      test_cases.emplace_back(new test_qsa_prefill(256, 4096, 2048, true, true));
      test_cases.emplace_back(new test_qsa_prefill(513, 4096, 2051, true, true));

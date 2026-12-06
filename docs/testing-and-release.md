@@ -1080,7 +1080,8 @@ quality, speculative correctness or a production-ready source update.
 For a prefill-convolution change, also require the 32K kernel activation: 576
 `gdn_conv_direct_kernel`, 16 `ple_conv_kernel`, no prefill `im2col`, and the
 matching concat tails, plus the ordinary-gateway 128K ABBA inside the 5% gate.
-The r96 record's 740.42/750.71 versus 719.13 is the current example. For a
+The r97 record's 726.41 -> 751.14 pp/s and 19.72 -> 20.38 tok/s is the
+current example; the retained first block is REVIEW. For a
 runtime change, also verify the hash-pinned locks: rebuild the runtime twice
 without cache, compare the installed site-packages payload (`find` plus
 `sha256sum`), and confirm a deliberately corrupted hash fails. Image IDs remain

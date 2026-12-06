@@ -78,6 +78,10 @@ without the relevant acceptance checks.
 - [ROCm runtime hash pin, 2026-12-06](rocm-runtime-pin-2026-12-06.md)
   records the wheel-hash locks, the deterministic runtime payload check, the
   corrected runtime-confound finding and the r96 acceptance.
+- [Qwen3.8 Flash-Next decode and HC prefill optimization, 2026-12-06](qwen4exp-decode-optimization-2026-12-06.md)
+  records the GDN decode matcher repair, the Q8 epilogue/prefetch work and the
+  HC prefill vectorization on the r97 image: zero-diff native groups, the PASS
+  128K block and the retained host-noise REVIEW block.
 - [128K performance baseline, 2026-11-25](llama-cpp-performance-baseline-2026-11-25.md)
   records the accepted r83 pp/s and decode observations, the 5% relative gate
   and the four-tier fail-fast workflow.
