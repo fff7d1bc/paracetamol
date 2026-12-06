@@ -87,10 +87,14 @@ FROM THE REQUIREMENTS FILE`, exit 1.
 
 ## Limitations
 
-- The lock pins the Python wheel set; the Ubuntu apt packages in the runtime
-  stage are still resolved from the Ubuntu archive at build time. They were
-  identical across the compared builds, but a version pin for apt is not part
-  of this change.
+- The lock pins the Python wheel set. The Ubuntu apt packages are
+  deliberately not version-pinned: the base is digest-pinned, the distribution
+  is Ubuntu 26.04 LTS, and build-time package changes are expected to be
+  bug/security fixes rather than interface or performance changes. The
+  compared builds installed the same 110 packages by version. A broad apt
+  snapshot is not worth the maintenance; pin an individual package or build it
+  from verified sources only if a measured regression or a concrete
+  reproducibility requirement makes that package matter.
 - Image IDs remain build-instance identities. Use the installed payload hash
   and the lock when comparing runtime content.
 - The compiler is pinned through the devel lock, but the generated machine
@@ -116,5 +120,5 @@ Private, below ignored `build/runtime-pin-2026-12-06/`:
 installed from hash-pinned wheels and the build fails closed on changed
 content. The r96 image keeps the r95 prefill results (745.57 pp/s mean at 128K,
 +3.68% vs r89, PASS; 576 GDN and 16 PLE direct calls; plain short 12/12). The
-runtime-pin follow-up is resolved; the apt and reproducible-image limitations
-are recorded, not relabelled.
+runtime-pin follow-up is resolved. The apt trade-off and the per-build image
+ID are accepted and recorded, not relabelled.

@@ -158,7 +158,12 @@ checkout build from different root-filesystem bytes without a source change.
 The image digest freezes the starting root filesystem, not the Ubuntu package
 archive. A no-cache build resolves named `apt` packages from the archive as it
 exists at build time. Review the installed package delta when exact distro
-package identity matters for a reviewed source state.
+package identity matters for a reviewed source state. The project accepts
+this drift for the digest-pinned LTS base and its bug/security fixes; it does
+not pin individual apt versions or add an apt snapshot by default. Pin a
+specific package, or build it from verified sources, only when a measured
+regression or a concrete reproducibility requirement makes that package
+matter.
 
 Validate with:
 
