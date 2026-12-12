@@ -8,7 +8,7 @@ RUN set -eu; \
     test "$(git rev-parse HEAD)" = '@SOURCE_COMMIT@'; \
     git read-tree HEAD; git add --update -- .; git add -- common include src ggml tools tests; \
     test "$(git write-tree)" = '@BASE_TREE@'; \
-    printf '%s\n' 'f26871fe5e5896f62d61f531da7df3f3ce49169048d07c8d1571b04c652217f0  src/models/qwen4exp.cpp' | sha256sum --check --strict -; \
+    printf '%s\n' '@OWNING_HASH@  src/models/qwen4exp.cpp' | sha256sum --check --strict -; \
     library_file="$(readlink -f /opt/llama-install/lib/libllama.so)"; \
     case "$library_file" in /opt/llama-install/lib/libllama.so.*) ;; *) exit 1;; esac; \
     payload="$(basename "$library_file")"; \

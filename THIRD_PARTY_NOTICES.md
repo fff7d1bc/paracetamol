@@ -28,7 +28,7 @@ linked or distributed by the current checkout.
   notice distinguishes linked components from test and build-tool dependencies.
   Paracetamol does not import the optional vector-search or VFS extensions.
 - llama.cpp is built from the MIT-licensed `ggml-org/llama.cpp` repository at
-  commit `e300919cc704ddde3a8a8346a8714f57eeeee71b`. The license is installed
+  commit `0bc838c75ca2daedab8791077f954a0b8eff0c15`. The license is installed
   at `/usr/local/share/licenses/paracetamol/llama-cpp/LICENSE`. Paracetamol builds
   the server, CLI, and benchmark binaries locally. RPC, remote UI assets and
   optional prebuilt llama-connect helper downloads are disabled. It applies
@@ -96,16 +96,13 @@ linked or distributed by the current checkout.
   Qwen4exp graphs on exact `gfx1151`. The fork's BF16 shadow weights,
   residual downcasts, and physical-cell pooled-key cache are not included.
   The pipeline extraction adapts the same snapshot's direct convolutions,
-  grouped Q8 decode launches, compact expert routing, vectorized reduction,
-  narrow normalization and register-prefetched Q8 matrix tiles. Its combined
+  grouped Q8 decode launches, vectorized reduction and register-prefetched
+  Q8 matrix tiles. Its combined
   hyper-connection normalization targets upstream's HC operation and retains
   its F32 reduction order. The fused injection uses an ordinary parallel F32
   dot product and preserves the public residual labels used by control vectors
   and imatrix. This patch does not include the separate BF16 or
   F16 matrix experiments, shadow weights or reduced-precision residuals.
-  The compact routing helper's invalid-expert bounds checks derive from
-  Strix fork PR 227 at `575da5169e2fe0c587cbdced32f41174a7316ff2`, under MIT.
-  Valid expert IDs keep the original routing and arithmetic.
   The single-token Qwen4exp GDN decode fusion derives from Strix fork
   PR 106 at `9fbe5308fabbc79a53ddee5eadfad74ae0e4710e`, under MIT.
   Paracetamol retains the pinned upstream eight-lane F32 recurrent reduction

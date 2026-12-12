@@ -19,8 +19,11 @@ import (
 //go:embed negative.Containerfile.fragment
 var negativeFragment []byte
 
-const controlCommit = "74e7f44650e264c311e777cd894e24f9847dc050"
-const controlBaseTree = "d6364b807dbbb177bea5e2c02b698aba4014e896"
+const controlCommit = "0bc838c75ca2daedab8791077f954a0b8eff0c15"
+const controlBaseTree = "d4e49e5bb9b86716898e151705dc516362c325cc"
+
+// Both diagnostics start from the same host matcher before either mutation.
+const qsaOwnerSHA256 = "c9bd849bbd30978b77e839ff4dcc6ca7dc65a8e507a56bdd7fe27a3d4ebb7e0d"
 
 type controlPreparation struct {
 	Schema           string            `json:"schema"`
@@ -132,7 +135,7 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 			return nil, manifest, fmt.Errorf("unexpected QSA control inputs")
 		}
 		file = "src/models/qwen4exp.cpp"
-		digest = "33441cef2c835addd87bef07d9d374099491a5da60c4e49e66f06242579a4464"
+		digest = qsaOwnerSHA256
 		target = "llama"
 		library = "libllama.so"
 		numstat = "1\\t1\\t" + file
@@ -155,7 +158,7 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 const qsaControlMutation = `printf '%s\n' \
         'diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp' \
         '--- a/src/models/qwen4exp.cpp' '+++ b/src/models/qwen4exp.cpp' \
-        '@@ -1099,7 +1099,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(' \
+        '@@ -1108,7 +1108,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(' \
         '         cparams.flash_attn && n_embd_head == 256 && n_head_kv > 0 && n_head == 12*n_head_kv &&' \
         '         cache_k->type == GGML_TYPE_F16 && cache_v->type == GGML_TYPE_F16 &&' \
         '         cache_k->ne[3] == 1 && cache_v->ne[3] == 1 && cache_v->nb[1] < cache_v->nb[2] &&' \

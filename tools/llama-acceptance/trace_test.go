@@ -25,10 +25,21 @@ func TestTraceCurrentProductionContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	negative, owner, err := composeControlRecipe(production, negativeFragment, "qsa-host-span", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard := []byte("'" + qsaOwnerSHA256 + "  src/models/qwen4exp.cpp'")
+	if owner.OwningSHA256 != qsaOwnerSHA256 || bytes.Count(negative, guard) != 1 {
+		t.Fatal("negative control missing its pre-mutation host matcher guard")
+	}
 	for _, control := range []string{"", "qsa-host-span"} {
 		recipe, manifest, err := composeTraceRecipe(production, control)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if manifest.OwningSHA256 != owner.OwningSHA256 || bytes.Count(recipe, guard) != 1 || bytes.Index(recipe, guard) > bytes.Index(recipe, []byte("diff --git a/src/models/qwen4exp.cpp")) {
+			t.Fatal("trace must check the same host matcher before any mutation")
 		}
 		if !bytes.HasPrefix(recipe, production) || manifest.ProductionSHA256 != hashBytes(production) || manifest.SourceCommit != controlCommit || manifest.BaseTree != controlBaseTree {
 			t.Fatal("production recipe/source identity lost")

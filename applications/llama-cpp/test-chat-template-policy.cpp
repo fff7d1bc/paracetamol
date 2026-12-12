@@ -197,7 +197,7 @@ int main(int argc, char ** argv) {
             for (const auto & part : params.prompt.parts) {
                 if (contains(part.text, marker)) {
                     found = true;
-                    marked_input = marked_input || part.is_input;
+                    marked_input = marked_input || part.is_input();
                 }
             }
             if (!found || !marked_input) {

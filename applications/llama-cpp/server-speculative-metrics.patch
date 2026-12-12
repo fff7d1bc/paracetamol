@@ -1,7 +1,7 @@
 Local Paracetamol observability change for the pinned llama.cpp server.
-Base upstream: 74e7f44650e264c311e777cd894e24f9847dc050.
+Base upstream: 0bc838c75ca2daedab8791077f954a0b8eff0c15.
 Apply after the thirteen reviewed production patches (tree
-8b2a3f8973f74ae2e45737bab320d5fa82eb718d before this patch).
+58711369243a941da85ac1629146f98ef4c438b1 before this patch).
 
 Expose the existing per-request accounted verification-round counter alongside
 the existing draft counters. It does not count every verification attempt:

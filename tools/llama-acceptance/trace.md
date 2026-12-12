@@ -5,13 +5,12 @@ has passed. It preserves the ordinary gateway, managed models, sampling,
 entrypoint, graphs, F16 KV, four slots, shared 262144-token pool and
 batch/microbatch 2048. It adds no normal engine option and requires no extra
 device, capability, security relaxation, profiler installation or host change.
-The separate missing GPU poisoned-reset fixture remains BLOCKED; this trace
-does not implement or qualify it.
+The [recurrent reset oracle](README.md#numerical-case-manifest) is independent of this trace.
 
-The reviewed source is upstream `e300919cc704ddde3a8a8346a8714f57eeeee71b`,
-patched tree `3feef8890541d6aea680114e71b56599841b268d`. The owning host file
+The reviewed source is upstream `0bc838c75ca2daedab8791077f954a0b8eff0c15`,
+patched tree `d4e49e5bb9b86716898e151705dc516362c325cc`. The owning host file
 `src/models/qwen4exp.cpp` must hash to
-`f26871fe5e5896f62d61f531da7df3f3ce49169048d07c8d1571b04c652217f0` before
+`c9bd849bbd30978b77e839ff4dcc6ca7dc65a8e507a56bdd7fe27a3d4ebb7e0d` before
 either change. Refreshing these guards requires reviewing the matcher,
 physical layout and dispatch names, not automatically replacing hashes.
 `prepare-trace.json` records the production recipe, fragment, wrapper and
@@ -214,8 +213,8 @@ instead of matching unrelated substring names:
 | Short-query QSA (`qsa-decode.cu`) | `qsa_decode_unique_ids`, `qsa_decode_merge` and the eligible `qsa_decode_wmma_partial` or `qsa_decode_partial` branch. |
 | Convolution (`gdn-conv.cu`) | `gdn_conv_direct_kernel<TT>` for matched multi-token graphs; `gdn_concat_tail` only when a history tail is materialized from the concat, not for the replay time-first layout that copies the tail from `x`. A numerical/matcher PASS with no actual direct-kernel rows does not close activation. |
 | Single-token fused decode | `gdn_decode_fused_cuda<128, 4>` followed by `gdn_decode_norm_cuda<128>` when its matcher is eligible; multi-token speculative verification need not select this path. |
-| Tiled prefill GDN | `gated_delta_net_tiled_cuda<128, 8, 8, 16, ...>` in the eligible multi-token range. |
-| Other scoped pipeline paths | When a changed path is exercised, retain `rms_rows_f32<...>`, `qwen_hc_norm_kernel<...>`, `qwen_hc_norm_inject_kernel<...>`, `ple_concat_tail`/`ple_conv_kernel<...>`, `mm_ids_helper_512_10`, `qwen_moe_reduction_v4`, or `qwen_q8_matvec<...>` rows as applicable. Absence is not automatically failure for a workload that does not meet that path's source guards. |
+| Tiled prefill GDN | `gated_delta_net_tiled_cuda<128, 8, 8, 16, ...>` only for eligible ordinary inputs. Record upstream fused prologue and replay launches separately. The tiled path cannot consume raw prologue inputs. |
+| Other scoped pipeline paths | When a changed path is exercised, retain `qwen_hc_norm_kernel<...>`, `qwen_hc_norm_inject_kernel<...>`, `ple_concat_tail`/`ple_conv_kernel<...>`, upstream `mm_ids_helper<...>`, `qwen_moe_reduction_v4`, or `qwen_q8_matvec<...>` rows as applicable. Absence is not automatically failure for a workload that does not meet that path's source guards. |
 
 The host `ACCEPTANCE_QSA_SPAN` line records layer, query tokens, batch-index
 count, physical

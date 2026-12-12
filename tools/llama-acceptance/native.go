@@ -24,6 +24,8 @@ var nativeInputPaths = []string{
 	"applications/llama-cpp/test-topk-moe-lifetime.cpp",
 	"applications/llama-cpp/test-qwen4exp-conv-rollback.cpp",
 	"applications/llama-cpp/build-conv-rollback-test.sh",
+	"applications/llama-cpp/test-recurrent-state-clear.cpp",
+	"tools/llama-acceptance/fixtures/native-backend-ops.cpp",
 }
 
 type nativePreparation struct {
@@ -246,7 +248,7 @@ func composeNativeRecipe(production, fragment []byte, inputs map[string]string, 
 	extra, binaries := "", ""
 	if upstream {
 		extra = nativeUpstreamTests
-		binaries = "test-backend-ops test-llama-context"
+		binaries = "test-backend-ops test-native-backend-ops test-llama-context"
 	}
 	resolved := strings.NewReplacer("@INPUT_HASHES@", strings.Join(lines, " \\\n        "), "@SOURCE_COMMIT@", commit, "@SOURCE_TREE@", tree, "@UPSTREAM_TESTS@", extra, "@UPSTREAM_BINARIES@", binaries).Replace(string(fragment))
 	if strings.Contains(resolved, "@SOURCE_") || strings.Contains(resolved, "@INPUT_") {
@@ -271,6 +273,15 @@ const nativeUpstreamTests = `RUN test -f tests/test-backend-ops.cpp && test -f t
         -L/opt/llama-install/lib -Wl,-rpath-link,/opt/llama-install/lib \
         -Wl,-rpath,/usr/local/lib -lggml -lggml-base -pthread -ldl \
         -o /opt/native-probes/test-backend-ops && \
+    c++ -O2 -std=c++17 -DGGML_SHARED -DGGML_BACKEND_SHARED \
+        -I. -Iggml/include -Iggml/src /opt/paracetamol/native-backend-ops.cpp \
+        -L/opt/llama-install/lib -Wl,-rpath-link,/opt/llama-install/lib \
+        -Wl,-rpath,/usr/local/lib -lggml -lggml-base -pthread -ldl \
+        -o /opt/native-probes/test-native-backend-ops && \
+    for suite in maintained gdn gdn-prologue moe; do \
+        LD_LIBRARY_PATH=/opt/llama-install/lib /opt/native-probes/test-native-backend-ops \
+            --suite "$suite" --list > "/opt/native-probes/manifest-$suite.txt" || exit 1; \
+    done && \
     c++ -O2 -std=c++17 -DGGML_SHARED -DGGML_BACKEND_SHARED \
         -Icommon -Isrc -Iinclude -Iggml/include -Ivendor -Itests \
         tests/test-llama-context.cpp tests/llama-context/cases-kv.cpp \

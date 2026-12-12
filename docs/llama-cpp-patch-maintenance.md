@@ -55,7 +55,7 @@ changing it; unrelated historical references are not active guards.
 | Application image reference and short-pin/`rN` suffix | [registry.go](../internal/application/registry.go); the native suffix assertion in [native_patch_test.go](../internal/application/native_patch_test.go) |
 | Build-context inputs | [.containerignore](../.containerignore) and explicit `COPY` instructions |
 | Frozen patch bytes, permitted subsets and packaging/ABI ordering | [native_patch_test.go](../internal/application/native_patch_test.go) and the current Containerfile guards |
-| Routing/convolution-rollback extraction, pin and region guards | `applications/llama-cpp/build-{routing,conv-rollback}-test.sh` and their fixtures |
+| Convolution rollback extraction, pin and region guards | `applications/llama-cpp/build-conv-rollback-test.sh` and its fixture |
 | MMQ scheduling and native/QSA operator fixtures | `applications/llama-cpp/qwen4exp-mmq-scheduling.patch`, the tracked native fixtures and the numerical manifest |
 | Matching-source native recipe, final-tree and fixture contracts | [native.go](../tools/llama-acceptance/native.go) and [native fragment](../tools/llama-acceptance/native.Containerfile.fragment) |
 | Frozen QSA control, mutation scope, owning-file and unaffected-library guards | [negative.go](../tools/llama-acceptance/negative.go) and [control fragment](../tools/llama-acceptance/negative.Containerfile.fragment) |
@@ -63,8 +63,9 @@ changing it; unrelated historical references are not active guards.
 | Current accepted baseline/open issues and third-party attribution | [llama.cpp maintenance](llama-cpp-maintenance.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
 
 The fixed `controlCommit`/`controlBaseTree` in `negative.go` guard control
-and trace preparation; its owning-file hashes and the trace fragment's
-`qwen4exp.cpp` digest are separate guards. Review recipe contracts with
+and trace preparation. Both check `qsaOwnerSHA256` in the same file against
+the unmodified matcher before patching. Rebuild both recipes on the real
+source and check the exported diffs and installed library hashes. Review recipe contracts with
 [native_test.go](../tools/llama-acceptance/native_test.go),
 [negative_test.go](../tools/llama-acceptance/negative_test.go) and
 [trace_test.go](../tools/llama-acceptance/trace_test.go), not just generated
@@ -148,7 +149,7 @@ the build's CPU controls, cache boundaries or ABI ordering. Preserve these
 production stages in `Containerfile`:
 
 1. The first thirteen patches precede GPU compilation. MMQ extraction runs
-   before that compilation; native-policy, routing and rollback CPU checks
+   before that compilation. Native policy, chat template and rollback CPU checks
    follow installation.
 2. `server-speculative-metrics.patch` is server-only and follows that build.
    Its matching-source serialization fixture runs after the server rebuild.
@@ -207,8 +208,8 @@ The former host-pool group no longer exists on the current pin. K-pool prefix
 retention, active-sequence pool scoring and recurrent-state clearing moved
 upstream. Their old intermediate tree guards, shared-library before/after
 manifests and old/new private-ABI controls were removed together; do not
-preserve those steps as ceremonial checks. The removal evidence and remaining
-reset limitation are recorded in
+preserve those steps as ceremonial checks. The removal evidence and current
+reset requirements are recorded in
 [testing](testing-and-release.md#retired-pool-corrections-and-remaining-reset-coverage)
 and the [master refresh record](research/llama-cpp-master-refresh-2026-11-22.md).
 
@@ -222,11 +223,10 @@ described in the [native probe procedure](../tools/llama-acceptance/README.md#pr
 Commands naming a native executable run inside that prepared environment,
 not against an arbitrary host library set.
 
-MMQ helpers execute CPU tests. Routing and convolution helpers compile probes
-that callers must run explicitly. For a routing CPU-only compile, set
-`ROUTING_CPU_ONLY=1`; without it the helper also invokes the HIP compiler. The
-Containerfile shows the current explicit binary runs; retired old/new control
-expectations are preserved only in the dated refresh record.
+Run convolution rollback explicitly after compiling it. Upstream now owns
+expert-ID mapping and skipped-row clearing. Use the diagnostic
+`test-native-backend-ops --suite moe` for the hinted 512/10 shapes, including
+mixed and all-skipped rows with poisoned destinations.
 
 | Patch, in application order | Focused validation route |
 | --- | --- |
@@ -235,23 +235,24 @@ expectations are preserved only in the dated refresh record.
 | `qwen4exp-direct-reader.patch` | Containerfile's `test-native-policy.cpp` requires 50 reader dequantizer/EOF checks plus allocation-policy isolation. Follow with the managed reader [state screen](testing-and-release.md#fast-flash-next-state-screen) and production router/tools/populated-context cases. |
 | `process-allocation-policy.patch` | Run the same native-policy fixture; recheck preset inspection without parent/sibling environment mutation and actual child allocator opt-out. Exercise ordinary-model/Flash-Next router switches in both directions. |
 | `hip-strix-halo-graph-recapture.patch` | `test-qwen4exp-state --state-smoke` and its default causal-transition mode: ordinary restore, clear/restore and populated logits with graph capture retained; then long-context/older-model checks. |
-| `hip-strix-halo-tiled-gdn.patch` | Run upstream `test-backend-ops` GDN cases and the patch's CPU-reference shape/snapshot cases; check exact dispatch geometry/fallback and managed Flash-Next state/protocol/performance. |
+| `hip-strix-halo-tiled-gdn.patch` | Run `test-native-backend-ops --suite gdn-prologue` first, including its rejected unguarded HIP control, then `--suite gdn` for ordinary, cache, snapshot and replay coverage. Check exact dispatch geometry/fallback and managed Flash-Next state/protocol/performance. |
 | `hip-qwen4exp-qsa-kernels.patch` | [Numerical manifest](../tools/llama-acceptance/README.md#numerical-case-manifest): `QSA_ORDER` 9, `QSA_PREFILL` 10, `QSA_DECODE` 5; independent order/numerical oracles plus actual dispatch and normal-image populated-context/prefill comparison. |
-| `hip-qwen4exp-pipeline.patch` | `build-routing-test.sh` CPU oracle and extracted production helper; `QWEN_MOE_TILES` 26, `QWEN_MOE_REDUCE` 6, `QWEN_Q8_GROUP` 12, `QWEN_Q8_MMV` 23, convolution/HC groups in the manifest. Rollback fixture requires 40 cases/160 rounds plus the 4 replay cases/16 replay rounds (one and four sequences) on ROCm, followed by observed kernel activation, not just a safe fallback. The non-replay conv state must be gathered with `build_rs(..., gathered=true)` before the history store; verify 576 `gdn_conv_direct_kernel`, 16 `ple_conv_kernel`, their concat tails and no prefill `im2col` in the 32K trace; the native `QWEN_PLE_CONV` and `QWEN_GDN_CONV` groups must pass bit-exactly. The replay layout is eligible only for the exact QSA graph/shape and the no-concat-tail path; other shapes fall back. The PLE matcher follows upstream #33380's reshape/im2col/mul_mat/permute/cont/reshape chain and triggers the direct kernel at IM2COL. The kernel accumulates with FMA to match `mul_mat`. |
+| `hip-qwen4exp-pipeline.patch` | `QWEN_MOE_TILES` 26, `QWEN_MOE_REDUCE` 6, `QWEN_Q8_GROUP` 12, `QWEN_Q8_MMV` 26, convolution/HC groups in the manifest. Rollback fixture requires 40 cases/160 rounds plus the 4 replay cases/16 replay rounds (one and four sequences) on ROCm, followed by observed kernel activation, not just a safe fallback. The non-replay conv state must be gathered with `build_rs(..., gathered=true)` before the history store; verify 576 `gdn_conv_direct_kernel`, 16 `ple_conv_kernel`, their concat tails and no prefill `im2col` in the 32K trace; the native `QWEN_PLE_CONV` and `QWEN_GDN_CONV` groups must pass bit-exactly. The replay layout is eligible only for the exact QSA graph/shape and the no-concat-tail path; other shapes fall back. The PLE matcher follows upstream #33380's reshape/im2col/mul_mat/permute/cont/reshape chain and triggers the direct kernel at IM2COL. The kernel accumulates with FMA to match `mul_mat`. |
 | `hip-qwen4exp-graph-optimizations.patch` | `QSA_INTERSECTION` 7, `QSA_END_BLOCK` 4, `QSA_MASKLESS` 7; independent selected-mask oracle, unsupported-layout fallback, populated restore/prefix reuse, older-model/backend checks and [dispatch/span protocol](../tools/llama-acceptance/trace.md). |
 | `topk-moe-boundaries.patch` | `test-topk-moe-lifetime`: eight cases with nonzero valid dependency callbacks; `test-backend-ops -b ROCm0 -o TOPK_MOE`, then model-level checks. See [native execution](../tools/llama-acceptance/README.md#execute-exported-probes). |
-| `hip-qwen4exp-decode.patch` | `QWEN_GDN_DECODE` 260, `QWEN_NARROW_NORM` 66, HC positive/fallback cases; check shapes, consumers, aliases/lifetimes, actual decode activation, state restore, older-model controls and matched normal-image decode timing. |
+| `hip-qwen4exp-decode.patch` | `QWEN_GDN_DECODE` 380, HC positive/fallback cases; check shapes, consumers, aliases/lifetimes, actual decode activation, state restore, older-model controls and matched normal-image decode timing. |
 | `qwen4exp-mmq-scheduling.patch` | The convolution fixture, `QWEN_MOE_TILES`/`QWEN_MOE_REDUCE`/`QWEN_Q8_GROUP`/`QWEN_Q8_MMV` operator cases, observed tensor paths where the schedule changed, and the matched 32K prefill comparison. Remove only if the matched tolerance and quality gates still pass without it. |
 | `recurrent-moved-cell-snapshots.patch` | Build `test-llama-context` with tests enabled and run `--test '^(rollback|rollback_bound|moved_cell|replay|shared)$'` on generated `deepseek4`, `inkling2`, `lfm2`, `lfm3`, `nemotron_h`, `qwen35` and `qwen4exp` models: all pass. The baseline arm must fail `moved_cell` with a refused moved rollback, and removing the snapshot copy while keeping the bound must diverge. This is a graph/memory oracle; the production Qwen4Exp `rs_replay` path is unchanged, so it does not replace 128K or quality acceptance when the pin changes. |
 | `server-speculative-metrics.patch` | Containerfile's `test-server-speculative-metrics.cpp` checks matching-source serialization. Recheck optional gateway `timings.draft_verif_steps` reporting; do not infer rounds from draft-token counts. |
 | `dflash-mtmd-position-gap.patch` | [Late native image checks](testing-and-release.md#tier-3-image-builds), policy/serializer reruns, image decode, identical/changed-image histories, actual prefix reuse and natural text recovery; distinguish MTMD tokens from M-RoPE positions. |
 
-The manifest's full custom group is
-`test-backend-ops test -b ROCm0 -o 'QSA_.*,QWEN_.*'`: currently 506 enumerated
-cases, not 506 qualified GPU passes. Preserve per-case results and skips.
-Do not use grouped parentheses with `-o`; the pinned parser can silently select
-no cases. The manifest owns the detailed HC/convolution counts and thresholds;
-upstream GDN, TOPK_MOE and cache/state groups are additional checks.
+The [numerical manifest](../tools/llama-acceptance/README.md#numerical-case-manifest)
+defines 563 maintained cases, including three precisely identified unsupported
+layouts. Run `test-native-backend-ops --suite maintained` and preserve every
+result. Separately require the 140 GDN cases, 120 hinted MoE cases, upstream
+skipped-slot and top-k operations, and cache/state probes. Grouped parentheses
+with `-o` can silently select zero cases. Check the actual selection and the
+manifest's exact unsupported layouts.
 
 ## 4. Check upstream equivalence and add/drop coherently
 
@@ -416,11 +417,9 @@ For deployment/revision selection and rollback limits, follow
 
 Consult the current [qualification summary](llama-cpp-maintenance.md#acceptance-kit-qualification-2026-11-15-and-2026-11-16)
 and its [dated evidence](research/llama-acceptance-kit-qualification.md) before
-treating the campaign as executable complete acceptance. Current missing
-GPU poisoned-reset coverage, incomplete full numerical execution and deferred
-performance/control qualification remain missing evidence. Exact retrieval
-errors are FAIL, not coding REVIEW; matching baseline misses do not qualify a
-gate. Record unavailable `gfx1150`, `gfx1151`, `gfx1200` or `gfx1201` coverage
+treating the campaign as executable complete acceptance. Check the current source record for GPU reset, numerical,
+performance and rejected-control evidence. Missing gates stay blocked.
+Record exact retrieval errors as FAIL even if the baseline also misses. Record unavailable `gfx1150`, `gfx1151`, `gfx1200` or `gfx1201` coverage
 explicitly as applicable. A completed patch rebase is not a claim that those
 GPU or inference gates passed.
 

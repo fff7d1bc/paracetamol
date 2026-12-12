@@ -50,7 +50,7 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The current accepted state is `74e7f44-r90`: upstream
+The historical `74e7f44-r90` refresh used upstream
 `74e7f44650e264c311e777cd894e24f9847dc050` (the Qwen4 architecture merge),
 fifteen rebased patches, source tree
 `f453c431d918bbdbed4a1a4050d1f0b033da0510`, and image
@@ -84,13 +84,14 @@ nonzero difference, and the measured peak was 2.38e-07. The
 depth screen, failed cases and retained evidence.
 
 The [2026-12-05 upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md)
-tracks the matching public work: the MTP hnorm bug and its open fix
-(llama.cpp #33723/#33778), the merged MTP prefill change (#33702), the
+records the MTP hnorm bug and proposed fix at that date
+(llama.cpp #33723/#33778), the MTP prefill change (#33702), the
 depth-two/multi-slot and MTP+unified-KV reports (#33673, #30368, #32560), QSA
 unified-cache isolation (#32181/#32247), the `gfx1151` HIP prefill regression
-(#33603) and the Qwen4 chat-parsing discrepancy (#33751). It also records that
-`QWEN_NARROW_NORM` is our local patch gate, not an upstream issue. Re-check
-those statuses before a source refresh.
+(#33603) and the Qwen4 chat-parsing discrepancy (#33751). The 0bc838c7 candidate includes full-width MTP hidden normalization
+(`0a06981`) and the combined `eh_proj` matmul (`a105b19`). Keep depth and
+unified-cache comparisons separate. The local `QWEN_NARROW_NORM` fusion
+was removed for its one-ULP deviation. Preserve the exact oracle.
 
 The previous packaging cut is `33aeb17-r89` with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
@@ -223,7 +224,7 @@ matched workload and does not compound the earlier prefill percentage. The
 2026-11-22 r79 refresh is another separate bounded comparison and does not
 compound these historical figures.
 
-The 2026-12-06 r97 cut is the current accepted tuple. It adds the GDN decode
+The 2026-12-06 r97 cut added the GDN decode
 matcher repair, the Q8 epilogue/prefetch work and the HC prefill vectorization
 to the r96 runtime pin, r95 PLE im2col matcher and r94 GDN gather. The clean
 ordinary-gateway 128K `perf-128k` block measured 726.41 -> 751.14 pp/s and
@@ -248,7 +249,7 @@ The following distinctions matter for the next investigation:
 | 128K performance | r83 baseline: plain 739.60 pp/s / 20.25 tok/s; DFlash2 713.42 / 29.81 (64-token decode). The clean r87 block: DFlash2 695.00 -> 732.51 pp/s (-5.12% time/token), generation 29.65 -> 29.76 tok/s (-0.38% time/token), prompt spread 1.92%; REVIEW overall because the decode effect is inside its spread. | A source update must stay within 5% of the accepted image with ABBA and above the 500 pp/s / 5 tok/s floors; see the [baseline record](research/llama-cpp-performance-baseline-2026-11-25.md), [replay record](research/llama-cpp-replay-conv-fusion-2026-11-25.md) and [multi-sequence record](research/llama-cpp-replay-conv-multiseq-2026-11-26.md). |
 | Convolution fallback | Upstream's overlapping rollback windows and `SET_ROWS` stopped matching the carried optimization. The adapted matcher restores the fast path and preserves stored state. | Future graph changes need matcher, lifetime and observed kernel-activation checks, even if the patch still applies. |
 | MoE scheduling | Folded traversal of upstream descriptors improves the measured prefill workload, including its Q5_1 tensors. | Packing and an extra outer kernel did not justify adoption. The later [J48/activation-prefetch screen](research/strix-llama-reverse-ablation.md) passes bounded numerical and replay checks but does not establish a repeatable speed gain. The full-fork performance comparison is held on its replay failure. |
-| Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | GPU poisoned-reset remains BLOCKED. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
+| Pool bookkeeping and reset | r78 preserves matched full responses and work counts while reducing measured decode time. The r79 pin now receives k-pool prefix retention, active-sequence pool scoring and explicit recurrent-state clearing from upstream; the local corrections and their packaging were retired after their removal gates passed. The 56-case active-pool oracle and its old-policy control ran against the candidate image libraries. | Require the separate native GPU reset oracle and scale-by-zero control on each source closure. The active-pool oracle covers pool/mask/padding bookkeeping, not GPU attention arithmetic or four-client throughput. Neither result diagnoses the first source of NaN/Inf, and the separate component gains are not additive. |
 | Vision warnings | The bounded image/history cases pass. Known recurrent position warnings match the accepted baseline. | The original r77 and r78 wrappers fail their image-ID classifiers. Separate reviewed classifications accept only those exact images and warning patterns. This is not a general warning exemption. |
 | Coding screen | Python passes identically in r77 and r78. The single Go attempt fails in both, by a completion ceiling in r78 and incorrect generated code in r77. | This is an inconclusive one-shot comparison, not a Go coding pass, a systematic engine-fault diagnosis or proof of universal quality equivalence. Preserve both failures. |
 
@@ -299,8 +300,8 @@ across the baseline and candidate arms.
 | Thinking-off and service lifecycle | Both plain and DFlash2 passed the 12 short cases and the final 18-case, 21-request lifecycle suite. The isolated MMQ control was rejected while the normal plain model passed the identical replay. | These are exercised regression gates, including a rejected known-bad control, not broad model-quality proof. |
 | Near-limit history | Both variants failed an exact retrieval oracle, at different phases. The earlier cache-conditioning run also ended with a wrong answer. | Retain each FAIL. A baseline miss alone does not establish a candidate regression, but matching misses cannot qualify the gate or excuse new candidate failures. |
 | Public coding screen | Python passed. Go remained REVIEW after its first attempt, one predeclared repair and fresh seeds 1234 and 2026. | Preserve the full attempt matrix. Persistent baseline failure makes this Go screen non-discriminating; the coding-only inherited-limitation policy does not waive other gates. |
-| Native execution | Eight top-k lifetime cases and forty convolution cases, comprising 160 rounds, plus the four replay cases and sixteen replay rounds, passed on ROCm. The complete 506-case custom numerical matrix was enumerated, not executed. | Do not report the full numerical gate as passed. Rebuild and execute the applicable matching-source probes; the replay cases require `deps=3` and bit-exact fused/unmarked output. |
-| GPU poisoned reset | The tracked reset fixture runs CPU graphs only. A qualified GPU fixture and rejected old-helper control are missing. | This required coverage remains BLOCKED. Full-model save/restore is a different test and cannot replace it. |
+| Native execution | Eight top-k lifetime cases and forty convolution cases, comprising 160 rounds, plus the four replay cases and sixteen replay rounds, passed on ROCm. The historical 506-case matrix was enumerated only. | Use the current source-derived numerical manifests and matching-source probes. For convolution, the replay cases require `deps=3` and bit-exact fused/unmarked output. |
+| GPU poisoned reset | The original qualification had CPU graphs only. | Require the [GPU reset and rejected control](../tools/llama-acceptance/README.md#gpu-poisoned-reset-coverage) separately from save/restore. |
 | Prefill regression qualification | The QSA slow-control campaign and counterbalanced source-update timing comparison were deferred. | Existing timing observations do not prove that the performance gate rejects the slow path or that a candidate passes it. |
 
 Start with matched baseline evidence, not an assumption that `--suite all`
@@ -371,10 +372,12 @@ the actual child slot idle, not merely allow another request to succeed.
 Selected suites are diagnostic subsets; missing required native, history,
 coding, performance or hardware evidence remains BLOCKED/deferred.
 
-Current checker evidence uses schema v3 and binds the serving gateway's
-instance ID to the inspected backend label. Older v1/v2 records remain useful
-historical evidence, not v3 acceptance. Restart an older gateway normally
-before this check; a matching inventory is not a substitute for binding.
+The v6 checker binds the gateway instance to the backend label, requires
+correlated per-request work and draft counters, and compares cold performance
+requests byte for byte. Freeze one checker binary across arms and comparison.
+Retain older schemas as historical evidence. Run the independent xhigh suite
+before the short suite so a known no-thinking failure cannot hide tool or
+drafting regressions. Keep both results.
 Kernel or memory guard interruption is BLOCKED, while independently observed
 protocol, policy and answer failures remain FAIL. Positive cached input can
 have zero newly evaluated prompt work; a nonempty answer cannot legitimately

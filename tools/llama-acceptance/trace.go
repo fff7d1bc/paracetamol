@@ -27,6 +27,7 @@ type tracePreparation struct {
 	Control          string `json:"control,omitempty"`
 	SourceCommit     string `json:"source_commit"`
 	BaseTree         string `json:"base_tree"`
+	OwningSHA256     string `json:"owning_sha256"`
 	ProductionSHA256 string `json:"production_containerfile_sha256"`
 	FragmentSHA256   string `json:"fragment_sha256"`
 	EntrypointSHA256 string `json:"entrypoint_sha256"`
@@ -123,6 +124,7 @@ func composeTraceRecipe(production []byte, control string) ([]byte, tracePrepara
 		return "printf '%s\\n' " + strings.Join(lines, " \\\n        ")
 	}
 	resolved := strings.NewReplacer("@SOURCE_COMMIT@", commit, "@BASE_TREE@", tree,
+		"@OWNING_HASH@", qsaOwnerSHA256,
 		"@CONTROL@", control, "@LABEL_NAMESPACE@", identity.LabelNamespace,
 		"@CONTROL_MUTATION@", strings.ReplaceAll(mutation, "/opt/control/evidence", "/opt/trace/evidence"),
 		"@TRACE_PATCH@", quoteLines(traceSpanPatch), "@ENTRYPOINT@", quoteLines(traceEntrypoint)).Replace(traceFragment)
@@ -130,17 +132,16 @@ func composeTraceRecipe(production []byte, control string) ([]byte, tracePrepara
 		return nil, manifest, fmt.Errorf("unresolved trace placeholder")
 	}
 	recipe := append(append(append([]byte(nil), production...), '\n'), []byte(resolved)...)
-	manifest = tracePreparation{Schema: "paracetamol.trace-preparation.v1", Control: control, SourceCommit: commit, BaseTree: tree, ProductionSHA256: hashBytes(production), FragmentSHA256: hashBytes([]byte(traceFragment)), EntrypointSHA256: hashBytes([]byte(traceEntrypoint)), GeneratedSHA256: hashBytes(recipe)}
+	manifest = tracePreparation{Schema: "paracetamol.trace-preparation.v1", Control: control, SourceCommit: commit, BaseTree: tree, OwningSHA256: qsaOwnerSHA256, ProductionSHA256: hashBytes(production), FragmentSHA256: hashBytes([]byte(traceFragment)), EntrypointSHA256: hashBytes([]byte(traceEntrypoint)), GeneratedSHA256: hashBytes(recipe)}
 	return recipe, manifest, nil
 }
 
 // Owning-file SHA-256 is checked before either mutation. Context is deliberately
 // independent of the optional ceiling change so both arms receive the same log.
 const traceSpanPatch = `diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index 0c94071..eea686a 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -1104,6 +1104,15 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
+@@ -1113,6 +1113,15 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
          inp_kpool->n_sel > 0 && inp_kpool->n_sel <= 2560 &&
          causal && causal->ne[2] == 1 && causal->ne[3] == 1;
      const bool compact_selection = selected_keys && graph && std::string(graph) == "1";

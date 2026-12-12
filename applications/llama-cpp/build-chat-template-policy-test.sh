@@ -8,7 +8,7 @@ library_dir=$(cd -- "$2" && pwd)
 mkdir -p -- "$3"
 output_dir=$(cd -- "$3" && pwd)
 # The fixture depends on the pinned chat-template API and its input marking.
-test "$(git -C "$source_dir" rev-parse HEAD)" = 74e7f44650e264c311e777cd894e24f9847dc050
+test "$(git -C "$source_dir" rev-parse HEAD)" = 0bc838c75ca2daedab8791077f954a0b8eff0c15
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-unused-function \
     -DGGML_SHARED -DGGML_BACKEND_SHARED \
     -I "$source_dir/common" -I "$source_dir" -I "$source_dir/include" \

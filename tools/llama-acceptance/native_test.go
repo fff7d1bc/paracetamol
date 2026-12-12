@@ -59,7 +59,7 @@ func TestComposeNativeCurrentProductionAndImmutableInputs(t *testing.T) {
 		if !bytes.HasPrefix(recipe, production) || manifest.ProductionSHA256 != hashBytes(production) || manifest.GeneratedSHA256 != hashBytes(recipe) || manifest.FragmentSHA256 != hashBytes(nativeFragment) {
 			t.Fatal("recipe not composed from current checkout inputs")
 		}
-		if manifest.SourceCommit == "" || manifest.SourceTree == "" || manifest.UpstreamTests != upstream || len(manifest.Inputs) != 4 {
+		if manifest.SourceCommit == "" || manifest.SourceTree == "" || manifest.UpstreamTests != upstream || len(manifest.Inputs) != len(nativeInputPaths) {
 			t.Fatal(manifest)
 		}
 		for _, path := range nativeInputPaths {
@@ -72,6 +72,16 @@ func TestComposeNativeCurrentProductionAndImmutableInputs(t *testing.T) {
 		}
 		if bytes.Contains(recipe, []byte("tests/test-backend-ops.cpp")) != upstream {
 			t.Fatal("upstream tests option ignored")
+		}
+		for _, required := range []string{"test-recurrent-state-clear", "--negative-scale-zero", "recurrent-reset-negative-cpu.txt", "FAIL independent clear/gather reference"} {
+			if !bytes.Contains(recipe, []byte(required)) {
+				t.Fatalf("missing recurrent reset diagnostic contract %q", required)
+			}
+		}
+		for _, required := range []string{"--suite", "manifest-$suite.txt", "-I. -Iggml/include", "test-native-backend-ops"} {
+			if bytes.Contains(recipe, []byte(required)) != upstream {
+				t.Fatalf("upstream diagnostic switch lost %q", required)
+			}
 		}
 	}
 }

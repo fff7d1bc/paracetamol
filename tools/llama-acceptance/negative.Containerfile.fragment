@@ -1,4 +1,4 @@
-# Two fixed diagnostic mutations, never production options or normal image tags.
+# Fixed host matcher mutation, never a production option or normal image tag.
 FROM llama-builder AS llama-acceptance-control-builder
 WORKDIR /opt/llama.cpp
 RUN set -eu; \

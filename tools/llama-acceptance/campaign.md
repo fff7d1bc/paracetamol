@@ -42,14 +42,13 @@ and kernel-journal guards stay enabled. Fault/reset, lost journal visibility,
 reboot or capacity failure stops work as BLOCKED. Never evict somebody else's
 workload or change swap, power, kernel, driver, permissions or security policy.
 
-Current qualification is **not green**: the
-[qualification record](../../docs/research/llama-acceptance-kit-qualification.md)
-retains baseline retrieval FAILs and coding REVIEW. An `all` run can stop at
-history before reaching prefill. GPU poisoned-reset coverage has no qualified
-fixture; the 506-case custom numerical manifest was enumerated, not completely
-executed; QSA timing/rejected-host-span qualification was deferred. This
-runbook supplies none of that missing evidence. Keep those gates BLOCKED until
-actually implemented/executed/qualified; do not weaken oracles to finish.
+The [original qualification record](../../docs/research/llama-acceptance-kit-qualification.md)
+retains retrieval failures and coding REVIEW. An `all` run can stop at
+history before reaching prefill. For each new source closure, use the
+[matching native manifests and GPU reset control](README.md#prepare-matching-source-native-probes).
+The active manifests come from the pinned construction loops. Preserve prior
+results under their own version. Keep missing gates BLOCKED, including QSA
+qualification when active graph or physical-span evidence is absent.
 
 During patch development, a non-qualifying
 `check --suite short --diagnostic-continue` enumeration records every short

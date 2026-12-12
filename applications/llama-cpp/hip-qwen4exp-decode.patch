@@ -17,10 +17,10 @@ The scalar softplus expression must also match upstream unary.cu: retain
 log1pf(expf(x)) rather than rounding 1 + expf(x) before taking logf.
 
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 73d649886..0f7b74ba1 100644
+index e14b2fb..62eecf6 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
-@@ -419,7 +419,7 @@ static bool ggml_cuda_should_fuse_rms_norm_mul_rope(const ggml_tensor * rms_norm
+@@ -428,7 +428,7 @@ static bool ggml_cuda_should_fuse_rms_norm_mul_rope(const ggml_tensor * rms_norm
  // match gated_delta_net + the strided cpy that scatters its state snapshots into the cache
  // (slot i -> rollback group i, slot 0 newest), so the kernel can write them and skip the cpy.
  static int ggml_cuda_try_gdn_cache_fusion(
@@ -29,7 +29,7 @@ index 73d649886..0f7b74ba1 100644
      const ggml_tensor * gdn = cgraph->nodes[node_idx];
      // the kernel skips the snapshot tail, so the gdn output must not be a graph output
      if (gdn->op != GGML_OP_GATED_DELTA_NET || gdn->type != GGML_TYPE_F32 ||
-@@ -469,7 +469,7 @@ static int ggml_cuda_try_gdn_cache_fusion(
+@@ -478,7 +478,7 @@ static int ggml_cuda_try_gdn_cache_fusion(
      // dst is the [D, n_seqs, n_written] cache view; require nb[1] == D (the per-seq stride the kernel
      // assumes). ggml_cpy pins src to the same element count.
      const std::array<int64_t, GGML_MAX_DIMS> expected_ne = { D, n_seqs, n_written, 1 };
@@ -38,7 +38,7 @@ index 73d649886..0f7b74ba1 100644
          !std::equal(expected_ne.begin(), expected_ne.end(), dst->ne) ||
          dst->nb[0] != ggml_type_size(GGML_TYPE_F32) || dst->nb[1] != (size_t) ggml_row_size(GGML_TYPE_F32, D)) {
          return 0;
-@@ -521,6 +521,369 @@ static int ggml_cuda_try_gdn_cache_fusion(
+@@ -530,6 +530,369 @@ static int ggml_cuda_try_gdn_cache_fusion(
      return skip;
  }
  
@@ -408,7 +408,7 @@ index 73d649886..0f7b74ba1 100644
  // match ssm_scan + the strided cpy that scatters its state snapshots into the cache, so the kernel writes them and skips the cpy
  static int ggml_cuda_try_ssm_scan_cache_fusion(
          const ggml_cgraph * cgraph, int node_idx, ggml_cuda_ssm_scan_fused_cache & fused_state_cpy) {
-@@ -1979,6 +2342,14 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -2760,6 +3123,14 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
      ggml_tensor * node = cgraph->nodes[i];
  
  #if defined(GGML_USE_HIP)
@@ -423,7 +423,7 @@ index 73d649886..0f7b74ba1 100644
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_MMV_GROUP") && node->op == GGML_OP_MUL_MAT) {
          ggml_tensor * nodes[4];
          int outputs[4], count = 0, end = i;
-@@ -1998,6 +2369,12 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -2792,6 +3163,12 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
      }
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) {
          qwen_hc_match hc;
@@ -436,7 +436,7 @@ index 73d649886..0f7b74ba1 100644
          if (qwen_hc_inject_match_at(cgraph, i, hc, true)) {
              qwen_hc_combine_norm(*cuda_ctx, hc);
              return 4;
-@@ -2566,6 +2943,23 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -3382,8 +3759,30 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
  
  void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, ggml_backend_graph_optimize_params * params) {
  #if defined(GGML_USE_HIP)
@@ -457,11 +457,6 @@ index 73d649886..0f7b74ba1 100644
 +            }
 +        }
 +    }
-     if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_NARROW_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
-         ggml_cuda_norm_gated_match norm;
-         int skip = ggml_cuda_norm_gated_match_at(cgraph, i, norm);
-@@ -2580,6 +2974,11 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
-     }
      if (qsa_fusion_enabled(cuda_ctx, "PARACETAMOL_QWEN4EXP_HC_NORM")) for (int i = 0; i < cgraph->n_nodes; ++i) {
          qwen_hc_match hc;
 +        if (qwen_hc_gate_match_at(cgraph,i,hc,false)) {
@@ -473,7 +468,7 @@ index 73d649886..0f7b74ba1 100644
              for (const auto * input : std::initializer_list<const ggml_tensor *>{hc.post->src[0], hc.post->src[1],
                      hc.post->src[2], hc.gamma, hc.post, hc.norm, hc.inject->src[0]}) {
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cu b/ggml/src/ggml-cuda/gated_delta_net.cu
-index 830400cd4..567b5f347 100644
+index 504b41f..bc646a5 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cu
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cu
 @@ -3,6 +3,7 @@
@@ -484,9 +479,9 @@ index 830400cd4..567b5f347 100644
  
  #if defined(GGML_USE_HIP) && (defined(RDNA3) || defined(RDNA4))
  template <int mask>
-@@ -755,3 +756,194 @@ void ggml_cuda_op_gated_delta_net_fused_cache(
-         ggml_backend_cuda_context & ctx, ggml_tensor * dst, ggml_cuda_gated_delta_net_fused_cache cache) {
-     ggml_cuda_op_gated_delta_net_impl(ctx, dst, &cache);
+@@ -846,3 +847,194 @@ void ggml_cuda_op_gated_delta_net_prologue(
+         ggml_cuda_gated_delta_net_prologue pro) {
+     ggml_cuda_op_gated_delta_net_impl(ctx, dst, &cache, &pro);
  }
 +
 +// Qwen4exp single-token decode on gfx1151. Adapt the Strix fork's fusion,
@@ -680,7 +675,7 @@ index 830400cd4..567b5f347 100644
 +    ggml_cuda_kernel_launch(gdn_decode_norm_cuda<128>, norm_params, attn.get(), args.norm_w, args.out, args.eps_rms);
 +}
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cuh b/ggml/src/ggml-cuda/gated_delta_net.cuh
-index 97c3e0963..a7bd02826 100644
+index 80ce512..de963fd 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cuh
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cuh
 @@ -1,6 +1,41 @@
@@ -726,7 +721,7 @@ index 97c3e0963..a7bd02826 100644
  struct ggml_cuda_gated_delta_net_fused_cache {
      float * data;        // rollback slot 0
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cu b/ggml/src/ggml-cuda/qwen4exp-hc.cu
-index acc683e90..be5c36dea 100644
+index e6d61c1..4243350 100644
 --- a/ggml/src/ggml-cuda/qwen4exp-hc.cu
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 @@ -4,13 +4,14 @@
@@ -768,7 +763,7 @@ index acc683e90..be5c36dea 100644
          float values[4][4]={};
  #pragma unroll
          for (int group=0;group<4;++group) {
-@@ -144,7 +147,8 @@ bool qwen_hc_match_at(const ggml_cgraph * graph, int i, qwen_hc_match & m, bool
+@@ -152,7 +155,8 @@ bool qwen_hc_match_at(const ggml_cgraph * graph, int i, qwen_hc_match & m, bool
          if (overlap(post, mul) || overlap(res, mul) ||
                  (overlap(res, post) && res->data != post->data)) return false;
      }
@@ -778,7 +773,7 @@ index acc683e90..be5c36dea 100644
      memcpy(&m.eps, rms->op_params, sizeof(float));
      return true;
  }
-@@ -182,26 +186,85 @@ bool qwen_hc_inject_match_at(const ggml_cgraph * graph, int i, qwen_hc_match & m
+@@ -190,26 +194,85 @@ bool qwen_hc_inject_match_at(const ggml_cgraph * graph, int i, qwen_hc_match & m
      return true;
  }
  
@@ -875,7 +870,7 @@ index acc683e90..be5c36dea 100644
 +    else qwen_hc_combine_norm_impl<false>(ctx,m);
 +}
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cuh b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
-index 4de509dfa..b457c9e41 100644
+index 4de509d..b457c9e 100644
 --- a/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 @@ -7,7 +7,10 @@ struct qwen_hc_match {
@@ -890,44 +885,10 @@ index 4de509dfa..b457c9e41 100644
  bool qwen_hc_inject_match_at(const ggml_cgraph * graph, int index, qwen_hc_match & match, bool aliases);
  void qwen_hc_combine_norm(ggml_backend_cuda_context & ctx, const qwen_hc_match & match);
 diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index cd05358a8..70cf34956 100644
+index 30fc47c..1a5f95c 100644
 --- a/tests/test-backend-ops.cpp
 +++ b/tests/test-backend-ops.cpp
-@@ -12202,11 +12202,12 @@ struct test_falcon : public test_llm {
- 
- struct test_qwen_narrow_norm : public test_case {
-     int cols, rows;
-+    int misaligned;
-     bool gated, strided, extra_reader;
--    test_qwen_narrow_norm(int cols, int rows, bool gated, bool strided = false, bool extra_reader = false)
--        : cols(cols), rows(rows), gated(gated), strided(strided), extra_reader(extra_reader) {}
-+    test_qwen_narrow_norm(int cols, int rows, bool gated, bool strided = false, bool extra_reader = false, int misaligned = 0)
-+        : cols(cols), rows(rows), misaligned(misaligned), gated(gated), strided(strided), extra_reader(extra_reader) {}
-     std::string op_desc(ggml_tensor *) override { return "QWEN_NARROW_NORM"; }
--    std::string vars() override { return VARS_TO_STR5(cols, rows, gated, strided, extra_reader); }
-+    std::string vars() override { return VARS_TO_STR6(cols, rows, gated, strided, extra_reader, misaligned); }
-     bool run_whole_graph() override { return true; }
-     double max_nmse_err() override { return 0; }
-     double err(const float * actual, const float *, size_t n) override {
-@@ -12217,6 +12218,17 @@ struct test_qwen_narrow_norm : public test_case {
-         auto * base = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cols + (strided ? 32 : 0), rows);
-         auto * x = strided ? ggml_view_2d(ctx, base, cols, rows, base->nb[1], 0) : base;
-         auto * w = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, cols);
-+        if (misaligned == 1) {
-+            auto * padded = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cols + 4, rows);
-+            x = ggml_view_2d(ctx, padded, cols, rows, padded->nb[1], sizeof(float));
-+        }
-+        if (misaligned == 2) {
-+            w = ggml_view_1d(ctx, ggml_new_tensor_1d(ctx, GGML_TYPE_F32, cols + 4), cols, sizeof(float));
-+            // Visit the shared view before either branch. Otherwise only the
-+            // first branch has a VIEW between RMS_NORM and MUL, selecting a
-+            // different upstream scalar/vector reduction even without our fusion.
-+            ggml_build_forward_expand(gf, w);
-+        }
-         auto * z = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, cols, rows);
-         auto branch = [&](bool marked) {
-             auto * norm = ggml_rms_norm(ctx, x, 1e-6f);
-@@ -12286,13 +12298,163 @@ struct test_qwen_ple_conv : public test_case {
+@@ -12764,13 +12764,163 @@ struct test_qwen_ple_conv : public test_case {
      }
  };
  
@@ -1096,7 +1057,7 @@ index cd05358a8..70cf34956 100644
      bool run_whole_graph() override { return true; }
      double max_nmse_err() override { return 0; }
      double err(const float * actual, const float *, size_t n) override {
-@@ -12304,8 +12466,15 @@ struct test_qwen_hc_norm : public test_case {
+@@ -12782,8 +12932,15 @@ struct test_qwen_hc_norm : public test_case {
          auto * res = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, embd, 4, tokens);
          auto * weights = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 4, tokens);
          auto * gamma = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, embd, 4);
@@ -1113,7 +1074,7 @@ index cd05358a8..70cf34956 100644
              if (marked) ggml_set_name(post, "qwen4exp_hc_combine");
              auto * norm = ggml_rms_norm(ctx, post, 1e-6f);
              auto * result = ggml_mul(ctx, norm, gamma);
-@@ -12324,10 +12493,10 @@ struct test_qwen_hc_norm : public test_case {
+@@ -12802,10 +12959,10 @@ struct test_qwen_hc_norm : public test_case {
  
  struct test_qwen_hc_inject : public test_case {
      int embd, tokens;
@@ -1128,7 +1089,7 @@ index cd05358a8..70cf34956 100644
      bool run_whole_graph() override { return true; }
      double max_nmse_err() override { return 1e-10; }
      double err(const float * a,const float * b,size_t n) override {
-@@ -12346,7 +12515,8 @@ struct test_qwen_hc_inject : public test_case {
+@@ -12824,7 +12981,8 @@ struct test_qwen_hc_inject : public test_case {
          auto * gamma=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,embd,4);
          auto * projection=ggml_new_tensor_2d(ctx,GGML_TYPE_F32,embd*4,4);
          auto branch=[&](bool marked) {
@@ -1138,7 +1099,7 @@ index cd05358a8..70cf34956 100644
              if (marked) ggml_set_name(post,"qwen4exp_hc_combine");
              auto * rms=ggml_rms_norm(ctx,post,1e-6f);
              auto * norm=ggml_mul(ctx,rms,gamma);
-@@ -16443,18 +16613,42 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
+@@ -17156,14 +17314,36 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
      for (int tokens : {1, 255, 256, 257, 512, 2048}) {
          test_cases.emplace_back(new test_qwen_gdn_conv(512, tokens, 3));
      }
@@ -1169,17 +1130,10 @@ index cd05358a8..70cf34956 100644
          for (int tokens : {255, 256, 513}) test_cases.emplace_back(new test_qwen_hc_inject(embd, tokens));
      }
      test_cases.emplace_back(new test_qwen_hc_inject(2560, 256, true));
--    for (int cols : {64, 128, 256}) {
 +    for (int tokens : {255,256,513}) {
 +        test_cases.emplace_back(new test_qwen_hc_inject(2560,tokens,false,true));
 +        test_cases.emplace_back(new test_qwen_hc_inject(2560,tokens,true,true));
 +    }
-+    for (int cols : {32, 64, 96, 128, 160, 192, 224, 256}) {
-         for (bool gated : {false, true}) {
-             test_cases.emplace_back(new test_qwen_narrow_norm(cols, 4096, gated));
-             test_cases.emplace_back(new test_qwen_narrow_norm(cols, 4103, gated, true));
-+            test_cases.emplace_back(new test_qwen_narrow_norm(cols, 4103, gated, false, false, 1));
-+            test_cases.emplace_back(new test_qwen_narrow_norm(cols, 4103, gated, false, false, 2));
-         }
-     }
-     test_cases.emplace_back(new test_qwen_narrow_norm(128, 512, true));
+     for (auto type : {GGML_TYPE_F16, GGML_TYPE_F32}) {
+         for (int tokens : {1, 255, 256, 257, 2048}) {
+             test_cases.emplace_back(new test_qwen_ple_conv(type, 512, tokens, 3));

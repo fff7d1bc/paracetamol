@@ -3,7 +3,7 @@ ARG ROCM_RUNTIME_IMAGE=localhost/paracetamol:runtime-ubuntu26.04-rocm10.2-r2
 ARG UBUNTU_IMAGE=docker.io/library/ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 ARG ROCM_PACKAGE_INDEX=https://stable.repo.amd.com/rocm/whl-next/
 ARG ROCM_VERSION=10.2.0
-ARG LLAMA_CPP_COMMIT=74e7f44650e264c311e777cd894e24f9847dc050
+ARG LLAMA_CPP_COMMIT=0bc838c75ca2daedab8791077f954a0b8eff0c15
 
 FROM ${UBUNTU_IMAGE} AS content-tools
 
@@ -236,14 +236,6 @@ RUN bash /opt/paracetamol/build-chat-template-policy-test.sh \
     LD_LIBRARY_PATH=/opt/llama-install/lib \
         /tmp/chat-template-policy-test/test-chat-template-policy /opt/paracetamol/chat-templates
 
-# This checks the independent routing oracle without initializing a GPU.
-# Hardware acceptance separately runs the extracted production helper.
-COPY applications/llama-cpp/test-qwen4exp-routing.cpp \
-    applications/llama-cpp/build-routing-test.sh /opt/paracetamol/
-RUN ROUTING_CPU_ONLY=1 bash /opt/paracetamol/build-routing-test.sh \
-        /opt/llama.cpp /tmp/qwen4exp-routing-test && \
-    /tmp/qwen4exp-routing-test/test-qwen4exp-routing-cpu
-
 # CPU checks the rollback-state oracle. Hardware acceptance also requires the
 # allocated ROCm matcher and observed kernels, not numerical fallback alone.
 COPY applications/llama-cpp/test-qwen4exp-conv-rollback.cpp \
@@ -305,7 +297,7 @@ RUN printf '%s\n' \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics && \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
-    test "$(git write-tree)" = d6364b807dbbb177bea5e2c02b698aba4014e896
+    test "$(git write-tree)" = d4e49e5bb9b86716898e151705dc516362c325cc
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
@@ -354,7 +346,7 @@ LABEL org.opencontainers.image.title="Paracetamol llama.cpp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}" \
       io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="d6364b807dbbb177bea5e2c02b698aba4014e896" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="d4e49e5bb9b86716898e151705dc516362c325cc" \
       io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,recurrent-moved-cell-snapshots,server-speculative-metrics,dflash-mtmd-position-gap" \
       io.github.fff7d1bc.paracetamol.gpu.targets="gfx1150,gfx1151,gfx1200,gfx1201"
 

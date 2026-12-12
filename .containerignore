@@ -27,10 +27,9 @@
 !applications/llama-cpp/process-allocation-policy.patch
 !applications/llama-cpp/test-native-policy.cpp
 !applications/llama-cpp/test-qwen4exp-multistream.cpp
-!applications/llama-cpp/test-qwen4exp-routing.cpp
-!applications/llama-cpp/build-routing-test.sh
 !applications/llama-cpp/test-qwen4exp-conv-rollback.cpp
 !applications/llama-cpp/test-qwen4exp-state.cpp
+!applications/llama-cpp/test-recurrent-state-clear.cpp
 !applications/llama-cpp/test-topk-moe-lifetime.cpp
 !applications/llama-cpp/build-conv-rollback-test.sh
 !applications/llama-cpp/test-chat-template-policy.cpp
@@ -38,3 +37,10 @@
 !applications/llama-cpp/chat-templates/
 !applications/llama-cpp/chat-templates/*.jinja
 !applications/llama-cpp/chat-templates/SHA256SUMS
+!tools/
+tools/*
+!tools/llama-acceptance/
+tools/llama-acceptance/*
+!tools/llama-acceptance/fixtures/
+tools/llama-acceptance/fixtures/*
+!tools/llama-acceptance/fixtures/native-backend-ops.cpp

@@ -125,8 +125,17 @@ model content or inference.
 
 ### Fast development loop and release gate
 
-Keep the complete source-update gate intact, but schedule it in four
-cumulative tiers so a gross fault is visible in minutes:
+Schedule gates in increasing cost order. Run host checks and source replay
+before a build, then startup and the smallest native tests for each changed
+path. Require the exact warm-up reply, slot marker and cheap deterministic
+answers before tools, code and longer prompts. Run `--suite xhigh` for the
+regular DFlash2 and plain presets separately. Keep the first failure and stop
+dependent work there. Isolate a new failure on the smallest reproducer and
+repeat that screen after a fix. Use diagnostic enumeration only to measure the
+scope of an identified problem. A previously documented exception carries
+only for the same failure, route and conditions. Retain its failing status.
+
+The four cumulative tiers budget the remaining work.
 
 - **Tier 0 fail-fast (under 10 minutes):** Tier 1 static/unit checks, the
   source-only self-test, image label/startup checks, `engine-smoke`, and a
@@ -1000,8 +1009,11 @@ source-guarded diagnostic recipe, profiler qualification, expected launch
 names, physical-span interpretation and rejected `qsa-host-span` control.
 Host graph-construction logs are not graph-replay execution evidence;
 profiling and source logging cannot supply normal-image timing acceptance.
-The mechanically extracted routing fixture and maintained `QWEN_MOE_TILES` operator cases
-remain separate gates.
+On the 0bc838c7 pin, run the [native manifests](../tools/llama-acceptance/README.md#numerical-case-manifest)
+including the poisoned-output 512/10 MoE cases, upstream skipped-slot
+`MUL_MAT_ID` and maintained `QWEN_MOE_TILES`. The retired compact routing helper
+predated upstream's skipped-slot zeroing. Its extracted ID map alone cannot
+check the new output contract.
 
 #### Retired pool corrections and remaining reset coverage
 
@@ -1029,10 +1041,12 @@ passed.
   rows, empty clears, extra-state copies, unowned recurrent words and unchanged
   attention/indexer payload.
 
-These checks are not part of the current build. GPU-backed poisoned-reset
-coverage remains BLOCKED until a qualified GPU fixture and rejected old-helper
-control exist; the full-model state screen below checks different behavior and
-cannot substitute for it. Populated context, prefix reuse, edits, speculation,
+The production image omits these diagnostic probes. The
+[native kit](../tools/llama-acceptance/README.md#gpu-poisoned-reset-coverage)
+builds the six-graph recurrent reset oracle against the pinned source.
+Require CPU and GPU execution with matching libraries and rejection of the
+old scale-by-zero behavior on poisoned rows. Save/restore is a separate gate.
+Populated context, prefix reuse, edits, speculation,
 concurrency, cancellation and changed-media histories remain necessary where
 applicable. Never time a layout-verifier image as if it were the normal
 candidate.
