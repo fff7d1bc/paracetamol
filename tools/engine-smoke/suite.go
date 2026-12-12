@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
+
+	"paracetamol/internal/gateway"
 )
 
 const (
@@ -19,22 +22,21 @@ const (
 	routeDFlash2 = "dflash2"
 	routeOff     = "off"
 
-	resultSchema = "paracetamol.engine-smoke.v1"
+	resultSchema = "paracetamol.engine-smoke.v2"
 )
 
 type options struct {
-	gateway           string
-	model             string
-	route             string
-	out               string
-	graderImage       string
-	apiKeyFile        string
-	apiKey            string
-	podman            string
-	timeout           time.Duration
-	warmup            time.Duration
-	effort            string
-	allowUnobservable bool
+	gateway     string
+	model       string
+	route       string
+	out         string
+	graderImage string
+	apiKeyFile  string
+	apiKey      string
+	podman      string
+	timeout     time.Duration
+	warmup      time.Duration
+	effort      string
 }
 
 type caseDefinition struct {
@@ -66,6 +68,9 @@ type suiteReport struct {
 	Gateway     string            `json:"gateway"`
 	Model       string            `json:"model"`
 	Route       string            `json:"route"`
+	Effort      string            `json:"effort"`
+	Instance    string            `json:"instance_id"`
+	Inventory   string            `json:"inventory_fingerprint"`
 	Status      string            `json:"status"`
 	StartedAt   string            `json:"started_at"`
 	Duration    float64           `json:"duration_seconds"`
@@ -82,6 +87,7 @@ func (r suiteReport) statusLabel() string {
 
 var caseDefinitions = []caseDefinition{
 	{name: "identity", budget: 5 * time.Second, summary: "requested model on a single-engine gateway", run: runIdentity},
+	{name: "prefill-marker", budget: 20 * time.Second, summary: "exact previously failing slot initialization marker", run: runPrefillMarker},
 	{name: "retrieval-4k", budget: 30 * time.Second, summary: "six exact values from a synthetic 4K record table", run: runRetrieval},
 	{name: "literal-xml", budget: 20 * time.Second, summary: "exact literal with no tool call", run: runLiteral},
 	{name: "tool-once", budget: 30 * time.Second, summary: "one read call, then the exact literal", run: runToolOnce},
@@ -95,6 +101,7 @@ type suite struct {
 	dir      string
 	grade    func(context.Context, gradeOptions, string) (gradeResult, error)
 	requests []string
+	reports  []requestEvidence
 	raw      *os.File
 	results  []caseResult
 }
@@ -145,11 +152,9 @@ func newOutputDir(path string) (string, error) {
 
 func (s *suite) execute(ctx context.Context, stderr io.Writer) (suiteReport, error) {
 	started := time.Now()
-	budgetCtx, cancel := context.WithTimeout(ctx, s.options.timeout)
-	defer cancel()
 	summary := suiteReport{
 		Schema: resultSchema, Tool: toolVersion, Gateway: s.options.gateway,
-		Model: s.options.model, Route: s.options.route, StartedAt: started.UTC().Format(time.RFC3339),
+		Model: s.options.model, Route: s.options.route, Effort: s.options.effort, StartedAt: started.UTC().Format(time.RFC3339),
 		Speculation: speculationResult{Status: "skipped"},
 	}
 	if s.options.warmup > 0 {
@@ -160,6 +165,8 @@ func (s *suite) execute(ctx context.Context, stderr io.Writer) (suiteReport, err
 			summary.Status = "fail"
 		}
 	}
+	budgetCtx, cancel := context.WithTimeout(ctx, s.options.timeout)
+	defer cancel()
 	for _, definition := range caseDefinitions {
 		if summary.Status != "" {
 			break
@@ -174,21 +181,16 @@ func (s *suite) execute(ctx context.Context, stderr io.Writer) (suiteReport, err
 	}
 	// The counter check belongs to the requests above, so it runs only after
 	// they passed; a failed case stops the screen and leaves it unmeasured.
-	if summary.Status == "" && len(s.requests) > 0 {
+	if summary.Status == "" {
 		summary.Speculation = s.checkSpeculation(budgetCtx)
-		switch summary.Speculation.Status {
-		case "verified":
-		case "unobservable":
-			if !s.options.allowUnobservable {
-				summary.Status = "fail"
-			}
-		default:
+		if summary.Speculation.Status != "verified" {
 			summary.Status = "fail"
 		}
 	}
 	if summary.Status == "" {
 		summary.Status = "pass"
 	}
+	summary.Instance, summary.Inventory = s.client.instance, s.client.inventory
 	summary.Duration = time.Since(started).Seconds()
 	summary.Cases = append([]caseResult(nil), s.results...)
 	summary.Cases = append(summary.Cases, caseResult{Name: "speculation", Status: summary.Speculation.Status, Detail: summary.Speculation.Detail})
@@ -205,14 +207,18 @@ func (s *suite) warm(parent context.Context) (caseResult, error) {
 	began := time.Now()
 	ctx, cancel := context.WithTimeout(parent, s.options.warmup)
 	defer cancel()
-	_, err := s.chat(ctx, "warmup", map[string]any{
+	before := len(s.requests)
+	reply, err := s.chat(ctx, "warmup", map[string]any{
 		"model":            s.options.model,
 		"messages":         []map[string]string{{"role": "user", "content": "Reply with exactly: OK"}},
 		"max_tokens":       8,
 		"temperature":      0,
 		"reasoning_effort": "none",
 	})
-	outcome := caseResult{Name: "warmup", Status: "pass", Duration: time.Since(began).Seconds()}
+	if err == nil {
+		err = exactReply(reply, "OK")
+	}
+	outcome := caseResult{Name: "warmup", Status: "pass", Duration: time.Since(began).Seconds(), RequestIDs: append([]string(nil), s.requests[before:]...)}
 	switch {
 	case err == nil:
 		return outcome, nil
@@ -253,92 +259,179 @@ func (s *suite) runCase(ctx context.Context, definition caseDefinition) (caseRes
 	return outcome, nil
 }
 
-func (s *suite) record(caseName, path string, request any, response any, requestID string) {
+func (s *suite) record(caseName, path string, request any, response any, requestID string, headers ...http.Header) error {
 	if requestID != "" {
 		s.requests = append(s.requests, requestID)
 	}
 	if s.raw == nil {
-		return
+		return nil
 	}
 	entry := map[string]any{"case": caseName, "path": path, "request_id": requestID, "request": request, "response": response}
+	if len(headers) == 1 {
+		entry["response_headers"] = headers[0]
+	}
 	encoded, err := json.Marshal(entry)
 	if err != nil {
-		return
+		return err
 	}
-	_, _ = s.raw.Write(append(encoded, '\n'))
+	_, err = s.raw.Write(append(encoded, '\n'))
+	return err
 }
 
 func (s *suite) chat(ctx context.Context, caseName string, body map[string]any) (chatReply, error) {
+	if s.client.instance == "" {
+		if _, err := s.client.status(ctx); err != nil {
+			return chatReply{}, err
+		}
+	}
 	reply, err := s.client.chat(ctx, body)
-	if reply.RequestID != "" {
-		s.record(caseName, chatPath, body, json.RawMessage(reply.Raw), reply.RequestID)
+	err = errors.Join(err, s.record(caseName, chatPath, body, string(reply.Raw), reply.RequestID, reply.Headers))
+	if err == nil {
+		err = s.validateEvidence(ctx, caseName, body, reply.Headers, reply.Finish, false)
 	}
 	return reply, err
 }
 
-func (s *suite) checkSpeculation(ctx context.Context) speculationResult {
-	outcome := speculationResult{Status: "unobservable", Requests: len(s.requests)}
-	applications := map[string]bool{}
-	observable := false
-	for _, id := range s.requests {
-		fetchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		report, err := s.client.report(fetchCtx, id)
-		cancel()
-		if err != nil {
-			return speculationResult{Status: "mismatch", Detail: "cannot read request reports: " + err.Error(), Requests: len(s.requests)}
-		}
-		if report.Record == nil {
-			continue
-		}
-		applications[report.Record.Application] = true
-		timings := report.Record.BackendTimings
-		if timings.DraftTokens == nil && timings.DraftAcceptedTokens == nil {
-			continue
-		}
-		observable = true
-		if timings.DraftTokens != nil {
-			outcome.Drafted += *timings.DraftTokens
-		}
-		if timings.DraftAcceptedTokens != nil {
-			outcome.Accepted += *timings.DraftAcceptedTokens
+type requestEvidence struct {
+	Case   string
+	Effort string
+	Report requestReport
+}
+
+// Validate each first attempt before another request can hide missing evidence.
+// A successful HTTP exchange alone does not establish a completed generation.
+func (s *suite) validateEvidence(ctx context.Context, name string, body map[string]any, headers http.Header, finish string, stream bool) error {
+	id := headers.Get(requestIDHeader)
+	if len(headers.Values(requestIDHeader)) != 1 || !validRequestID(id) || id[1:33] != s.client.instance || len(headers.Values(gateway.InstanceHeader)) != 1 || headers.Get(gateway.InstanceHeader) != s.client.instance {
+		return fmt.Errorf("missing or invalid request/instance response headers")
+	}
+	for _, earlier := range s.requests[:len(s.requests)-1] {
+		if earlier == id {
+			return fmt.Errorf("duplicate request ID %s", id)
 		}
 	}
-	switch s.options.route {
-	case routeOff:
-		if !observable {
-			outcome.Status = "verified"
-			outcome.Detail = "gateway exposes no draft counters, as expected for the off route"
-			return outcome
+	fetchCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	report, err := s.client.report(fetchCtx, id)
+	err = errors.Join(err, s.record(name, reportPath+id, nil, string(s.client.reportRaw), "", s.client.reportHeaders))
+	if err != nil {
+		return err
+	}
+	r := report.Record
+	if report.State != "completed" || r == nil || report.InstanceID != s.client.instance || report.InventoryFingerprint != s.client.inventory || r.ID != id || r.Model != s.options.model || r.Application != "llama-cpp" || r.Stream != stream {
+		return fmt.Errorf("request report identity, inventory or request correlation mismatch")
+	}
+	if r.Outcome != gateway.OutcomeSucceeded || r.HTTPStatus != http.StatusOK {
+		return fmt.Errorf("request report outcome was not successful")
+	}
+	c := r.Completion
+	if c.Observation != gateway.CompletionAvailable || len(c.FinishReasons) != 1 || c.FinishReasons[0].Index != 0 || c.FinishReasons[0].FinishReason != finish || stream && (c.StreamDone == nil || !*c.StreamDone) {
+		return fmt.Errorf("request report completion does not match the answer")
+	}
+	effort, _ := body["reasoning_effort"].(string)
+	mode := "thinking"
+	if effort == "none" {
+		mode = "non_thinking"
+	}
+	if r.Controls.SamplingMode != mode {
+		return fmt.Errorf("request report thinking mode mismatch")
+	}
+	seenEffort := 0
+	for _, control := range r.Controls.Reasoning {
+		if control.Name == "reasoning_effort" {
+			seenEffort++
+			if control.Source != gateway.ControlClient || !control.Provided || control.Value != effort {
+				return fmt.Errorf("request report reasoning effort mismatch")
+			}
 		}
-		if outcome.Drafted == 0 && outcome.Accepted == 0 {
-			outcome.Status = "verified"
-			outcome.Detail = "no drafted tokens were proposed or accepted"
-			return outcome
-		}
-		outcome.Status = "mismatch"
-		outcome.Detail = fmt.Sprintf("route off still drafted %d tokens (%d accepted)", outcome.Drafted, outcome.Accepted)
-		return outcome
-	case routeMTP, routeDFlash2:
-		if !observable {
-			outcome.Status = "unobservable"
-			outcome.Detail = fmt.Sprintf("gateway application %s exposes no llama.cpp draft counters; confirm the managed %s declaration or pass --allow-unobservable-speculation",
-				strings.Join(sortedKeys(applications), ","), s.options.route)
-			return outcome
-		}
-		if outcome.Drafted == 0 || outcome.Accepted == 0 {
-			outcome.Status = "mismatch"
-			outcome.Detail = fmt.Sprintf("route %s drafted %d tokens and accepted %d across %d reports",
-				s.options.route, outcome.Drafted, outcome.Accepted, outcome.Requests)
-			return outcome
-		}
-		outcome.Status = "verified"
-		outcome.Detail = fmt.Sprintf("%d drafted and %d accepted tokens across %d reports",
-			outcome.Drafted, outcome.Accepted, outcome.Requests)
+	}
+	if seenEffort != 1 || len(r.Controls.Diagnostics) != 0 {
+		return fmt.Errorf("request report lacks unambiguous reasoning effort evidence")
+	}
+	if err := validateCounters(r.BackendTimings, s.options.route, name == "coding-short"); err != nil {
+		return err
+	}
+	s.reports = append(s.reports, requestEvidence{Case: name, Effort: effort, Report: report})
+	return nil
+}
+
+func validateCounters(t gateway.BackendTimings, route string, meaningful bool) error {
+	if t.GeneratedTokens == nil || *t.GeneratedTokens <= 0 {
+		return fmt.Errorf("missing or invalid generated token counter")
+	}
+	d, a, v := t.DraftTokens, t.DraftAcceptedTokens, t.DraftVerificationSteps
+	// Upstream omits the entire tuple when no drafting occurred. Tiny
+	// literals may legitimately do this; the meaningful coding case must still
+	// carry explicit speculative counters before that route can pass.
+	if d == nil && a == nil && v == nil && (route == routeOff || !meaningful) {
+		return nil
+	}
+	if d == nil || a == nil || v == nil {
+		return fmt.Errorf("missing draft counters for route %s", route)
+	}
+	if *d < 0 || *a < 0 || *v < 0 || *a > *d || *a > *t.GeneratedTokens || *v > *t.GeneratedTokens || *d > 0 && *v == 0 {
+		return fmt.Errorf("inconsistent draft counters")
+	}
+	if route == routeOff && (*d != 0 || *a != 0 || *v != 0) {
+		return fmt.Errorf("route off has nonzero draft counters")
+	}
+	return nil
+}
+
+func (s *suite) checkSpeculation(_ context.Context) speculationResult {
+	outcome := speculationResult{Status: "mismatch", Requests: len(s.reports)}
+	if len(s.reports) == 0 || len(s.reports) != len(s.requests) {
+		outcome.Detail = "missing correlated request reports"
 		return outcome
 	}
-	outcome.Status = "mismatch"
-	outcome.Detail = "unknown route"
+	meaningful := false
+	for _, evidence := range s.reports {
+		t := evidence.Report.Record.BackendTimings
+		if t.DraftTokens != nil {
+			outcome.Drafted += *t.DraftTokens
+		}
+		if t.DraftAcceptedTokens != nil {
+			outcome.Accepted += *t.DraftAcceptedTokens
+		}
+		// Coding at the selected native effort exercises a real generation. Warmup,
+		// none-only retrieval, and tiny literal successes cannot prove this route.
+		if evidence.Case == "coding-short" && evidence.Effort == s.options.effort && t.DraftTokens != nil && t.DraftAcceptedTokens != nil && *t.DraftTokens > 0 && *t.DraftAcceptedTokens > 0 {
+			meaningful = true
+		}
+	}
+	if s.options.route != routeOff && !meaningful {
+		outcome.Detail = "no positive drafting and acceptance on coding-short at selected effort " + s.options.effort
+		return outcome
+	}
+	outcome.Status = "verified"
+	outcome.Detail = fmt.Sprintf("%d drafted and %d accepted tokens across %d correlated reports", outcome.Drafted, outcome.Accepted, outcome.Requests)
 	return outcome
+}
+
+func exactReply(reply chatReply, want string) error {
+	if reply.Finish != "stop" {
+		return fmt.Errorf("finish_reason %q, want stop", reply.Finish)
+	}
+	if len(reply.ToolCalls) != 0 {
+		return fmt.Errorf("returned %d tool calls, want none", len(reply.ToolCalls))
+	}
+	if got := strings.TrimSpace(reply.Content); got != want {
+		return fmt.Errorf("literal mismatch: got %q want %q", clip(got, 160), want)
+	}
+	return nil
+}
+
+func runPrefillMarker(ctx context.Context, s *suite) error {
+	reply, err := s.chat(ctx, "prefill-marker", map[string]any{
+		"model":      s.options.model,
+		"messages":   []map[string]string{{"role": "user", "content": "Return exactly SLOT_INIT_0_271828, no explanation."}},
+		"max_tokens": 128, "temperature": 0, "seed": 42,
+		"reasoning_effort": "none", "cache_prompt": false, "id_slot": 0,
+	})
+	if err != nil {
+		return err
+	}
+	return exactReply(reply, "SLOT_INIT_0_271828")
 }
 
 func (s *suite) writeEvidence(summary suiteReport) error {
@@ -512,8 +605,11 @@ func runStream(ctx context.Context, s *suite) error {
 		"stream":           true,
 	}
 	reply, err := s.client.stream(ctx, body)
-	s.record("stream", chatPath, body, json.RawMessage(reply.Raw), reply.RequestID)
+	err = errors.Join(err, s.record("stream", chatPath, body, string(reply.Raw), reply.RequestID, reply.Headers))
 	if err != nil {
+		return err
+	}
+	if err := s.validateEvidence(ctx, "stream", body, reply.Headers, reply.Finish, true); err != nil {
 		return err
 	}
 	if len(reply.Problems) > 0 {
@@ -542,8 +638,11 @@ func runCoding(ctx context.Context, s *suite) error {
 	if err != nil {
 		return err
 	}
-	if reply.Finish == "length" {
-		return fmt.Errorf("coding completion hit the 2048-token output limit")
+	if reply.Finish != "stop" {
+		return fmt.Errorf("coding finish_reason %q, want stop", reply.Finish)
+	}
+	if len(reply.ToolCalls) != 0 {
+		return fmt.Errorf("coding returned unexpected tool calls")
 	}
 	code, err := extractSolution(reply.Content)
 	if err != nil {
@@ -557,17 +656,4 @@ func runCoding(ctx context.Context, s *suite) error {
 		return errors.New(result.Detail)
 	}
 	return nil
-}
-
-func sortedKeys(values map[string]bool) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	for i := 1; i < len(keys); i++ {
-		for j := i; j > 0 && keys[j] < keys[j-1]; j-- {
-			keys[j], keys[j-1] = keys[j-1], keys[j]
-		}
-	}
-	return keys
 }

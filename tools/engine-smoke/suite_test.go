@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"paracetamol/internal/gateway"
 )
 
 const testImage = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
@@ -20,19 +22,30 @@ const testImage = "sha256:000000000000000000000000000000000000000000000000000000
 // fakeGateway answers the screen deterministically and can misbehave on request
 // so every failure path is exercised without inference hardware.
 type fakeGateway struct {
-	model            string
-	literal          string
-	emptyLiteral     bool
-	toolCalls        int
-	streamProblem    bool
-	unobservable     bool
-	draftTokens      int64
-	accepted         int64
-	application      string
-	otherApplication string
-	codingCode       string
-	streamFinish     string
-	models           []string
+	model             string
+	literal           string
+	emptyLiteral      bool
+	toolCalls         int
+	streamProblem     bool
+	unobservable      bool
+	draftTokens       int64
+	accepted          int64
+	application       string
+	otherApplication  string
+	codingCode        string
+	streamFinish      string
+	omitStreamHeader  bool
+	multipleHeaders   bool
+	omitHeader        bool
+	duplicateID       bool
+	badInstanceHeader bool
+	warmContent       string
+	warmFinish        string
+	markerContent     string
+	noneDraftOnly     bool
+	mutateReport      func(map[string]any)
+	records           map[string]map[string]any
+	models            []string
 
 	mu     sync.Mutex
 	seq    int
@@ -60,12 +73,14 @@ func newFakeGateway(t *testing.T, gateway *fakeGateway) *fakeGateway {
 	if gateway.streamFinish == "" {
 		gateway.streamFinish = "stop"
 	}
+	gateway.records = map[string]map[string]any{}
 	gateway.server = httptest.NewServer(http.HandlerFunc(gateway.handle))
 	t.Cleanup(gateway.server.Close)
 	return gateway
 }
 
 func (g *fakeGateway) handle(writer http.ResponseWriter, request *http.Request) {
+	writer.Header().Set(gateway.InstanceHeader, "0123456789abcdef0123456789abcdef")
 	switch {
 	case request.Method == http.MethodGet && request.URL.Path == "/v1/models":
 		data := g.models
@@ -92,17 +107,19 @@ func (g *fakeGateway) handle(writer http.ResponseWriter, request *http.Request) 
 			}
 			models = append(models, map[string]any{"id": id, "application": application})
 		}
-		writeTestJSON(writer, map[string]any{"models": models, "applications": []string{g.application}})
+		writeTestJSON(writer, map[string]any{"schema": gateway.StatusSchema, "instance_id": "0123456789abcdef0123456789abcdef", "inventory_fingerprint": strings.Repeat("b", 64), "models": models, "applications": []string{g.application}})
 	case request.Method == http.MethodGet && strings.HasPrefix(request.URL.Path, "/paracetamol/v1/requests/"):
-		record := map[string]any{"model": g.model, "application": g.application, "stream": false}
-		if !g.unobservable {
-			record["backend_timings"] = map[string]any{
-				"generated_tokens": 32, "draft_tokens": g.draftTokens, "draft_accepted_tokens": g.accepted,
-			}
+		id := strings.TrimPrefix(request.URL.Path, reportPath)
+		g.mu.Lock()
+		record := g.records[id]
+		g.mu.Unlock()
+		report := map[string]any{
+			"schema": reportSchema, "instance_id": "0123456789abcdef0123456789abcdef", "inventory_fingerprint": strings.Repeat("b", 64), "state": "completed", "record": record,
 		}
-		writeTestJSON(writer, map[string]any{
-			"schema": reportSchema, "instance_id": "0123456789abcdef0123456789abcdef", "record": record,
-		})
+		if g.mutateReport != nil {
+			g.mutateReport(report)
+		}
+		writeTestJSON(writer, report)
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/chat/completions":
 		g.chat(writer, request)
 	default:
@@ -114,7 +131,11 @@ func (g *fakeGateway) nextID() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.seq++
-	id := fmt.Sprintf("0123456789abcdef0123456789abcdef%016d", g.seq)
+	sequence := g.seq
+	if g.duplicateID {
+		sequence = 1
+	}
+	id := fmt.Sprintf("r0123456789abcdef0123456789abcdef-%016x", sequence)
 	g.ids = append(g.ids, id)
 	return id
 }
@@ -125,13 +146,50 @@ func (g *fakeGateway) chat(writer http.ResponseWriter, request *http.Request) {
 			Role    string `json:"role"`
 			Content any    `json:"content"`
 		} `json:"messages"`
-		Stream bool `json:"stream"`
+		Stream bool   `json:"stream"`
+		Effort string `json:"reasoning_effort"`
 	}
 	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 		http.Error(writer, "bad body", http.StatusBadRequest)
 		return
 	}
-	writer.Header().Set(requestIDHeader, g.nextID())
+	id := g.nextID()
+	if !g.omitHeader && !(body.Stream && g.omitStreamHeader) {
+		writer.Header().Set(requestIDHeader, id)
+		if g.multipleHeaders {
+			writer.Header().Add(requestIDHeader, id)
+		}
+	}
+	if g.badInstanceHeader {
+		writer.Header().Set(gateway.InstanceHeader, strings.Repeat("d", 32))
+	}
+	mode := "thinking"
+	if body.Effort == "none" {
+		mode = "non_thinking"
+	}
+	record := map[string]any{"id": id, "model": g.model, "application": g.application, "stream": body.Stream, "outcome": "succeeded", "http_status": 200,
+		"controls": map[string]any{"sampling_mode": mode, "reasoning": []any{map[string]any{"name": "reasoning_effort", "source": "client", "provided": true, "value": body.Effort}}},
+	}
+	timings := map[string]any{"generated_tokens": 32}
+	if !g.unobservable {
+		draft, accepted := g.draftTokens, g.accepted
+		if g.noneDraftOnly && body.Effort != "none" {
+			draft, accepted = 0, 0
+		}
+		timings["draft_tokens"], timings["draft_accepted_tokens"], timings["draft_verification_steps"] = draft, accepted, 8
+	}
+	record["backend_timings"] = timings
+	defer func() {
+		// The fake records before returning the completion, matching the ordinary
+		// gateway's completed-request ledger rather than inventing report fields.
+		g.mu.Lock()
+		g.records[id] = record
+		g.mu.Unlock()
+	}()
+	finish := "stop"
+	defer func() {
+		record["completion"] = map[string]any{"observation": "available", "finish_reasons": []any{map[string]any{"index": 0, "finish_reason": finish}}, "stream_done": body.Stream}
+	}()
 	var transcript strings.Builder
 	var toolResult bool
 	for _, message := range body.Messages {
@@ -144,6 +202,21 @@ func (g *fakeGateway) chat(writer http.ResponseWriter, request *http.Request) {
 	}
 	said := transcript.String()
 	switch {
+	case strings.Contains(said, "Reply with exactly: OK"):
+		content := g.warmContent
+		if content == "" {
+			content = "OK"
+		}
+		if g.warmFinish != "" {
+			finish = g.warmFinish
+		}
+		g.reply(writer, body.Stream, content, finish, nil)
+	case strings.Contains(said, "SLOT_INIT_0_271828"):
+		content := g.markerContent
+		if content == "" {
+			content = "SLOT_INIT_0_271828"
+		}
+		g.reply(writer, body.Stream, content, finish, nil)
 	case strings.Contains(said, "Synthetic immutable records"):
 		_, want := retrievalFixture()
 		g.reply(writer, body.Stream, want, "stop", nil)
@@ -161,10 +234,12 @@ func (g *fakeGateway) chat(writer http.ResponseWriter, request *http.Request) {
 				"function": map[string]any{"name": toolFunction, "arguments": `{"path":"/etc/hostname"}`},
 			})
 		}
-		g.reply(writer, body.Stream, "", "tool_calls", calls)
+		finish = "tool_calls"
+		g.reply(writer, body.Stream, "", finish, calls)
 	case strings.Contains(said, "<license>"):
 		g.reply(writer, body.Stream, g.literal, "stop", nil)
 	case strings.Contains(said, streamValue):
+		finish = g.streamFinish
 		g.stream(writer, body.Stream)
 	default:
 		g.reply(writer, body.Stream, "unexpected", "stop", nil)
@@ -337,19 +412,10 @@ func TestSuiteRejectsUnobservableSpeculation(t *testing.T) {
 	opts := testOptions(t, gateway, routeMTP)
 	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
 	if err != nil {
-		t.Fatalf("suite failed to run: %v", err)
+		t.Fatal(err)
 	}
-	if report.Status != "fail" || report.Speculation.Status != "unobservable" || !strings.Contains(report.Speculation.Detail, "llama-cpp") {
-		t.Fatalf("unobservable counters did not fail the screen: %+v", report.Speculation)
-	}
-	opts.out = filepath.Join(t.TempDir(), "allowed")
-	opts.allowUnobservable = true
-	report, err = executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
-	if err != nil {
-		t.Fatalf("suite failed to run: %v", err)
-	}
-	if report.Status != "pass" || report.Speculation.Status != "unobservable" {
-		t.Fatalf("explicit opt-in did not accept unobservable counters: %+v", report)
+	if report.Status != "fail" || !strings.Contains(lastCase(t, report).Detail, "missing draft counters") || lastCase(t, report).Name != "coding-short" {
+		t.Fatalf("missing meaningful counters did not stop coding: %+v", report)
 	}
 }
 
@@ -360,7 +426,7 @@ func TestSuiteRejectsOffRouteWithDraftCounters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("suite failed to run: %v", err)
 	}
-	if report.Status != "fail" || report.Speculation.Status != "mismatch" {
+	if report.Status != "fail" || !strings.Contains(lastCase(t, report).Detail, "route off") {
 		t.Fatalf("off route with drafted tokens was not rejected: %+v", report.Speculation)
 	}
 }
@@ -502,5 +568,246 @@ func TestEffortValidation(t *testing.T) {
 		if err := value.validate(); err == nil {
 			t.Fatalf("effort %q accepted", effort)
 		}
+	}
+}
+
+func TestWarmupValidatesExactCompletedAnswer(t *testing.T) {
+	for _, test := range []struct{ name, content, finish string }{
+		{"wrong", "unexpected", "stop"}, {"truncated", "OK", "length"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			g := newFakeGateway(t, &fakeGateway{warmContent: test.content, warmFinish: test.finish, draftTokens: 10, accepted: 5})
+			opts := testOptions(t, g, routeDFlash2)
+			opts.warmup = time.Second
+			report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.Status != "fail" || lastCase(t, report).Name != "warmup" || len(g.ids) != 1 {
+				t.Fatalf("warmup did not fail fast: %+v", report)
+			}
+			data, err := os.ReadFile(filepath.Join(opts.out, "requests.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), test.content) || !strings.Contains(string(data), test.finish) {
+				t.Fatalf("first attempt missing: %s", data)
+			}
+		})
+	}
+}
+
+func TestMarkerFailsBeforeRetrievalOrCoding(t *testing.T) {
+	g := newFakeGateway(t, &fakeGateway{markerContent: "wrong", draftTokens: 10, accepted: 5})
+	opts := testOptions(t, g, routeDFlash2)
+	opts.warmup = time.Second
+	graded := 0
+	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, &graded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "fail" || lastCase(t, report).Name != "prefill-marker" || len(g.ids) != 2 || graded != 0 {
+		t.Fatalf("marker failure did not stop before expensive cases: %+v", report)
+	}
+	data, err := os.ReadFile(filepath.Join(opts.out, "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Index(string(data), "Reply with exactly: OK") > strings.Index(string(data), "Return exactly SLOT_INIT_0_271828") {
+		t.Fatal("marker did not immediately follow warmup")
+	}
+}
+
+func TestMissingOrDuplicateRequestHeadersStopImmediately(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		setup    func(*fakeGateway)
+		requests int
+	}{
+		{"missing", func(g *fakeGateway) { g.omitHeader = true }, 1},
+		{"duplicate", func(g *fakeGateway) { g.duplicateID = true }, 2},
+		{"wrong instance", func(g *fakeGateway) { g.badInstanceHeader = true }, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			g := &fakeGateway{draftTokens: 10, accepted: 5}
+			test.setup(g)
+			newFakeGateway(t, g)
+			opts := testOptions(t, g, routeDFlash2)
+			report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.Status != "fail" || len(g.ids) != test.requests {
+				t.Fatalf("invalid headers did not fail fast: %+v", report)
+			}
+			data, err := os.ReadFile(filepath.Join(opts.out, "requests.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), "SLOT_INIT_0_271828") {
+				t.Fatalf("missing-header first attempt dropped: %s", data)
+			}
+		})
+	}
+}
+
+func TestReportCorrelationFailuresStopImmediately(t *testing.T) {
+	cases := map[string]func(map[string]any){
+		"schema":         func(r map[string]any) { r["schema"] = "unknown" },
+		"instance":       func(r map[string]any) { r["instance_id"] = strings.Repeat("d", 32) },
+		"inventory":      func(r map[string]any) { r["inventory_fingerprint"] = strings.Repeat("c", 64) },
+		"state":          func(r map[string]any) { r["state"] = "wrong" },
+		"missing record": func(r map[string]any) { r["record"] = nil },
+	}
+	for field, value := range map[string]any{"id": "another", "model": "other/model", "application": "other", "stream": true, "outcome": "upstream-error", "http_status": 500} {
+		cases[field] = func(r map[string]any) { r["record"].(map[string]any)[field] = value }
+	}
+	cases["finish"] = func(r map[string]any) {
+		r["record"].(map[string]any)["completion"] = map[string]any{"observation": "available", "finish_reasons": []any{map[string]any{"index": 0, "finish_reason": "length"}}}
+	}
+	cases["effort"] = func(r map[string]any) { r["record"].(map[string]any)["controls"] = map[string]any{} }
+	cases["thinking mode"] = func(r map[string]any) {
+		r["record"].(map[string]any)["controls"].(map[string]any)["sampling_mode"] = "thinking"
+	}
+	cases["generated"] = func(r map[string]any) {
+		delete(r["record"].(map[string]any)["backend_timings"].(map[string]any), "generated_tokens")
+	}
+	for _, field := range []string{"draft_tokens", "draft_accepted_tokens", "draft_verification_steps"} {
+		cases["missing "+field] = func(r map[string]any) {
+			delete(r["record"].(map[string]any)["backend_timings"].(map[string]any), field)
+		}
+		cases["negative "+field] = func(r map[string]any) { r["record"].(map[string]any)["backend_timings"].(map[string]any)[field] = -1 }
+	}
+	cases["accepted exceeds drafted"] = func(r map[string]any) {
+		r["record"].(map[string]any)["backend_timings"].(map[string]any)["draft_accepted_tokens"] = 11
+	}
+	cases["accepted exceeds generated"] = func(r map[string]any) {
+		r["record"].(map[string]any)["backend_timings"] = map[string]any{"generated_tokens": 5, "draft_tokens": 10, "draft_accepted_tokens": 6, "draft_verification_steps": 2}
+	}
+	cases["missing verification work"] = func(r map[string]any) {
+		r["record"].(map[string]any)["backend_timings"].(map[string]any)["draft_verification_steps"] = 0
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			g := newFakeGateway(t, &fakeGateway{draftTokens: 10, accepted: 5, mutateReport: mutate})
+			report, err := executeWith(context.Background(), testOptions(t, g, routeDFlash2), io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.Status != "fail" || len(g.ids) != 1 || lastCase(t, report).Name != "prefill-marker" {
+				t.Fatalf("report mismatch did not fail fast: %+v", report)
+			}
+		})
+	}
+}
+
+func TestTinyNoneDraftingCannotProveSelectedEffort(t *testing.T) {
+	g := newFakeGateway(t, &fakeGateway{draftTokens: 10, accepted: 5, noneDraftOnly: true})
+	opts := testOptions(t, g, routeDFlash2)
+	opts.effort = "xhigh"
+	report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "fail" || report.Speculation.Status != "mismatch" || !strings.Contains(report.Speculation.Detail, "coding-short") || !strings.Contains(report.Speculation.Detail, "xhigh") {
+		t.Fatalf("none-only drafting falsely proved xhigh: %+v", report)
+	}
+}
+
+func TestSuitePassesAtXhighOnDistinctRoutes(t *testing.T) {
+	for _, route := range []string{routeDFlash2, routeOff} {
+		t.Run(route, func(t *testing.T) {
+			g := &fakeGateway{draftTokens: 10, accepted: 5}
+			if route == routeOff {
+				g.draftTokens, g.accepted, g.unobservable = 0, 0, true
+			}
+			newFakeGateway(t, g)
+			opts := testOptions(t, g, route)
+			opts.effort, opts.warmup = "xhigh", time.Second
+			report, err := executeWith(context.Background(), opts, io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.Status != "pass" || report.Effort != "xhigh" || report.Route != route || report.Instance == "" || report.Inventory == "" {
+				t.Fatalf("xhigh route failed or lost identity: %+v", report)
+			}
+			if route == routeOff && report.Speculation.Drafted != 0 {
+				t.Fatal("plain route drafted")
+			}
+		})
+	}
+}
+
+func TestStreamRequiresCorrelatedHeadersAndReport(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		setup func(*fakeGateway)
+	}{
+		{"missing header", func(g *fakeGateway) { g.omitStreamHeader = true }},
+		{"wrong stream report", func(g *fakeGateway) {
+			g.mutateReport = func(r map[string]any) {
+				record := r["record"].(map[string]any)
+				if record["stream"] == true {
+					record["stream"] = false
+				}
+			}
+		}},
+		{"missing done report", func(g *fakeGateway) {
+			g.mutateReport = func(r map[string]any) {
+				record := r["record"].(map[string]any)
+				if record["stream"] == true {
+					record["completion"].(map[string]any)["stream_done"] = false
+				}
+			}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			g := &fakeGateway{draftTokens: 10, accepted: 5}
+			test.setup(g)
+			newFakeGateway(t, g)
+			graded := 0
+			report, err := executeWith(context.Background(), testOptions(t, g, routeDFlash2), io.Discard, stubGrade(gradeResult{Passed: true}, &graded))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.Status != "fail" || lastCase(t, report).Name != "stream" || graded != 0 {
+				t.Fatalf("stream evidence failure did not stop before coding: %+v", report)
+			}
+		})
+	}
+}
+
+func TestRepeatedRequestIDHeaderFails(t *testing.T) {
+	g := newFakeGateway(t, &fakeGateway{multipleHeaders: true, draftTokens: 10, accepted: 5})
+	report, err := executeWith(context.Background(), testOptions(t, g, routeDFlash2), io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "fail" || len(g.ids) != 1 {
+		t.Fatalf("repeated header accepted: %+v", report)
+	}
+}
+
+func TestReportWaitsForPublicationWithoutRepeatingInference(t *testing.T) {
+	observed := 0
+	g := newFakeGateway(t, &fakeGateway{draftTokens: 10, accepted: 5, mutateReport: func(r map[string]any) {
+		observed++
+		if observed == 1 {
+			r["state"] = "active"
+		}
+	}})
+	report, err := executeWith(context.Background(), testOptions(t, g, routeDFlash2), io.Discard, stubGrade(gradeResult{Passed: true}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "pass" || observed != len(g.ids)+1 || len(g.ids) != 7 {
+		t.Fatalf("publication poll repeated or lost inference: %+v, reports=%d, requests=%d", report, observed, len(g.ids))
+	}
+}
+
+func TestSpeculationCannotPassWithoutCorrelatedRequests(t *testing.T) {
+	run := suite{options: options{route: routeDFlash2}}
+	if result := run.checkSpeculation(context.Background()); result.Status != "mismatch" {
+		t.Fatalf("empty evidence passed: %+v", result)
 	}
 }

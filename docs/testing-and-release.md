@@ -685,16 +685,20 @@ finish/reject lines and every physical line must retain one complete
 Build it with `make engine-smoke`, then run it against an already running
 gateway with `--route` matching the started preset and an immutable
 `--grader-image` built from `tools/engine-smoke/coding_fixtures/Containerfile`.
-It issues six greedy cases — identity, 4K retrieval, exact literal, one tool
-call, SSE, and a tiny compiled Go task graded in a CPU-only sandbox — inside a
-three-minute budget after a separate warmup request, then reads llama.cpp
-draft counters from the gateway request report. An engine that exposes no such counters is reported as
-unobservable and needs `--allow-unobservable-speculation`; both managed engines
-do report them.
+Require the exact warmup and a normal stop before the timed screen. The
+seven cases cover identity, the exact `SLOT_INIT_0_271828` marker, 4K
+retrieval, a literal, a tool round trip, SSE and sandboxed Go coding.
+The marker reproduces a prompt that exposed a GDN prefill failure. Stop
+on the first miss, before larger prompts. The default three-minute budget
+starts after warmup. Keep backend startup and cold-load timing separately.
 
-A pass means no gross fault was found. It is not a quality, drift or
-performance result, and it never replaces the suites below. A failure stops
-the sequence before the long run.
+Use `--effort xhigh` and the matching `--route dflash2` or `--route off`
+for regular Flash-Next. Require each response to match a unique completed
+gateway report. The speculative preset must show positive drafting and
+acceptance on the selected-effort coding case. A configuration flag or
+activity on a tiny request cannot establish that. Inspect the running
+worker independently for draft depth. This screen detects gross faults.
+Use the acceptance suites below for quality, state and performance.
 
 Request-report checks must use the ordinary inference path. Obtain the opaque
 `X-Paracetamol-Request-ID`, then fetch its authenticated

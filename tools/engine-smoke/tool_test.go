@@ -85,7 +85,7 @@ func TestReportRequiresKnownSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.report(context.Background(), "0123456789abcdef0123456789abcdef0000000000000001"); err == nil || !strings.Contains(err.Error(), "schema") {
+	if _, err := client.report(context.Background(), "r0123456789abcdef0123456789abcdef-0000000000000001"); err == nil || !strings.Contains(err.Error(), "schema") {
 		t.Fatalf("unknown report schema was accepted: %v", err)
 	}
 }

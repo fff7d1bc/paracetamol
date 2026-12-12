@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const toolVersion = "paracetamol.engine-smoke.v1"
+const toolVersion = "paracetamol.engine-smoke.v2"
 
 const helpText = `engine-smoke — fail-fast screening for one running Paracetamol gateway
 
@@ -33,14 +33,11 @@ Run options:
   --api-key-file PATH       gateway Bearer key file
   --podman PATH             podman executable (default "podman")
   --timeout DURATION        whole-suite budget after warmup (default 3m)
-  --warmup DURATION         lazy backend readiness budget (default 20m; 0
-                            disables the warmup request)
+  --warmup DURATION         exact OK response and lazy readiness budget
+                            (default 20m; 0 disables the warmup request)
   --effort LEVEL            native thinking effort for the literal, tool and
                             coding cases (low, medium, high, xhigh; default
                             medium)
-  --allow-unobservable-speculation
-                            accept a route whose draft counters the gateway
-                            does not expose at all
   --list                    print the cases and exit without any request
 
 The tool is read-only: it never starts, stops, installs, or verifies content.
@@ -51,8 +48,8 @@ Examples:
   engine-smoke list
   engine-smoke run --gateway http://127.0.0.1:7455/v1 \
     --model unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2 \
-    --route dflash2 --grader-image localhost/paracetamol-experiment:llama-grader-v2 \
-    --out build/engine-smoke-20261124-dflash2
+    --route dflash2 --effort xhigh --grader-image "$GRADER_IMAGE" \
+    --out build/engine-smoke-dflash2-xhigh
 `
 
 const (
@@ -113,7 +110,6 @@ func runCommand(args []string, stdout, stderr io.Writer) (int, error) {
 	set.DurationVar(&options.timeout, "timeout", 3*time.Minute, "whole-suite budget")
 	set.DurationVar(&options.warmup, "warmup", 20*time.Minute, "backend readiness budget before the cases; 0 disables")
 	set.StringVar(&options.effort, "effort", "medium", "native thinking effort for literal, tool and coding cases")
-	set.BoolVar(&options.allowUnobservable, "allow-unobservable-speculation", false, "accept a route without draft counters")
 	list := set.Bool("list", false, "print the cases and exit")
 	if err := set.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -173,6 +169,9 @@ func (options *options) validate() error {
 	}
 	if options.route != routeMTP && options.route != routeDFlash2 && options.route != routeOff {
 		return fmt.Errorf("--route must be %s, %s, or %s", routeMTP, routeDFlash2, routeOff)
+	}
+	if options.warmup < 0 {
+		return errors.New("--warmup must be nonnegative")
 	}
 	if options.timeout <= 0 {
 		return errors.New("--timeout must be positive")

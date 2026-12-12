@@ -10,6 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
+
+	"paracetamol/internal/gateway"
 )
 
 const (
@@ -36,6 +39,7 @@ type chatReply struct {
 	Message   json.RawMessage
 	ToolCalls []toolCall
 	RequestID string
+	Headers   http.Header
 	Raw       []byte
 }
 
@@ -45,40 +49,24 @@ type streamReply struct {
 	Done      bool
 	Problems  []string
 	RequestID string
+	Headers   http.Header
 	Raw       []byte
 }
 
-type gatewayStatus struct {
-	Applications []string `json:"applications"`
-	Models       []struct {
-		ID          string `json:"id"`
-		Application string `json:"application"`
-	} `json:"models"`
-}
+type gatewayStatus = gateway.Status
 
-type requestReport struct {
-	Schema     string `json:"schema"`
-	InstanceID string `json:"instance_id"`
-	Record     *struct {
-		Model          string `json:"model"`
-		Application    string `json:"application"`
-		Stream         bool   `json:"stream"`
-		Outcome        string `json:"outcome"`
-		BackendTimings struct {
-			GeneratedTokens     *int64 `json:"generated_tokens"`
-			DraftTokens         *int64 `json:"draft_tokens"`
-			DraftAcceptedTokens *int64 `json:"draft_accepted_tokens"`
-			DraftVerification   *int64 `json:"draft_verification_steps"`
-		} `json:"backend_timings"`
-	} `json:"record"`
-}
+type requestReport = gateway.RequestReport
 
 // client talks to one already-running gateway. It deliberately has no retry
 // and no overall timeout of its own: each case carries its own deadline.
 type client struct {
-	endpoint string
-	key      string
-	http     *http.Client
+	endpoint      string
+	key           string
+	http          *http.Client
+	instance      string
+	inventory     string
+	reportRaw     []byte
+	reportHeaders http.Header
 }
 
 func newClient(raw, key string) (*client, error) {
@@ -125,10 +113,10 @@ func (c *client) request(ctx context.Context, method, path string, body []byte, 
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, responseLimit))
 	if err != nil {
-		return nil, response.Header, fmt.Errorf("cannot read gateway response: %w", err)
+		return data, response.Header, fmt.Errorf("cannot read gateway response: %w", err)
 	}
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return nil, response.Header, fmt.Errorf("gateway returned HTTP %d: %s", response.StatusCode, clip(string(data), 300))
+		return data, response.Header, fmt.Errorf("gateway returned HTTP %d: %s", response.StatusCode, clip(string(data), 300))
 	}
 	return data, response.Header, nil
 }
@@ -154,7 +142,7 @@ func (c *client) models(ctx context.Context) ([]string, error) {
 }
 
 func (c *client) status(ctx context.Context) (gatewayStatus, error) {
-	data, _, err := c.request(ctx, http.MethodGet, statusPath, nil, "application/json")
+	data, headers, err := c.request(ctx, http.MethodGet, statusPath, nil, "application/json")
 	if err != nil {
 		return gatewayStatus{}, err
 	}
@@ -162,6 +150,13 @@ func (c *client) status(ctx context.Context) (gatewayStatus, error) {
 	if err := json.Unmarshal(data, &status); err != nil {
 		return gatewayStatus{}, fmt.Errorf("gateway status is not JSON: %w", err)
 	}
+	if status.Schema != gateway.StatusSchema || !gateway.ValidInstanceID(status.InstanceID) || !hexIdentity(status.InventoryFingerprint, 64) || len(headers.Values(gateway.InstanceHeader)) != 1 || headers.Get(gateway.InstanceHeader) != status.InstanceID {
+		return gatewayStatus{}, fmt.Errorf("gateway status identity, schema, inventory or instance header is invalid")
+	}
+	if c.instance != "" && (c.instance != status.InstanceID || c.inventory != status.InventoryFingerprint) {
+		return gatewayStatus{}, fmt.Errorf("gateway instance or inventory changed during the screen")
+	}
+	c.instance, c.inventory = status.InstanceID, status.InventoryFingerprint
 	if len(status.Models) == 0 {
 		return gatewayStatus{}, fmt.Errorf("gateway status reports no models")
 	}
@@ -174,8 +169,9 @@ func (c *client) chat(ctx context.Context, body map[string]any) (chatReply, erro
 		return chatReply{}, err
 	}
 	data, headers, err := c.request(ctx, http.MethodPost, chatPath, encoded, "application/json")
+	reply := chatReply{RequestID: headers.Get(requestIDHeader), Headers: headers, Raw: data}
 	if err != nil {
-		return chatReply{}, err
+		return reply, err
 	}
 	var payload struct {
 		Choices []struct {
@@ -198,16 +194,16 @@ func (c *client) chat(ctx context.Context, body map[string]any) (chatReply, erro
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
-		return chatReply{}, fmt.Errorf("completion is not JSON: %w", err)
+		return reply, fmt.Errorf("completion is not JSON: %w", err)
 	}
 	if payload.Error != nil {
-		return chatReply{}, fmt.Errorf("gateway reported %s: %s", payload.Error.Type, payload.Error.Message)
+		return reply, fmt.Errorf("gateway reported %s: %s", payload.Error.Type, payload.Error.Message)
 	}
 	if len(payload.Choices) != 1 {
-		return chatReply{}, fmt.Errorf("completion returned %d choices, want 1", len(payload.Choices))
+		return reply, fmt.Errorf("completion returned %d choices, want 1", len(payload.Choices))
 	}
 	choice := payload.Choices[0]
-	reply := chatReply{Finish: choice.FinishReason, RequestID: headers.Get(requestIDHeader), Raw: data}
+	reply.Finish = choice.FinishReason
 	if text, ok := decodeContent(choice.Message.Content); ok {
 		reply.Content = text
 	}
@@ -255,11 +251,12 @@ func (c *client) stream(ctx context.Context, body map[string]any) (streamReply, 
 		return streamReply{}, err
 	}
 	defer response.Body.Close()
+	reply := streamReply{RequestID: response.Header.Get(requestIDHeader), Headers: response.Header}
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		data, _ := io.ReadAll(io.LimitReader(response.Body, responseLimit))
-		return streamReply{}, fmt.Errorf("gateway returned HTTP %d: %s", response.StatusCode, clip(string(data), 300))
+		reply.Raw = data
+		return reply, fmt.Errorf("gateway returned HTTP %d: %s", response.StatusCode, clip(string(data), 300))
 	}
-	reply := streamReply{RequestID: response.Header.Get(requestIDHeader)}
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 0, 64<<10), 1<<20)
 	var collected strings.Builder
@@ -308,29 +305,46 @@ func (c *client) stream(ctx context.Context, body map[string]any) (streamReply, 
 			}
 		}
 	}
+	reply.Raw = []byte(collected.String())
 	if err := scanner.Err(); err != nil {
 		return reply, fmt.Errorf("cannot read gateway stream: %w", err)
 	}
-	reply.Raw = []byte(collected.String())
 	return reply, nil
 }
 
 func (c *client) report(ctx context.Context, id string) (requestReport, error) {
-	if id == "" {
-		return requestReport{}, fmt.Errorf("gateway returned no %s header", requestIDHeader)
+	if !validRequestID(id) {
+		return requestReport{}, fmt.Errorf("gateway returned invalid %s header", requestIDHeader)
 	}
-	data, _, err := c.request(ctx, http.MethodGet, reportPath+id, nil, "application/json")
-	if err != nil {
-		return requestReport{}, err
+	for {
+		data, headers, err := c.request(ctx, http.MethodGet, reportPath+id, nil, "application/json")
+		c.reportRaw, c.reportHeaders = data, headers
+		if err != nil {
+			return requestReport{}, err
+		}
+		var report requestReport
+		if err := json.Unmarshal(data, &report); err != nil {
+			return report, fmt.Errorf("request report is not JSON: %w", err)
+		}
+		if report.Schema != reportSchema {
+			return report, fmt.Errorf("request report schema %q, want %q", report.Schema, reportSchema)
+		}
+		if c.instance != "" && (report.InstanceID != c.instance || report.InventoryFingerprint != c.inventory || len(headers.Values(gateway.InstanceHeader)) != 1 || headers.Get(gateway.InstanceHeader) != c.instance) {
+			return report, fmt.Errorf("request report instance or inventory mismatch")
+		}
+		if report.State != "active" {
+			return report, nil
+		}
+		// The proxy can flush its last response byte before its completed ledger
+		// entry is published. Only metadata polling is repeated, never inference.
+		timer := time.NewTimer(25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return report, fmt.Errorf("completed request report unavailable: %w", ctx.Err())
+		case <-timer.C:
+		}
 	}
-	var report requestReport
-	if err := json.Unmarshal(data, &report); err != nil {
-		return requestReport{}, fmt.Errorf("request report is not JSON: %w", err)
-	}
-	if report.Schema != reportSchema {
-		return requestReport{}, fmt.Errorf("request report schema %q, want %q", report.Schema, reportSchema)
-	}
-	return report, nil
 }
 
 func clip(text string, limit int) string {
@@ -339,4 +353,20 @@ func clip(text string, limit int) string {
 		return text
 	}
 	return text[:limit] + "…"
+}
+
+func hexIdentity(value string, length int) bool {
+	if len(value) != length {
+		return false
+	}
+	for _, c := range value {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func validRequestID(id string) bool {
+	return len(id) == 50 && id[0] == 'r' && id[33] == '-' && gateway.ValidInstanceID(id[1:33]) && hexIdentity(id[34:], 16) && id[34:] != strings.Repeat("0", 16)
 }

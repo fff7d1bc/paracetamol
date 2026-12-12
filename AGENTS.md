@@ -66,7 +66,7 @@ into a current source of truth.
 maintainer gate using the ordinary gateway, with tracked fixtures and private
 results below `build/`. It owns no backend lifecycle; generated-code execution
 requires its explicit CPU-only grading sandbox. `tools/engine-smoke/` is the
-small manual pre-acceptance screen beside it: six greedy cases and a CPU-only
+small manual pre-acceptance screen beside it: seven greedy cases and a CPU-only
 coding sandbox, no lifecycle, evidence below `build/`. Preserve first attempts,
 predeclared repairs/fresh seeds and independent oracles. A public oracle is
 withheld from model requests, not secret. `evaluations/coding/` remains
