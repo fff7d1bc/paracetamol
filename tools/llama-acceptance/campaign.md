@@ -86,6 +86,11 @@ does not satisfy `ToolSHA256`. Do not rebuild it between arms. A necessary
 checker/fixture correction starts a newly identified campaign, not a silent
 continuation of old observations.
 
+The current evidence contract is v6. Keep v1-v5 records unchanged as historical
+evidence; fresh v6 observations are required for both image arms. It freezes
+the speculative route separately from effort, hashes the performance and xhigh
+scenario sources, and requires explicit cold/fixed-work execution evidence.
+
 Follow [grader bootstrap](README.md#bootstrap-from-a-clone) to prepare/build
 the pinned CPU image explicitly. Set `GRADER_IMAGE` to its full inspected
 immutable ID, then run:
@@ -246,10 +251,27 @@ inside it or edit manifests. Preserve failed/partial responses and all coding
 attempts. The helper hashes its evidence and supplies effective sampler sources,
 correlated reports, native counters and guards; reports alone omit response text.
 
+For the DFlash2 xhigh daily-driver scope, select and inspect that exact preset,
+then run its independent screen with the same explicit backend identities:
+
+```bash
+MODEL=unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2
+"$CHECKER" check --gateway-url "$GATEWAY_URL" \
+  --container-id "$CONTAINER_ID" --image-id "$IMAGE_ID" \
+  --data-dir "$DATA_DIR" --model "$MODEL" --suite xhigh \
+  --out build/campaign-baseline-dflash2-xhigh-1
+```
+
+Run the matching candidate into a fresh candidate path. The screen has four
+cases and six requests: xhigh marker, JSON/SSE nested tool replay, and substantial
+exact-sequence generation. Existing `--suite coding` supplies separate xhigh
+Go/Python coverage with the CPU grader. Retain every thinking-off failure;
+a scoped xhigh PASS neither repairs `short` nor completes source acceptance.
+
 `all` is fail-fast, not a promise to reach every suite. A known baseline history
 FAIL leaves later prefill unexecuted and cannot produce a green comparison.
 Stop the acceptance sequence and classify/narrow the failure. Independently
-authorized diagnostics may use `--suite lifecycle`, `coding`, `history` or
+authorized diagnostics may use `--suite xhigh`, `lifecycle`, `coding`, `history` or
 `prefill` with the same explicit flags and fresh `build/campaign-diagnostic-*`
 paths after confirming safe prerequisites. They preserve their own evidence;
 they do not resume/repair `all`, erase its FAIL or waive a missing gate.
@@ -267,11 +289,21 @@ baseline and candidate image:
 
 Use fresh `perf` observations for both presets and both images in an
 ABBA/BAAB order (at least two per arm), then `compare` the matching perf runs.
-The candidate mean pp/s and decode rate must stay within 5% of the accepted
-image; the case fails below 500 pp/s or 5 tok/s. A within-image spread above
-the tolerance or disagreeing order directions is REVIEW/BLOCKED, not an
-acceptance claim. The perf prompt is a cold 128K synthetic document with a
-64-token decode; it is not a task benchmark.
+The pooled time per prompt or generated token may increase by at most 5%
+against the accepted image; the case fails below 500 pp/s or 5 tok/s. A
+within-image spread above the tolerance or disagreeing order directions is REVIEW/BLOCKED, not an
+acceptance claim. The perf prompt is a cold 128K synthetic document with
+thinking off and exactly 64 generated tokens. Comparison requires identical
+request bytes and explicit matching input/new-prompt work with zero cached
+tokens. Each speculative performance sample and substantial xhigh generation
+must retain generated work and the full drafted/accepted/verification tuple
+from its own correlated report, with positive drafting and acceptance.
+Comparison rejects missing or inconsistent verification work and accepted
+counts above generated work. Tiny answers may omit the entire tuple, but
+supply no execution proof.
+Plain, DFlash2, experimental copy-first and MTP identities stay separate;
+copy-first aggregate counters do not isolate DFlash's contribution. Performance
+summaries are timing probes, not task oracles or xhigh throughput evidence.
 
 Run the `prefill` diagnostic in its own gateway observation, or before
 `short`/`lifecycle` requests on the same gateway. The 32K cold retrieval case

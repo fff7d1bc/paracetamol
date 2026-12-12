@@ -176,7 +176,7 @@ func (g *fakeGateway) chat(writer http.ResponseWriter, request *http.Request) {
 		if g.noneDraftOnly && body.Effort != "none" {
 			draft, accepted = 0, 0
 		}
-		timings["draft_tokens"], timings["draft_accepted_tokens"], timings["draft_verification_steps"] = draft, accepted, 8
+		timings["draft_tokens"], timings["draft_accepted_tokens"], timings["draft_verification_steps"] = draft, accepted, min(int64(8), draft)
 	}
 	record["backend_timings"] = timings
 	defer func() {
@@ -402,7 +402,7 @@ func TestSuiteFailsOnDraftMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("suite failed to run: %v", err)
 	}
-	if report.Status != "fail" || report.Speculation.Status != "mismatch" {
+	if report.Status != "fail" || lastCase(t, report).Name != "coding-short" || !strings.Contains(lastCase(t, report).Detail, "lacks drafting and acceptance") {
 		t.Fatalf("zero draft counters on an mtp route were not rejected: %+v", report.Speculation)
 	}
 }
@@ -414,7 +414,7 @@ func TestSuiteRejectsUnobservableSpeculation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != "fail" || !strings.Contains(lastCase(t, report).Detail, "missing draft counters") || lastCase(t, report).Name != "coding-short" {
+	if report.Status != "fail" || !strings.Contains(lastCase(t, report).Detail, "incomplete draft counter tuple") || lastCase(t, report).Name != "coding-short" {
 		t.Fatalf("missing meaningful counters did not stop coding: %+v", report)
 	}
 }
@@ -426,7 +426,7 @@ func TestSuiteRejectsOffRouteWithDraftCounters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("suite failed to run: %v", err)
 	}
-	if report.Status != "fail" || !strings.Contains(lastCase(t, report).Detail, "route off") {
+	if report.Status != "fail" || !strings.Contains(lastCase(t, report).Detail, "plain control") {
 		t.Fatalf("off route with drafted tokens was not rejected: %+v", report.Speculation)
 	}
 }
@@ -687,6 +687,13 @@ func TestReportCorrelationFailuresStopImmediately(t *testing.T) {
 	cases["missing verification work"] = func(r map[string]any) {
 		r["record"].(map[string]any)["backend_timings"].(map[string]any)["draft_verification_steps"] = 0
 	}
+	cases["verification exceeds generated"] = func(r map[string]any) {
+		r["record"].(map[string]any)["backend_timings"].(map[string]any)["draft_verification_steps"] = 33
+	}
+	cases["verification exceeds drafted"] = func(r map[string]any) {
+		r["record"].(map[string]any)["backend_timings"].(map[string]any)["draft_verification_steps"] = 11
+	}
+
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			g := newFakeGateway(t, &fakeGateway{draftTokens: 10, accepted: 5, mutateReport: mutate})
@@ -709,7 +716,7 @@ func TestTinyNoneDraftingCannotProveSelectedEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Status != "fail" || report.Speculation.Status != "mismatch" || !strings.Contains(report.Speculation.Detail, "coding-short") || !strings.Contains(report.Speculation.Detail, "xhigh") {
+	if report.Status != "fail" || lastCase(t, report).Name != "coding-short" || report.Effort != "xhigh" || !strings.Contains(lastCase(t, report).Detail, "lacks drafting and acceptance") {
 		t.Fatalf("none-only drafting falsely proved xhigh: %+v", report)
 	}
 }

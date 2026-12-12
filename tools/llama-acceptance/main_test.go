@@ -336,3 +336,59 @@ func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
 		t.Fatalf("Qwen4 family widened to %s", qwen4Family)
 	}
 }
+
+func TestXHighSuiteIsExplicitAndIndependent(t *testing.T) {
+	base := []string{"--gateway-url", "http://127.0.0.1:18455/v1", "--container-id", strings.Repeat("a", 64), "--image-id", strings.Repeat("b", 64), "--data-dir", "/example/content", "--suite", "xhigh"}
+	if opts, _, err := parseRun("check", base, io.Discard); err != nil || opts.suite != "xhigh" {
+		t.Fatalf("xhigh parse: %+v %v", opts, err)
+	}
+	if _, _, err := parseRun("check", append(base, "--diagnostic-continue"), io.Discard); err == nil {
+		t.Fatal("xhigh accepted short-only diagnostic flag")
+	}
+}
+
+func TestReviewedSpeculativeRoutesRemainDistinct(t *testing.T) {
+	for model, want := range map[string]string{regularModel: "off", regularModel + "-dflash2": "dflash2", regularModel + "-dflash2-copy": "dflash2-copy", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": "mtp"} {
+		if got := routeForModel(model); got != want {
+			t.Fatalf("%s: %s != %s", model, got, want)
+		}
+	}
+}
+
+func TestEveryCompletedReportValidatesItsRoute(t *testing.T) {
+	d, a := int64(4), int64(2)
+	response := contract.Response{Report: gateway.RequestReport{Record: &gateway.RequestRecord{BackendTimings: gateway.BackendTimings{GeneratedTokens: new(int64(64)), DraftVerificationSteps: new(int64(2)), DraftTokens: &d, DraftAcceptedTokens: &a}}}}
+	call := func(context.Context, string, map[string]any) (contract.Response, error) { return response, nil }
+	if _, err := checkedRouteCall("off", call)(context.Background(), "effort-xhigh", nil); transportErrorKind(err) != transport.Protocol {
+		t.Fatalf("plain accepted drafting: %v", err)
+	}
+	for _, route := range []string{"dflash2", "dflash2-copy", "mtp"} {
+		if _, err := checkedRouteCall(route, call)(context.Background(), "effort-xhigh", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	response.Report.Record.BackendTimings.DraftTokens = nil
+	if _, err := checkedRouteCall("dflash2", call)(context.Background(), "effort-xhigh", nil); err == nil {
+		t.Fatal("missing paired counters passed")
+	}
+}
+
+func TestRouteValidationPreservesCancellationWithoutHidingInvalidTuple(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		response := contract.Response{CancellationVerified: true, Report: gateway.RequestReport{Record: &gateway.RequestRecord{}}}
+		if invalid {
+			response.Report.Record.BackendTimings = gateway.BackendTimings{GeneratedTokens: new(int64(4)), DraftTokens: new(int64(6)), DraftAcceptedTokens: new(int64(5)), DraftVerificationSteps: new(int64(2))}
+		}
+		call := func(context.Context, string, map[string]any) (contract.Response, error) {
+			return response, &transport.Error{Kind: transport.Infrastructure, Err: context.Canceled}
+		}
+		_, err := checkedRouteCall("dflash2", call)(context.Background(), "cancel-stream-false", nil)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("lost cancellation: %v", err)
+		}
+		kind := transportErrorKind(err)
+		if invalid && kind != transport.Protocol || !invalid && kind != transport.Infrastructure {
+			t.Fatalf("invalid=%v kind=%s error=%v", invalid, kind, err)
+		}
+	}
+}

@@ -101,7 +101,13 @@ Only the bounded report-publication poll repeats; inference never retries.
 
 Draft counters come from `GET /paracetamol/v1/requests/<id>`, not the
 completion body. Generated-token counts must be present and positive.
-Partially missing, negative or inconsistent draft counters fail immediately.
+The shared validator in `tools/internal/draftcheck` rejects partially missing,
+negative or inconsistent draft tuples immediately. Accepted tokens cannot
+exceed drafted or generated tokens. Accounted verification steps must be
+positive when drafting occurs and cannot exceed drafted or generated work.
+The saved correlated reports preserve those counts; absent tuples remain
+absent. Accounted steps do not count every verification attempt or checkpoint
+replay.
 Upstream omits all draft fields when no drafting occurred, which is permitted
 for tiny warmup, marker and literal requests. For `mtp` and `dflash2`, the
 meaningful `coding-short` request at the selected `--effort` must expose

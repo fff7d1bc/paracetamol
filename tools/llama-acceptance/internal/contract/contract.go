@@ -4,11 +4,13 @@ package contract
 
 import (
 	"context"
+	"fmt"
 
 	"paracetamol/internal/gateway"
+	"paracetamol/tools/internal/draftcheck"
 )
 
-const Version = "paracetamol.llama-acceptance.v5"
+const Version = "paracetamol.llama-acceptance.v6"
 
 type Status string
 
@@ -73,9 +75,8 @@ type Options struct {
 	// Efforts selects the native effort matrix. Empty retains the historical
 	// Flash-Next low/medium/xhigh sequence for existing callers.
 	Efforts []string
-	// Speculative runs the MTP proposal case. It is set only for a reviewed
-	// managed MTP preset; plain controls must not execute it.
-	Speculative bool
+	// Route freezes the reviewed speculative implementation, independently of effort.
+	Route string
 	// DiagnosticContinue keeps running after a short-suite failure. Only an
 	// explicitly non-qualifying diagnostic run sets it; acceptance still stops
 	// at the first non-PASS case.
@@ -103,4 +104,13 @@ func Worst(results []Result) Status {
 		return Blocked
 	}
 	return worst
+}
+
+// DraftMeasurements validates one correlated report. Zero proposals are valid
+// for a tiny answer; a substantial execution probe requires positive counters.
+func DraftMeasurements(response Response, route string, positive bool) (map[string]float64, error) {
+	if response.Report.Record == nil {
+		return nil, fmt.Errorf("gateway request report missing")
+	}
+	return draftcheck.Measurements(response.Report.Record.BackendTimings, route, positive)
 }

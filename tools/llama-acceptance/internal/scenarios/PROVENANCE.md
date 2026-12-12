@@ -54,3 +54,25 @@ new runner results remain comparison-incompatible; no result schema change or
 compatibility bypass is introduced. Generate both comparison arms with the same
 reviewed runner revision.
 Four worker markers are new synthetic inputs and do not imply measured overlap.
+
+The v6 contract adds `xhigh.go`, an independently runnable marker and nested-tool
+screen followed by a newly authored integer-sequence probe. Its sequence oracle
+is computed independently in the trusted checker and withheld from the request.
+The task asks for integers 1 through 64, so this is a public deterministic test,
+not a secret answer or a task copied from evaluation data. Both JSON and SSE
+tool turns preserve the full assistant object. The screen does not replace the
+thinking-off replay family or the separate xhigh generated-code oracles.
+
+The v6 fixture manifest also hashes `perf.go`. Its calibrated synthetic paragraph
+is a timing workload rather than an answer oracle. The normal probe requires
+exactly 64 generated tokens; diagnostic smoke requires eight. Both require a
+cold prompt observed through explicit input/cache counts, nonempty text and the
+expected budget finish. Each normal 64-token speculative performance probe and
+the substantial xhigh generation must observe positive valid draft/acceptance
+counters in its own correlated report. A tiny answer can legitimately omit both counters; that
+absence supplies no execution evidence, including in the eight-token diagnostic
+smoke. Plain controls preserve absent counters as unobserved, rather than
+inventing zero-valued native measurements. Copy-first
+aggregate counters cannot distinguish ngram work from DFlash work. These are new
+contract gates, not claims that historical v1-v5 observations satisfied them;
+collect both comparison arms with one frozen v6 checker.

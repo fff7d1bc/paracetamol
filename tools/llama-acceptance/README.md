@@ -370,14 +370,56 @@ Neither the checker nor comparison owns that transition.
 
 | Suite | Bounded coverage |
 | --- | --- |
-| `short` | Six thinking-off replay controls, the model-scoped effort matrix (Flash-Next `low/medium/xhigh`; Qwen4 `low/high/xhigh`), nested tool calls and complete JSON/SSE round trips. A Qwen4 `-mtp` preset also requires a `mtp-speculation` greedy case with nonzero drafted and accepted counters. |
+| `short` | Six thinking-off replay controls, the model-scoped effort matrix (Flash-Next `low/medium/xhigh`; Qwen4 `low/high/xhigh`), nested tool calls and complete JSON/SSE round trips. DFlash2 routes also require substantial xhigh generation with observed drafting and acceptance. A Qwen4 `-mtp` preset requires its separate `mtp-speculation` greedy case. |
+| `xhigh` | Independent xhigh marker, non-streamed and streamed nested tool round trips, then a substantial exact-sequence generation. Four cases and six requests, with no thinking-off replay prerequisite. |
 | `lifecycle` | A resident history reused after second-slot work, four slot-directed workers, both cancellation paths and synthetic media/history changes. Runs independently of near-limit retrieval. |
 | `coding` | CPU grader self-test and original Go/Python generated-code cases with the predeclared attempt policy below. |
 | `history` | Measured near-limit distributed retrieval, exact repeat, isolated edit and true appends preserving reasoning. |
 | `prefill` | Measured cold 32K prefill and a versioned multi-slot conditioning sequence followed by cold 16K work. |
 | `perf` | One cold 128K prompt and a 64-token decode through the ordinary gateway; pp/s, decode tok/s and draft counters; absolute floors 500 pp/s and 5 tok/s. |
 | `perf-smoke` | Diagnostic Tier 0 variant of `perf` with an 8-token decode; it never qualifies an upgrade. |
-| `all` | All five functional families, starting with short and lifecycle checks and stopping further work after a deterministic failure. The `perf` suite is separate and is not included in `all`. |
+| `all` | The five functional families `short`, `lifecycle`, `coding`, `history` and `prefill`, stopping further work after a deterministic failure. `xhigh` is an independent screen; `perf` is a separate timing gate. |
+
+Run the daily-driver DFlash2 xhigh screen independently when an earlier
+thinking-off replay would otherwise hide its coverage. Warm and inspect that
+exact preset first, then use a fresh output directory:
+
+```bash
+MODEL=unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2
+"$CHECKER" check --suite xhigh \
+  --gateway-url "$GATEWAY_URL" --container-id "$CONTAINER_ID" \
+  --image-id "$IMAGE_ID" --data-dir "$DATA_DIR" --model "$MODEL" \
+  --out build/campaign-baseline-dflash2-xhigh-1
+```
+
+This scope checks the requested xhigh controls through correlated gateway
+reports, preserves the complete assistant object across tool turns, and grades
+the integer sequence independently. Run `--suite coding` separately for the
+existing xhigh Go/Python tasks and CPU sandbox. An xhigh PASS does not repair a
+retained thinking-off FAIL, qualify the full source update, or establish xhigh
+throughput from the thinking-off `perf` sample.
+
+Acceptance and engine-smoke share the per-report validator in
+`tools/internal/draftcheck`. Completed reports require positive generated work
+and reject partial, negative or contradictory draft-counter tuples. Observed
+drafting requires drafted tokens, accepted tokens and accounted verification
+steps together. Accepted tokens cannot exceed drafted or generated tokens;
+steps cannot exceed drafted or generated work, and positive drafting requires
+positive verification work. Tiny completions may omit the entire tuple or
+report an all-zero tuple; they
+supply no proof of speculative execution. Substantial xhigh generation and
+`perf` each require their own complete observed tuple with positive drafting
+and acceptance for `dflash2`, `dflash2-copy` and `mtp`. Plain controls require counters absent or
+zero. The manifest freezes `speculative_route` separately from effort. Case
+measurements record `draft_counters_observed`, `generated_tokens` and observed
+`draft_verification_steps`; comparison requires this same per-request evidence.
+Missing counters are never invented as zero. Verified cancellation can precede
+generation and omit the tuple; any observed canceled-request counters must
+still satisfy the same relationships. Verification steps count accounted
+rounds, not every attempted verification or checkpoint replay.
+The experimental `-dflash2-copy` preset remains distinct: its aggregate counters
+prove speculative execution of the configured copy-first route, without
+separating ngram and DFlash contributions. They cannot qualify pure DFlash2.
 
 Run `prefill` in its own gateway observation, or before `short`/`lifecycle`
 requests on the same gateway. The 32K cold retrieval case is sensitive to the
@@ -389,25 +431,32 @@ kit-state requirement, not an engine-validation tolerance.
 `perf` is the 128K performance gate:
 
 ```bash
-"$CHECKER" check --suite perf --perf-regression-percent 5   --gateway-url "$GATEWAY_URL" --container-id "$CONTAINER_ID"   --image-id "$IMAGE_ID" --data-dir "$DATA_DIR" --model "$MODEL"   --out build/campaign-<arm>-perf
+"$CHECKER" check --suite perf --perf-regression-percent 5 \
+  --gateway-url "$GATEWAY_URL" --container-id "$CONTAINER_ID" \
+  --image-id "$IMAGE_ID" --data-dir "$DATA_DIR" --model "$MODEL" \
+  --out build/campaign-baseline-perf-1
 ```
 
 It sends one calibrated 128K prompt (130,560-131,584 prompt tokens) with
-`cache_prompt:false`, temperature 0 and a 64-token decode. The case records
-`prompt_tokens`, `prompt_ms`, `prompt_tokens_per_second`, `generated_tokens`,
-`generated_ms`, `generated_tokens_per_second` and `cache_n`, and fails below
-500 pp/s or 5 tok/s. An output-limit finish at the declared decode budget is
-expected for this case, not an oracle failure; fewer than 8 generated tokens
-is BLOCKED.
+`cache_prompt:false`, temperature 0, `reasoning_effort:none` and exactly 64
+generated tokens. It requires nonempty text, no tool calls, a `length` finish,
+explicit zero cached tokens and matching input/new-prompt counts. Early stops,
+missing cold-cache evidence and missing speculative execution evidence block
+the sample. The case records prompt/decode work and timings, `input_tokens`,
+`cache_n` and observed draft-counter evidence, and fails below 500 pp/s or
+5 tok/s. This synthetic summary is a timing probe, not a correctness oracle;
+the separate functional suites must pass their own answer predicates.
 
 `compare` requires complete ABBA/BAAB blocks with at least two observations
-per arm. A candidate mean pp/s or decode rate more than the declared 5% below
-the accepted image is FAIL; a within-image spread above the tolerance or
-disagreeing order directions is REVIEW/BLOCKED, not acceptance. The accepted
-baseline observations are in the
+per arm, identical performance request bytes, explicit cold-cache evidence and
+the fixed 64-token decode work. More than the declared 5% increase in pooled
+time per prompt or generated token is FAIL; a within-image spread above the
+tolerance or disagreeing order directions is REVIEW/BLOCKED, not acceptance.
+The accepted baseline observations are in the
 [performance baseline record](../../docs/research/llama-cpp-performance-baseline-2026-11-25.md).
 `perf-smoke` is the diagnostic 8-token Tier 0 variant; it is marked
-diagnostic and refused by `compare`.
+diagnostic and refused by `compare`. Its tiny decode may omit draft counters
+and cannot establish speculative execution.
 
 Coding tasks use protocol `paracetamol.toy-coding.v2`: Go 32768 output
 tokens, Python 8192. The v1 identity used 8192 for both, which is below
@@ -429,15 +478,20 @@ invented as zero. This is test preparation inside `check`, not hidden
 inference in `preflight` or the build. Lifecycle requires 18 cases and 21
 requests, including these four initialization cases.
 
-Saved gateway-run summaries use `paracetamol.llama-acceptance.v5`. Version 5
-adds the 128K `perf`/`perf-smoke` suites, `perf_regression_percent` and the
+Saved gateway-run summaries use `paracetamol.llama-acceptance.v6`. Version 6
+adds the independent xhigh scope, explicit speculative-route identity,
+per-report execution evidence and strict fixed-work/cold-cache performance
+coverage. The fixture manifest includes `perf.go` and `xhigh.go`. Version 5
+added the 128K `perf`/`perf-smoke` suites, `perf_regression_percent` and the
 relative/absolute performance checks. Version 4 adds the explicit
 non-qualifying diagnostic binding: a run created with
 `--diagnostic-continue` records `diagnostic: true`, and the comparator refuses
 it. Version 3 binds the backend to the live gateway instance; version 2
 separated lifecycle coverage from history and made both mandatory in `all`.
-Earlier v1-v4 results remain historical evidence; do not edit their schema or
-treat them as complete v5 coverage. The current comparator rejects them.
+Earlier v1-v5 results remain historical evidence; do not edit their schema or
+treat them as complete v6 coverage. The current comparator rejects them. Freeze
+one rebuilt v6 checker and collect fresh observations for both image arms;
+relabeling old records cannot supply the new gates.
 Coding task and corpus identities have not been relaxed. The 128K prompt is a
 synthetic regression probe, not a task benchmark or a cross-hardware claim.
 Short checks also stop at their first non-PASS case. A truncated strict
@@ -686,7 +740,7 @@ treating every nonzero result as the same failure.
 A full source update still needs matching-source native fixtures, numerical
 checks, all required production-path suites/controls, repeated performance
 comparisons and applicable hardware acceptance. Record unavailable hardware
-or required gates as BLOCKED/deferred. A targeted `short`, `lifecycle`,
+or required gates as BLOCKED/deferred. A targeted `short`, `xhigh`, `lifecycle`,
 `coding`, `history` or `prefill` PASS cannot silently replace the missing
 coverage. If the baseline fails or varies, retain it and narrow the conclusion; a candidate coding miss
 is not automatically a successful-baseline-to-candidate regression.

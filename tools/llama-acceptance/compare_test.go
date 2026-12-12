@@ -22,7 +22,7 @@ func comparisonFixture(suite string, index int, candidate bool) summary {
 		letter = "b"
 	}
 	start := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC).Add(time.Duration(index) * 20 * time.Second)
-	s := summary{Schema: contract.Version, Suite: suite, Model: regularModel, StartedAt: start.Format(time.RFC3339Nano), FinishedAt: start.Add(10 * time.Second).Format(time.RFC3339Nano), Complete: true, Status: contract.Pass, Fixtures: map[string]string{"fixture": strings.Repeat("d", 64)}, ToolSHA256: strings.Repeat("c", 64), Instance: fmtHex(index+1, 32), Inventory: strings.Repeat("e", 64), PrefillTolerance: 5, Evidence: map[string]string{"manifest.json": fmtHex(index+1, 64)}}
+	s := summary{Schema: contract.Version, Route: "off", Suite: suite, Model: regularModel, StartedAt: start.Format(time.RFC3339Nano), FinishedAt: start.Add(10 * time.Second).Format(time.RFC3339Nano), Complete: true, Status: contract.Pass, Fixtures: map[string]string{"fixture": strings.Repeat("d", 64)}, ToolSHA256: strings.Repeat("c", 64), Instance: fmtHex(index+1, 32), Inventory: strings.Repeat("e", 64), PrefillTolerance: 5, Evidence: map[string]string{"manifest.json": fmtHex(index+1, 64)}}
 	s.Backend = backendEvidence{ContainerID: fmtHex(index+100, 64), ImageID: "sha256:" + strings.Repeat(letter, 64), Source: strings.Repeat(letter, 40), SourceTree: strings.Repeat(letter, 40), Patches: "reviewed-patches", ROCm: "10.1", Policy: map[string]string{"ctx-size": "262144"}, Sampling: map[string]any{"thinking": map[string]any{"temperature": 1.0}, "non_thinking": map[string]any{"temperature": 0.7}}, Artifacts: map[string]string{"target": strings.Repeat("a", 64)}, Template: strings.Repeat("f", 64), Kernel: "test-kernel", Firmware: "performance", CPUProfile: "performance", Profile: "strix-halo", RenderNodes: []string{"/dev/dri/renderD128"}, MemoryGuard: 8 << 30, Arguments: []string{"llama-server", "--port", fmt.Sprint(18000 + index), "--ctx-checkpoints", "4"}, Environment: map[string]string{"QSA": "1"}}
 	if suite == "coding" || suite == "all" {
 		s.GraderImage = "sha256:" + strings.Repeat("9", 64)
@@ -40,7 +40,11 @@ func comparisonFixture(suite string, index int, candidate bool) summary {
 		for j := 0; j < minimumRequestIDs(name); j++ {
 			ids = append(ids, "r"+s.Instance+"-"+fmtHex(i*8+j+1, 16))
 		}
-		s.Cases = append(s.Cases, contract.Result{Name: name, Status: contract.Pass, RequestIDs: ids})
+		item := contract.Result{Name: name, Status: contract.Pass, RequestIDs: ids}
+		if name == "xhigh-generation" {
+			item.Measurements = map[string]float64{"generated_tokens": 64, "draft_verification_steps": 0, "draft_counters_observed": 1, "drafted_tokens": 0, "accepted_draft_tokens": 0}
+		}
+		s.Cases = append(s.Cases, item)
 	}
 	if suite == "prefill" || suite == "all" {
 		for name := range prefillInputs(s) {
@@ -60,12 +64,18 @@ func comparisonFixture(suite string, index int, candidate bool) summary {
 	}
 	if suite == "perf" {
 		s.PerfTolerance = 5
+		s.Evidence["perf-128k.request.json"] = strings.Repeat("1", 64)
 		for i := range s.Cases {
 			if s.Cases[i].Name != "perf-128k" {
 				continue
 			}
 			s.Cases[i].Measurements = map[string]float64{
 				"cache_n":                     0,
+				"input_tokens":                131072,
+				"draft_counters_observed":     1,
+				"draft_verification_steps":    0,
+				"drafted_tokens":              0,
+				"accepted_draft_tokens":       0,
 				"prompt_tokens":               131072,
 				"prompt_ms":                   180000,
 				"prompt_tokens_per_second":    131072.0 / 180.0,
@@ -105,7 +115,7 @@ func changeCase(s *summary, name string, fn func(*contract.Result)) {
 }
 
 func TestComparisonMatchedCoverageAndCounterbalance(t *testing.T) {
-	for _, suite := range []string{"short", "lifecycle", "coding", "history", "prefill", "perf", "all"} {
+	for _, suite := range []string{"short", "xhigh", "lifecycle", "coding", "history", "prefill", "perf", "all"} {
 		t.Run(suite, func(t *testing.T) {
 			old, next := comparisonArms(suite)
 			status, messages := compareRuns(old, next)
@@ -547,7 +557,7 @@ func TestComparisonEvidenceTamperAndReadOnly(t *testing.T) {
 }
 
 func TestFinalSummaryCannotRelabelPredeclaredInputs(t *testing.T) {
-	for _, field := range []string{"tolerance", "suite", "source", "started", "sampling"} {
+	for _, field := range []string{"tolerance", "suite", "route", "source", "started", "sampling"} {
 		t.Run(field, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "run")
 			s := comparisonFixture("short", 0, false)
@@ -564,6 +574,8 @@ func TestFinalSummaryCannotRelabelPredeclaredInputs(t *testing.T) {
 				s.PrefillTolerance = 100
 			case "suite":
 				s.Suite = "all"
+			case "route":
+				s.Route = "dflash2"
 			case "source":
 				s.Backend.Source = strings.Repeat("9", 40)
 			case "started":
@@ -618,5 +630,161 @@ func TestQwen4CoverageUsesItsEffortMatrixAndMTPCase(t *testing.T) {
 	}
 	if !required["effort-medium"] || required["mtp-speculation"] || !required["effort-low"] || !required["effort-xhigh"] {
 		t.Fatalf("Flash-Next short coverage changed: %v", required)
+	}
+}
+
+func TestPerfComparisonRequiresExactRequestColdWorkAndRouteEvidence(t *testing.T) {
+	for _, bad := range []string{"request changed", "request absent", "cache absent", "input absent", "cached prompt", "wrong input", "short generation", "drafts absent", "plain drafting", "fractional drafts", "speculation zero", "speculation excess", "route differs"} {
+		t.Run(bad, func(t *testing.T) {
+			old, next := comparisonArms("perf")
+			m := next[0].Cases[0].Measurements
+			switch bad {
+			case "request changed":
+				next[0].Evidence["perf-128k.request.json"] = strings.Repeat("9", 64)
+			case "request absent":
+				delete(next[0].Evidence, "perf-128k.request.json")
+			case "cache absent":
+				delete(m, "cache_n")
+			case "input absent":
+				delete(m, "input_tokens")
+			case "cached prompt":
+				m["cache_n"] = 1
+			case "wrong input":
+				m["input_tokens"]++
+			case "short generation":
+				m["generated_tokens"] = 8
+			case "drafts absent":
+				delete(m, "drafted_tokens")
+			case "plain drafting":
+				m["drafted_tokens"] = 4
+			case "fractional drafts":
+				m["drafted_tokens"] = 0.5
+			case "route differs":
+				next[0].Route = "dflash2"
+			case "speculation zero", "speculation excess":
+				for _, arms := range [][]summary{old, next} {
+					for i := range arms {
+						arms[i].Model = regularModel + "-dflash2"
+						arms[i].Route = "dflash2"
+						arms[i].Cases[0].Measurements["drafted_tokens"] = 4
+						arms[i].Cases[0].Measurements["accepted_draft_tokens"] = 2
+						arms[i].Cases[0].Measurements["draft_verification_steps"] = 2
+					}
+				}
+				if bad == "speculation zero" {
+					m["accepted_draft_tokens"] = 0
+				} else {
+					m["accepted_draft_tokens"] = 5
+				}
+			}
+			if status, messages := compareRuns(old, next); status != contract.Blocked {
+				t.Fatalf("%s: %s %v", bad, status, messages)
+			}
+		})
+	}
+}
+
+func TestXHighComparisonRequiresCompleteRouteSpecificExecution(t *testing.T) {
+	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp"} {
+		t.Run(model, func(t *testing.T) {
+			old, next := comparisonArms("xhigh")
+			for _, arms := range [][]summary{old, next} {
+				for i := range arms {
+					arms[i].Model = model
+					arms[i].Route = routeForModel(model)
+					if arms[i].Route != "off" {
+						changeCase(&arms[i], "xhigh-generation", func(r *contract.Result) {
+							r.Measurements = map[string]float64{"generated_tokens": 64, "draft_verification_steps": 2, "draft_counters_observed": 1, "drafted_tokens": 8, "accepted_draft_tokens": 4}
+						})
+					}
+				}
+			}
+			if status, messages := compareRuns(old, next); status != contract.Pass {
+				t.Fatalf("valid xhigh: %s %v", status, messages)
+			}
+			changeCase(&next[0], "xhigh-generation", func(r *contract.Result) { delete(r.Measurements, "drafted_tokens") })
+			if status, _ := compareRuns(old, next); status != contract.Blocked {
+				t.Fatal("xhigh execution evidence absent but comparison passed")
+			}
+		})
+	}
+}
+
+func TestDFlashShortRequiresItsOwnXHighGenerationCase(t *testing.T) {
+	for _, model := range []string{regularModel + "-dflash2", regularModel + "-dflash2-copy"} {
+		required, _, err := caseCoverage(summary{Model: model, Suite: "short"})
+		if err != nil || !required["xhigh-generation"] || required["mtp-speculation"] {
+			t.Fatalf("wrong DFlash coverage: %v %v", required, err)
+		}
+	}
+}
+
+func TestPlainPerformanceRetainsAbsentCounterIdentity(t *testing.T) {
+	old, next := comparisonArms("perf")
+	for _, arms := range [][]summary{old, next} {
+		for i := range arms {
+			m := arms[i].Cases[0].Measurements
+			m["draft_counters_observed"] = 0
+			delete(m, "drafted_tokens")
+			delete(m, "accepted_draft_tokens")
+			delete(m, "draft_verification_steps")
+		}
+	}
+	if status, messages := compareRuns(old, next); status != contract.Pass {
+		t.Fatalf("plain absent counters rejected: %s %v", status, messages)
+	}
+	next[0].Cases[0].Measurements["drafted_tokens"] = 0
+	if status, _ := compareRuns(old, next); status != contract.Blocked {
+		t.Fatal("invented unobserved zero counter accepted")
+	}
+}
+
+func TestSubstantialComparisonRequiresGeneratedAndVerificationWork(t *testing.T) {
+	for _, suite := range []string{"xhigh", "perf"} {
+		for _, bad := range []string{"missing generated", "missing steps", "steps exceed generated", "steps exceed drafted", "zero steps", "accepted exceeds generated"} {
+			t.Run(suite+"/"+bad, func(t *testing.T) {
+				old, next := comparisonArms(suite)
+				name := "xhigh-generation"
+				if suite == "perf" {
+					name = "perf-128k"
+				}
+				for _, arms := range [][]summary{old, next} {
+					for i := range arms {
+						arms[i].Model = regularModel + "-dflash2"
+						arms[i].Route = "dflash2"
+						changeCase(&arms[i], name, func(r *contract.Result) {
+							r.Measurements["generated_tokens"] = 64
+							r.Measurements["draft_counters_observed"] = 1
+							r.Measurements["drafted_tokens"] = 80
+							r.Measurements["accepted_draft_tokens"] = 32
+							r.Measurements["draft_verification_steps"] = 16
+						})
+					}
+				}
+				if status, messages := compareRuns(old, next); status != contract.Pass {
+					t.Fatalf("valid: %s %v", status, messages)
+				}
+				changeCase(&next[0], name, func(r *contract.Result) {
+					switch bad {
+					case "missing generated":
+						delete(r.Measurements, "generated_tokens")
+					case "missing steps":
+						delete(r.Measurements, "draft_verification_steps")
+					case "steps exceed generated":
+						r.Measurements["draft_verification_steps"] = 65
+					case "steps exceed drafted":
+						r.Measurements["drafted_tokens"] = 15
+						r.Measurements["accepted_draft_tokens"] = 8
+					case "zero steps":
+						r.Measurements["draft_verification_steps"] = 0
+					case "accepted exceeds generated":
+						r.Measurements["accepted_draft_tokens"] = 65
+					}
+				})
+				if status, _ := compareRuns(old, next); status != contract.Blocked {
+					t.Fatalf("inconsistent substantial work passed: %s", status)
+				}
+			})
+		}
 	}
 }

@@ -44,7 +44,9 @@ is required for writes. Results never overwrite an earlier attempt. Model
 installation, grading-image builds and gateway lifecycle remain explicit.
 Model profiles: Flash-Next keeps its low/medium/xhigh matrix and streamed
 native policy; Qwen4 35B-A3B uses low/high/xhigh, a lazy-mmap ROCm policy and an
-MTP speculation case for its -mtp presets. Short cases alone do not qualify an
+MTP speculation case for its -mtp presets. The xhigh suite independently screens
+xhigh completion, tool replay and substantial speculative execution. Short or
+xhigh cases alone do not qualify an
 upgrade. See the tool README for the full source-update sequence, native gates,
 long-context cases and comparison rules.
 `)
@@ -68,7 +70,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "regular Flash-Next model, its -dflash2 control, or a reviewed Qwen4 35B-A3B preset")
 	set.StringVar(&opts.output, "out", "", "new private directory below checkout build/")
 	set.StringVar(&opts.keyFile, "gateway-api-key-file", "", "absolute private gateway Bearer-key file")
-	set.StringVar(&opts.suite, "suite", "short", "short, lifecycle, coding, history, prefill, perf, perf-smoke or all")
+	set.StringVar(&opts.suite, "suite", "short", "short, xhigh, lifecycle, coding, history, prefill, perf, perf-smoke or all")
 	set.StringVar(&opts.containerID, "container-id", "", "full ID of the already-running gateway-owned llama.cpp container")
 	set.StringVar(&opts.imageID, "image-id", "", "expected immutable backend image ID, not a tag")
 	set.StringVar(&opts.dataRoot, "data-dir", "", "explicit existing verified Paracetamol data root")
@@ -91,7 +93,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 		return opts, false, fmt.Errorf("require --gateway-url, --container-id, --image-id and --data-dir; start and warm the ordinary gateway explicitly first")
 	}
 	if !acceptedModel(opts.model) {
-		return opts, false, fmt.Errorf("this suite qualifies only the reviewed Flash-Next presets or the four reviewed Qwen4 35B-A3B presets")
+		return opts, false, fmt.Errorf("this suite qualifies only the reviewed Flash-Next presets or the reviewed Qwen4 35B-A3B presets")
 	}
 	if math.IsNaN(opts.prefillTolerance) || math.IsInf(opts.prefillTolerance, 0) {
 		return opts, false, fmt.Errorf("prefill tolerance must be finite")
@@ -100,7 +102,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 		return opts, false, fmt.Errorf("performance tolerance must be finite")
 	}
 	switch opts.suite {
-	case "short", "lifecycle", "coding", "history", "prefill", "perf", "perf-smoke", "all":
+	case "short", "xhigh", "lifecycle", "coding", "history", "prefill", "perf", "perf-smoke", "all":
 	default:
 		return opts, false, fmt.Errorf("unsupported suite %q", opts.suite)
 	}

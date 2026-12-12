@@ -26,7 +26,7 @@ import (
 func ptr[T any](v T) *T { return &v }
 
 func fakeResponse(text string, input, cache int64) contract.Response {
-	return contract.Response{RequestID: "synthetic-request", Text: text, Finish: "stop", Message: map[string]any{"role": "assistant", "content": text, "reasoning_content": "preserve this opaque reasoning", "opaque": map[string]any{"nested": "preserve"}}, Report: gateway.RequestReport{Record: &gateway.RequestRecord{Tokens: gateway.TokenUsage{Input: ptr(input), Cached: ptr(cache)}, BackendTimings: gateway.BackendTimings{PromptTokens: ptr(input - cache), PromptMilliseconds: ptr(float64(input-cache) / 2)}}}}
+	return contract.Response{RequestID: "synthetic-request", Text: text, Finish: "stop", Message: map[string]any{"role": "assistant", "content": text, "reasoning_content": "preserve this opaque reasoning", "opaque": map[string]any{"nested": "preserve"}}, Report: gateway.RequestReport{Record: &gateway.RequestRecord{Tokens: gateway.TokenUsage{Input: ptr(input), Cached: ptr(cache)}, BackendTimings: gateway.BackendTimings{GeneratedTokens: ptr(int64(64)), PromptTokens: ptr(input - cache), PromptMilliseconds: ptr(float64(input-cache) / 2)}}}}
 }
 
 func fakeTokens(_ context.Context, text string) (int, error) {
@@ -39,7 +39,7 @@ func TestFixtureSelfTestAndManifest(t *testing.T) {
 	}
 	first := FixtureManifest()
 	second := FixtureManifest()
-	if !reflect.DeepEqual(first, second) || len(first) != 14 {
+	if !reflect.DeepEqual(first, second) || len(first) != 16 {
 		t.Fatalf("unstable/incomplete manifest: %v", first)
 	}
 	text, want := table(128, false)
@@ -957,6 +957,7 @@ func TestShortUsesConfiguredEffortMatrixAndMTPCase(t *testing.T) {
 				t.Fatalf("unexpected MTP request: %v", r)
 			}
 			response := fakeResponse("MTP_314159", 10, 0)
+			response.Report.Record.BackendTimings.DraftVerificationSteps = ptr(int64(2))
 			response.Report.Record.BackendTimings.DraftTokens = ptr(int64(5))
 			response.Report.Record.BackendTimings.DraftAcceptedTokens = ptr(int64(3))
 			return response, nil
@@ -966,7 +967,7 @@ func TestShortUsesConfiguredEffortMatrixAndMTPCase(t *testing.T) {
 			return fakeResponse("ALDER_937261", 400, 0), nil
 		}
 	}
-	results := Short(context.Background(), contract.Options{Model: qwen4MTP, Efforts: []string{"low", "high", "xhigh"}, Speculative: true}, call)
+	results := Short(context.Background(), contract.Options{Model: qwen4MTP, Efforts: []string{"low", "high", "xhigh"}, Route: "mtp"}, call)
 	if !reflect.DeepEqual(efforts, []string{"low", "high", "xhigh"}) {
 		t.Fatalf("efforts=%v", efforts)
 	}
@@ -997,6 +998,13 @@ func TestMTPCaseFailsClosedAndPlainControlsSkipIt(t *testing.T) {
 			response := fakeResponse("ALDER_937261", 400, 0)
 			if name == "mtp-speculation" {
 				response = fakeResponse("MTP_314159", 10, 0)
+				if drafted != nil && accepted != nil {
+					steps := int64(0)
+					if *drafted > 0 {
+						steps = 1
+					}
+					response.Report.Record.BackendTimings.DraftVerificationSteps = &steps
+				}
 				response.Report.Record.BackendTimings.DraftTokens = drafted
 				response.Report.Record.BackendTimings.DraftAcceptedTokens = accepted
 			}
@@ -1016,7 +1024,7 @@ func TestMTPCaseFailsClosedAndPlainControlsSkipIt(t *testing.T) {
 		"accepted exceeds": makeCall(ptr(int64(2)), ptr(int64(3))),
 	} {
 		t.Run(name, func(t *testing.T) {
-			results := Short(context.Background(), contract.Options{Model: qwen4MTP, Efforts: []string{"low"}, Speculative: true}, call)
+			results := Short(context.Background(), contract.Options{Model: qwen4MTP, Efforts: []string{"low"}, Route: "mtp"}, call)
 			last := results[len(results)-1]
 			if last.Name != "mtp-speculation" || last.Status != contract.Fail {
 				t.Fatalf("%s accepted invalid MTP counters: %+v", name, last)

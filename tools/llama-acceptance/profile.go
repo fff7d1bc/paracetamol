@@ -40,3 +40,16 @@ func acceptanceEfforts(model string) []string {
 	}
 	return []string{"low", "medium", "xhigh"}
 }
+
+func routeForModel(model string) string {
+	if isMTPModel(model) {
+		return "mtp"
+	}
+	if strings.HasSuffix(model, "-dflash2-copy") {
+		return "dflash2-copy"
+	}
+	if strings.HasSuffix(model, "-dflash2") {
+		return "dflash2"
+	}
+	return "off"
+}

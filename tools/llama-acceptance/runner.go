@@ -16,6 +16,7 @@ import (
 	"paracetamol/internal/catalog"
 	"paracetamol/internal/gateway"
 	"paracetamol/internal/project"
+	"paracetamol/tools/internal/draftcheck"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
@@ -26,6 +27,7 @@ type summary struct {
 	Control          string            `json:"diagnostic_control,omitempty"`
 	Diagnostic       bool              `json:"diagnostic,omitempty"`
 	Schema           string            `json:"schema"`
+	Route            string            `json:"speculative_route"`
 	Suite            string            `json:"suite"`
 	Model            string            `json:"model"`
 	StartedAt        string            `json:"started_at"`
@@ -119,7 +121,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	if err != nil {
 		return err
 	}
-	record := summary{Schema: contract.Version, Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue || opts.suite == "perf-smoke", Cases: []contract.Result{}}
+	record := summary{Schema: contract.Version, Route: routeForModel(opts.model), Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue || opts.suite == "perf-smoke", Cases: []contract.Result{}}
 	record.PrefillTolerance = opts.prefillTolerance
 	record.PerfTolerance = opts.perfTolerance
 	record.Control = opts.control
@@ -170,7 +172,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	defer func() { returnedErr = errors.Join(returnedErr, stopKernel()) }()
 	ctx, stopGuard := memoryGuard(ctx, 8<<30)
 	defer stopGuard()
-	calls := newResultCalls(ctx, client.Call, stdout)
+	calls := newResultCalls(ctx, checkedRouteCall(routeForModel(opts.model), client.Call), stdout)
 	call := calls.call
 	appendResults := func(results []contract.Result) {
 		for i := range results {
@@ -179,7 +181,10 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 		record.Cases = append(record.Cases, results...)
 		printResults(stdout, results)
 	}
-	options := contract.Options{Model: opts.model, Slots: client.Slots, Tokenize: client.Tokenize, Efforts: acceptanceEfforts(opts.model), Speculative: isMTPModel(opts.model), DiagnosticContinue: opts.diagnosticContinue}
+	options := contract.Options{Model: opts.model, Slots: client.Slots, Tokenize: client.Tokenize, Efforts: acceptanceEfforts(opts.model), Route: routeForModel(opts.model), DiagnosticContinue: opts.diagnosticContinue}
+	if opts.suite == "xhigh" {
+		appendResults(scenarios.XHigh(ctx, options, call))
+	}
 	if opts.suite == "short" || opts.suite == "all" {
 		appendResults(scenarios.Short(ctx, options, call))
 	}
@@ -581,4 +586,23 @@ func availableMemory() (int64, error) {
 		}
 	}
 	return 0, fmt.Errorf("host available-memory observation unavailable")
+}
+
+// Validate every completed report before scenario-specific oracles. A tiny
+// completion may accept no drafts; dedicated generation/perf probes require
+// positive execution separately. Transport owns correlation and cancellation.
+func checkedRouteCall(route string, call contract.Call) contract.Call {
+	return func(ctx context.Context, name string, request map[string]any) (contract.Response, error) {
+		response, err := call(ctx, name, request)
+		if err == nil {
+			if _, counterErr := contract.DraftMeasurements(response, route, false); counterErr != nil {
+				err = &transport.Error{Kind: transport.Protocol, Err: counterErr}
+			}
+		} else if response.CancellationVerified && errors.Is(err, context.Canceled) && response.Report.Record != nil {
+			if counterErr := draftcheck.ValidateCanceled(response.Report.Record.BackendTimings, route); counterErr != nil {
+				err = errors.Join(err, &transport.Error{Kind: transport.Protocol, Err: counterErr})
+			}
+		}
+		return response, err
+	}
 }

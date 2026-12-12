@@ -2,6 +2,7 @@ package scenarios
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 
@@ -106,5 +107,67 @@ func TestPerfSmokeUsesShortDecode(t *testing.T) {
 	})
 	if len(results) != 1 || results[0].Status != contract.Pass || budget != PerfSmokeDecodeTokens {
 		t.Fatalf("smoke: results=%+v budget=%v", results, budget)
+	}
+}
+
+func TestPerfRejectsIncompleteWorkAndUnprovenRoute(t *testing.T) {
+	for _, bad := range []string{"early stop", "missing cache", "wrong input", "missing drafts", "zero acceptance", "partial drafts", "impossible drafts", "empty text", "tool", "natural short", "nonfinite duration"} {
+		t.Run(bad, func(t *testing.T) {
+			response := perfResponse(PerfPromptTokens, PerfDecodeTokens, 180000, 1600, 0)
+			response.Report.Record.BackendTimings.DraftVerificationSteps = ptr(int64(16))
+			response.Report.Record.BackendTimings.DraftTokens = ptr(int64(48))
+			response.Report.Record.BackendTimings.DraftAcceptedTokens = ptr(int64(24))
+			switch bad {
+			case "early stop":
+				response.Report.Record.BackendTimings.GeneratedTokens = ptr(int64(8))
+			case "missing cache":
+				response.Report.Record.Tokens.Cached = nil
+			case "wrong input":
+				response.Report.Record.Tokens.Input = ptr(int64(PerfPromptTokens + 1))
+			case "missing drafts":
+				response.Report.Record.BackendTimings.DraftTokens = nil
+				response.Report.Record.BackendTimings.DraftAcceptedTokens = nil
+			case "zero acceptance":
+				response.Report.Record.BackendTimings.DraftAcceptedTokens = ptr(int64(0))
+			case "partial drafts":
+				response.Report.Record.BackendTimings.DraftAcceptedTokens = nil
+			case "impossible drafts":
+				response.Report.Record.BackendTimings.DraftAcceptedTokens = ptr(int64(49))
+			case "empty text":
+				response.Text = ""
+			case "tool":
+				response.Tools = []contract.ToolCall{{Name: "unexpected"}}
+			case "natural short":
+				response.Finish = "stop"
+			case "nonfinite duration":
+				response.Report.Record.BackendTimings.GeneratedMilliseconds = ptr(math.NaN())
+			}
+			result := Perf(context.Background(), contract.Options{Route: "dflash2", Tokenize: fakePerfTokens}, func(context.Context, string, map[string]any) (contract.Response, error) { return response, nil })[0]
+			if result.Status == contract.Pass {
+				t.Fatalf("%s passed: %+v", bad, result)
+			}
+		})
+	}
+}
+
+func TestPerfRecordsPerReportDraftAndColdEvidence(t *testing.T) {
+	response := perfResponse(PerfPromptTokens, PerfDecodeTokens, 180000, 1600, 0)
+	response.Report.Record.BackendTimings.DraftVerificationSteps = ptr(int64(16))
+	response.Report.Record.BackendTimings.DraftTokens = ptr(int64(48))
+	response.Report.Record.BackendTimings.DraftAcceptedTokens = ptr(int64(24))
+	result := Perf(context.Background(), contract.Options{Route: "dflash2", Tokenize: fakePerfTokens}, func(context.Context, string, map[string]any) (contract.Response, error) { return response, nil })[0]
+	if result.Status != contract.Pass || result.Measurements["drafted_tokens"] != 48 || result.Measurements["accepted_draft_tokens"] != 24 || result.Measurements["input_tokens"] != PerfPromptTokens || result.Measurements["draft_verification_steps"] != 16 || result.Measurements["generated_tokens"] != 64 {
+		t.Fatalf("missing execution evidence: %+v", result)
+	}
+}
+
+func TestPerfSmokeTinyReplyDoesNotInventDraftExecution(t *testing.T) {
+	response := perfResponse(PerfPromptTokens, PerfSmokeDecodeTokens, 180000, 200, 0)
+	result := PerfSmoke(context.Background(), contract.Options{Route: "dflash2", Tokenize: fakePerfTokens}, func(context.Context, string, map[string]any) (contract.Response, error) { return response, nil })[0]
+	if result.Status != contract.Pass || result.Measurements["draft_counters_observed"] != 0 {
+		t.Fatalf("tiny smoke counters: %+v", result)
+	}
+	if _, ok := result.Measurements["drafted_tokens"]; ok {
+		t.Fatal("smoke invented absent draft count")
 	}
 }

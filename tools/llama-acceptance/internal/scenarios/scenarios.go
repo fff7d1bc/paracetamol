@@ -15,7 +15,7 @@ import (
 	"paracetamol/tools/llama-acceptance/internal/contract"
 )
 
-//go:embed fixtures/*.json PROVENANCE.md scenarios.go advanced.go
+//go:embed fixtures/*.json PROVENANCE.md scenarios.go advanced.go perf.go xhigh.go
 var fixtures embed.FS
 
 const generatorVersion = "public-distributed-records.v1; row=record-%06d value=VALUE_%09d; value=100000003+index*7919; keys=0,n/4,n/2,3*n/4,n-1; edited-last=VALUE_998877665; append-1-keys=1,n/3,2*n/3,n-2; append-2-keys=2,n/5,4*n/5,n-3; append-marker=APPEND_%d_314159265; append-oracle=ordered-original-record-values,turn-marker; history-input=247000..258048; history-initial-input-max=248024; history-output-reserve=4096"
@@ -24,7 +24,7 @@ func FixtureManifest() map[string]string {
 	manifest := map[string]string{}
 	// Source hashes also identify the policies, calibration and predicates around
 	// generated fixtures; changing code cannot silently retain the same manifest.
-	for _, name := range []string{"fixtures/off-replay.json", "PROVENANCE.md", "scenarios.go", "advanced.go"} {
+	for _, name := range []string{"fixtures/off-replay.json", "PROVENANCE.md", "scenarios.go", "advanced.go", "perf.go", "xhigh.go"} {
 		data, _ := fixtures.ReadFile(name)
 		sum := sha256.Sum256(data)
 		manifest[name] = hex.EncodeToString(sum[:])
@@ -136,6 +136,16 @@ func request(opts contract.Options, messages []any, effort string, cache, stream
 
 func message(role, text string) map[string]any { return map[string]any{"role": role, "content": text} }
 
+func effortCase(ctx context.Context, opts contract.Options, call contract.Call, effort string) contract.Result {
+	name := "effort-" + effort
+	r := request(opts, []any{message("developer", "Reply with exactly the requested marker and no explanation."), message("user", "Return EFFORT_271828.")}, effort, false, false)
+	response, err := call(ctx, name, r)
+	if err == nil {
+		err = exact(response, "EFFORT_271828")
+	}
+	return outcome(name, response, err)
+}
+
 // Short keeps the historically discriminating replay before more expensive work.
 func Short(ctx context.Context, opts contract.Options, call contract.Call) []contract.Result {
 	var results []contract.Result
@@ -166,13 +176,7 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 		}
 	}
 	for _, effort := range effortMatrix(opts) {
-		name := "effort-" + effort
-		r := request(opts, []any{message("developer", "Reply with exactly the requested marker and no explanation."), message("user", "Return EFFORT_271828.")}, effort, false, false)
-		response, err := call(ctx, name, r)
-		if err == nil {
-			err = exact(response, "EFFORT_271828")
-		}
-		result := outcome(name, response, err)
+		result := effortCase(ctx, opts, call, effort)
 		results = append(results, result)
 		if result.Status != contract.Pass && !opts.DiagnosticContinue {
 			return results
@@ -201,9 +205,12 @@ func Short(ctx context.Context, opts contract.Options, call contract.Call) []con
 	// A plain Qwen4 control never reaches this case. Only a reviewed MTP
 	// preset proves that the embedded head actually proposes accepted tokens;
 	// zero counters can otherwise accompany coherent target text.
-	if opts.Speculative {
+	if opts.Route == "mtp" {
 		result = mtpSpeculation(ctx, opts, call)
 		results = append(results, result)
+	}
+	if (opts.Route == "dflash2" || opts.Route == "dflash2-copy") && (contract.Worst(results) == contract.Pass || opts.DiagnosticContinue) {
+		results = append(results, xhighGeneration(ctx, opts, call))
 	}
 	return results
 }
@@ -230,24 +237,11 @@ func mtpSpeculation(ctx context.Context, opts contract.Options, call contract.Ca
 	if err != nil {
 		return result
 	}
-	record := response.Report.Record
-	if record == nil {
-		result.Status, result.Detail = contract.Fail, "gateway request report missing"
-		return result
-	}
-	drafted, accepted := record.BackendTimings.DraftTokens, record.BackendTimings.DraftAcceptedTokens
-	if drafted == nil || accepted == nil {
-		result.Status, result.Detail = contract.Fail, "MTP draft counters unavailable"
-		return result
-	}
-	if *drafted <= 0 || *accepted <= 0 || *accepted > *drafted {
-		result.Status = contract.Fail
-		result.Detail = fmt.Sprintf("MTP proposals drafted=%d accepted=%d are not usable", *drafted, *accepted)
-		return result
-	}
-	result.Measurements = map[string]float64{
-		"drafted_tokens":        float64(*drafted),
-		"accepted_draft_tokens": float64(*accepted),
+	measurements, counterErr := contract.DraftMeasurements(response, opts.Route, true)
+	if counterErr != nil {
+		result.Status, result.Detail = contract.Fail, counterErr.Error()
+	} else {
+		result.Measurements = measurements
 	}
 	return result
 }

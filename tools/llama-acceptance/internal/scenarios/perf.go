@@ -3,6 +3,7 @@ package scenarios
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"paracetamol/tools/llama-acceptance/internal/contract"
@@ -20,7 +21,6 @@ const (
 	PerfSmokeDecodeTokens           = 8
 	PerfMinPromptTokensPerSecond    = 500.0
 	PerfMinGeneratedTokensPerSecond = 5.0
-	PerfMinGeneratedTokens          = 8
 )
 
 const perfParagraph = "The synthetic performance document describes a deterministic workload for prompt processing and generation. " +
@@ -88,26 +88,37 @@ func runPerfCase(ctx context.Context, opts contract.Options, call contract.Call,
 	if promptTokens < PerfPromptTokens-PerfPromptSlack || promptTokens > PerfPromptTokens+PerfPromptSlack {
 		return blocked(name, fmt.Sprintf("prompt depth %d outside the 128K envelope", promptTokens))
 	}
-	if promptMS <= 0 || generatedMS <= 0 {
+	if promptMS <= 0 || generatedMS <= 0 || math.IsNaN(promptMS) || math.IsNaN(generatedMS) || math.IsInf(promptMS, 0) || math.IsInf(generatedMS, 0) {
 		return blocked(name, "missing positive native timings")
 	}
-	if generatedTokens < PerfMinGeneratedTokens {
-		return blocked(name, fmt.Sprintf("decode too short for a throughput sample: %d tokens", generatedTokens))
+	if generatedTokens != int64(budget) {
+		return blocked(name, fmt.Sprintf("decode did not complete the declared fixed work: %d tokens", generatedTokens))
 	}
-	_, cached, ok := tokenCounts(response)
-	if !ok || cached != 0 {
+	if strings.TrimSpace(response.Text) == "" || len(response.Tools) != 0 || response.Finish != "length" {
+		return blocked(name, "performance decode lacks nonempty fixed-budget text completion")
+	}
+	draft, err := contract.DraftMeasurements(response, opts.Route, budget == PerfDecodeTokens)
+	if err != nil {
+		return blocked(name, err.Error())
+	}
+	input, cached, ok := tokenCounts(response)
+	if !ok || cached != 0 || input != promptTokens {
 		return blocked(name, "missing or nonzero cold prompt cache count")
 	}
 	promptRate := float64(promptTokens) * 1000 / promptMS
 	generatedRate := float64(generatedTokens) * 1000 / generatedMS
 	result.Measurements = map[string]float64{
 		"cache_n":                     float64(cached),
+		"input_tokens":                float64(input),
 		"prompt_tokens":               float64(promptTokens),
 		"prompt_ms":                   promptMS,
 		"prompt_tokens_per_second":    promptRate,
 		"generated_tokens":            float64(generatedTokens),
 		"generated_ms":                generatedMS,
 		"generated_tokens_per_second": generatedRate,
+	}
+	for key, value := range draft {
+		result.Measurements[key] = value
 	}
 	if promptRate < PerfMinPromptTokensPerSecond {
 		result.Status = contract.Fail

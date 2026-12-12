@@ -17,6 +17,7 @@ import (
 
 	"paracetamol/internal/benchmark"
 	"paracetamol/internal/gateway"
+	"paracetamol/tools/internal/draftcheck"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
@@ -118,7 +119,7 @@ func loadSummary(dir string) (summary, error) {
 }
 
 func matchesPlan(final, planned summary) bool {
-	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Diagnostic == planned.Diagnostic && final.Control == planned.Control && final.Suite == planned.Suite && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && final.PerfTolerance == planned.PerfTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
+	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Diagnostic == planned.Diagnostic && final.Control == planned.Control && final.Suite == planned.Suite && final.Route == planned.Route && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && final.PerfTolerance == planned.PerfTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
 }
 
 func runCompare(args []string, stdout, stderr io.Writer) error {
@@ -217,7 +218,7 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 		if err != nil {
 			return contract.Blocked, []string{err.Error()}
 		}
-		if run.Schema != anchor.Schema || run.Suite != anchor.Suite || run.Model != anchor.Model || run.ToolSHA256 != anchor.ToolSHA256 || run.GraderImage != anchor.GraderImage || run.PrefillTolerance != anchor.PrefillTolerance || run.PerfTolerance != anchor.PerfTolerance || run.Inventory != anchor.Inventory || !equalJSON(run.Fixtures, anchor.Fixtures) || !equalJSON(run.Backend.Policy, anchor.Backend.Policy) || !equalJSON(run.Backend.Sampling, anchor.Backend.Sampling) || !equalJSON(run.Backend.Environment, anchor.Backend.Environment) || !equalJSON(arguments, anchorArguments) || !equalJSON(run.Backend.Artifacts, anchor.Backend.Artifacts) || run.Backend.Template != anchor.Backend.Template {
+		if run.Schema != anchor.Schema || run.Suite != anchor.Suite || run.Route != anchor.Route || run.Model != anchor.Model || run.ToolSHA256 != anchor.ToolSHA256 || run.GraderImage != anchor.GraderImage || run.PrefillTolerance != anchor.PrefillTolerance || run.PerfTolerance != anchor.PerfTolerance || run.Inventory != anchor.Inventory || !equalJSON(run.Fixtures, anchor.Fixtures) || !equalJSON(run.Backend.Policy, anchor.Backend.Policy) || !equalJSON(run.Backend.Sampling, anchor.Backend.Sampling) || !equalJSON(run.Backend.Environment, anchor.Backend.Environment) || !equalJSON(arguments, anchorArguments) || !equalJSON(run.Backend.Artifacts, anchor.Backend.Artifacts) || run.Backend.Template != anchor.Backend.Template {
 			return contract.Blocked, []string{"Fixture, tool, model, sampling, inventory, runtime policy or grading identity differs. These are not matched arms."}
 		}
 		if run.Backend.BootSession != anchor.Backend.BootSession || run.Backend.Kernel != anchor.Backend.Kernel || run.Backend.Firmware != anchor.Backend.Firmware || run.Backend.CPUProfile != anchor.Backend.CPUProfile || run.Backend.Profile != anchor.Backend.Profile || !equalJSON(run.Backend.RenderNodes, anchor.Backend.RenderNodes) || run.Backend.MemoryGuard != anchor.Backend.MemoryGuard {
@@ -374,9 +375,10 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 		}
 		tolerance := anchor.PerfTolerance
 		promptWork := caseByName(anchor, "perf-128k").Measurements["prompt_tokens"]
+		requestHash := anchor.Evidence["perf-128k.request.json"]
 		for _, run := range all {
-			if caseByName(run, "perf-128k").Measurements["prompt_tokens"] != promptWork {
-				return contract.Blocked, append(messages, "Performance prompt work differs between observations.")
+			if caseByName(run, "perf-128k").Measurements["prompt_tokens"] != promptWork || run.Evidence["perf-128k.request.json"] != requestHash {
+				return contract.Blocked, append(messages, "Performance request bytes or prompt work differ between observations.")
 			}
 		}
 		metrics := []struct{ label, tokens, ms string }{
@@ -564,6 +566,9 @@ func prefillInputs(run summary) map[string]string {
 }
 
 func validateObservation(run summary) error {
+	if !acceptedModel(run.Model) || run.Route != routeForModel(run.Model) {
+		return fmt.Errorf("model and speculative route identity differ")
+	}
 	if run.Diagnostic {
 		return fmt.Errorf("diagnostic enumeration runs cannot qualify an acceptance comparison")
 	}
@@ -654,7 +659,18 @@ func validateObservation(run summary) error {
 			}
 		}
 	}
+	for _, name := range []string{"xhigh-generation", "mtp-speculation"} {
+		item := caseByName(run, name)
+		if item.Name != "" && item.Status == contract.Pass {
+			if err := draftcheck.ValidateMeasurements(item.Measurements, run.Route); err != nil {
+				return err
+			}
+		}
+	}
 	if run.Suite == "perf" {
+		if !fullID.MatchString(run.Evidence["perf-128k.request.json"]) {
+			return fmt.Errorf("performance request bytes missing")
+		}
 		if math.IsNaN(run.PerfTolerance) || math.IsInf(run.PerfTolerance, 0) || run.PerfTolerance < 0 || run.PerfTolerance > 100 {
 			return fmt.Errorf("missing finite predeclared performance tolerance")
 		}
@@ -664,11 +680,16 @@ func validateObservation(run summary) error {
 			return fmt.Errorf("missing valid 128K prompt work/timing")
 		}
 		g, gms := m["generated_tokens"], m["generated_ms"]
-		if g < scenarios.PerfMinGeneratedTokens || g > 262144 || math.Trunc(g) != g || gms <= 0 {
+		if g != scenarios.PerfDecodeTokens || gms <= 0 {
 			return fmt.Errorf("missing valid 128K decode work/timing")
 		}
-		if m["cache_n"] != 0 {
-			return fmt.Errorf("128K performance request reused cached prompt work")
+		cached, cachedOK := m["cache_n"]
+		input, inputOK := m["input_tokens"]
+		if !cachedOK || !inputOK || cached != 0 || input != t {
+			return fmt.Errorf("128K performance request lacks explicit cold prompt evidence")
+		}
+		if err := draftcheck.ValidateMeasurements(m, run.Route); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -689,7 +710,7 @@ func caseCoverage(run summary) (map[string]bool, map[string]bool, error) {
 		}
 	}
 	switch run.Suite {
-	case "short", "lifecycle", "coding", "history", "prefill", "perf", "all":
+	case "short", "xhigh", "lifecycle", "coding", "history", "prefill", "perf", "all":
 	default:
 		return nil, nil, fmt.Errorf("unknown comparison suite")
 	}
@@ -702,12 +723,18 @@ func caseCoverage(run summary) (map[string]bool, map[string]bool, error) {
 		}
 		add("diagnostic-trace-only")
 	}
+	if run.Suite == "xhigh" {
+		add("effort-xhigh", "nested-tool-stream-false", "nested-tool-stream-true", "xhigh-generation")
+	}
 	if run.Suite == "short" || run.Suite == "all" {
 		add("off-replay-seed-42", "off-replay-seed-1234", "off-replay-seed-2026", "off-replay-seed-7", "off-replay-seed-99", "off-replay-temperature-zero")
 		for _, effort := range acceptanceEfforts(run.Model) {
 			add("effort-" + effort)
 		}
 		add("omitted-effort", "nested-tool-stream-false", "nested-tool-stream-true")
+		if routeForModel(run.Model) == "dflash2" || routeForModel(run.Model) == "dflash2-copy" {
+			add("xhigh-generation")
+		}
 		if isMTPModel(run.Model) {
 			add("mtp-speculation")
 		}

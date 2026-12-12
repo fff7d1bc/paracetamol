@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"paracetamol/internal/gateway"
+	"paracetamol/tools/internal/draftcheck"
 )
 
 const (
@@ -348,33 +349,10 @@ func (s *suite) validateEvidence(ctx context.Context, name string, body map[stri
 	if seenEffort != 1 || len(r.Controls.Diagnostics) != 0 {
 		return fmt.Errorf("request report lacks unambiguous reasoning effort evidence")
 	}
-	if err := validateCounters(r.BackendTimings, s.options.route, name == "coding-short"); err != nil {
+	if err := draftcheck.Validate(r.BackendTimings, s.options.route, name == "coding-short"); err != nil {
 		return err
 	}
 	s.reports = append(s.reports, requestEvidence{Case: name, Effort: effort, Report: report})
-	return nil
-}
-
-func validateCounters(t gateway.BackendTimings, route string, meaningful bool) error {
-	if t.GeneratedTokens == nil || *t.GeneratedTokens <= 0 {
-		return fmt.Errorf("missing or invalid generated token counter")
-	}
-	d, a, v := t.DraftTokens, t.DraftAcceptedTokens, t.DraftVerificationSteps
-	// Upstream omits the entire tuple when no drafting occurred. Tiny
-	// literals may legitimately do this; the meaningful coding case must still
-	// carry explicit speculative counters before that route can pass.
-	if d == nil && a == nil && v == nil && (route == routeOff || !meaningful) {
-		return nil
-	}
-	if d == nil || a == nil || v == nil {
-		return fmt.Errorf("missing draft counters for route %s", route)
-	}
-	if *d < 0 || *a < 0 || *v < 0 || *a > *d || *a > *t.GeneratedTokens || *v > *t.GeneratedTokens || *d > 0 && *v == 0 {
-		return fmt.Errorf("inconsistent draft counters")
-	}
-	if route == routeOff && (*d != 0 || *a != 0 || *v != 0) {
-		return fmt.Errorf("route off has nonzero draft counters")
-	}
 	return nil
 }
 
