@@ -129,14 +129,14 @@ linked or distributed by the current checkout.
   from base-model revision
   `1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0`; it changes the omitted-effort
   fallback from native xhigh to native medium.
-- Qwen4 35B-A3B Dynamic Q4_K_XL and Q8_K_XL are each downloaded in two target
-  shards, and both share one matching BF16 vision projector, from
+- Qwen4 35B-A3B Dynamic Q8_K_XL is downloaded in two target shards
+  with a matching BF16 vision projector from
   `unsloth/Qwen4-35B-A3B-GGUF` at
-  `85a51187d937d87d799be9a10fa30732ee31432c`. That repository carries the
+  `3260a77d6f04ad2a5b227b1915b6a1d148140fad`. That repository carries the
   Apache-2.0 license text, and the official `Qwen/Qwen4-35B-A3B` base model is
   also Apache-2.0. Paracetamol records each file's exact size and SHA-256 and
   does not redistribute the weights. The Q8 second shard is the Q8_0
-  per-layer n-gram engram table. The MTP presets use the embedded
+  per-layer n-gram engram table. The experimental MTP preset uses the embedded
   `blk.40.nextn` head already present in the target shards; the repository's
   separate `MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf` file is not downloaded or
   admitted. The llama.cpp image includes the canonical Qwen4 template from

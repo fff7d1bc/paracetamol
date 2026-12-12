@@ -89,35 +89,41 @@ experimental `-mtp` variant. On the same image and suite, plain Q4 passed the
 non-thinking mode, so keeping two quantizations implied a quality claim the
 evidence did not support; the family is documented as low-confidence instead.
 
-The shared BF16 projector moved out of the Q4 directory. Its new destination
-is `unsloth-qwen4-35b-a3b/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf`, so the Q8
-tuple's installed path changes even though its bytes do not. Run:
+The shared BF16 projector moved to the family directory. The first Q8
+shard has a new hash at the same path after the MTP update. The installer
+will refuse to overwrite the previous 40.5 GB file. If you have the old Q8
+shard, stop workloads using it and move just that file to a fresh backup
+directory. Set `DATA_DIR` to your [persistent data directory](operations.md#persistent-data)
+if you changed it from the default.
+
+```bash
+DATA_DIR=${XDG_DATA_HOME:-$HOME/.local/share}/paracetamol
+MODEL_DIR="$DATA_DIR/content/llama-cpp/models/unsloth-qwen4-35b-a3b-ud-q8-k-xl"
+BACKUP=$(mktemp -d "$DATA_DIR/qwen4-q8-backup.XXXXXXXX") &&
+  mv -- "$MODEL_DIR/unsloth-Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf" "$BACKUP/"
+```
+
+For both upgrades and fresh installs, run the normal installer. It verifies
+the unchanged second shard and installs the projector at its new location.
 
 ```bash
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q8
 ```
 
-The Q8 shard 1 is re-pinned to the 2026-12-09 official MTP head update
-(40.5 GB); shard 2 and the projector are unchanged bytes. Nothing deletes old
-content automatically. The old Q4 directory is safe to remove by hand after
-the Q8 install verifies, and removing it is never required by the tool.
+Keep the backup until verification succeeds. The installer leaves the backup
+and the retired Q4 directory alone.
 
 ### Qwen4 recipes and Q8 (2026-12-04, superseded)
 
 The catch-all `qwen4` recipe was split into `qwen4-35b-a3b-q4` and
 `qwen4-35b-a3b-q8` on 2026-12-04; the Q4 half is retired by the entry above.
-The old recipe ID no longer resolves. The historical install commands were:
-
-```bash
-./paracetamol content install llama-cpp qwen4-35b-a3b-q4
-./paracetamol content install llama-cpp qwen4-35b-a3b-q8
-```
+The old recipe ID no longer resolves.
 
 The Q8 recipe added 58.0 GiB of new shards and reused the installed shared
 BF16 projector; its bundle totals 58.9 GiB. At that time both recipes launched
 the plain preset for their quantization. The embedded-head MTP presets
-(`unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp` and `...-q8-k-xl-mtp`) are
-experimental and require `PARACETAMOL_EXPERIMENTAL=1`; they were not recipe
+(`unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp` and `...-q8-k-xl-mtp`) were
+experimental and required `PARACETAMOL_EXPERIMENTAL=1`. They were never recipe
 defaults because their full campaign did not pass. See the
 [Q8/MTP record](../research/qwen4-35b-a3b-q8-mtp-2026-12-04.md).
 

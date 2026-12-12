@@ -103,12 +103,11 @@ Record the evidence in the audit ledger below or in a dated research record.
 | --- | --- | --- | --- |
 | Qwen3.8-family presets | `qwen3.8.jinja` | `eec13618752e4cc957e65efca4c052aac43683bfae884f07299022a1322d0e9a` | Existing reviewed override; embedded model templates and file tails are deferred to the one-time audit. |
 | Qwen3 0.6B | `qwen3-0.6b.jinja` | `a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8` | Existing reviewed override; embedded model template and tail deferred. |
-| Qwen4 35B-A3B Q8_K_XL | `qwen4.jinja` | `084d94b8f4e1276af930bdd4cf231991289e596ee16822cb20e6a809d34f585b` | 2026-12-12: re-pinned to `3260a77` for the official MTP head update; local delta proof hashes every non-MTP byte range against the 2026-12-04 shard and shows only the six `blk.40.nextn.*` tensors moved. Shard 1 embeds the identical 11,373-byte template hash; shard 2 and the shared projector are byte-identical to the prior pin. The embedded head is used; the separate MTP file is not admitted. Details in the [Q8-only decision record](research/qwen4-35b-a3b-q8-only-2026-12-12.md). |
+| Qwen4 35B-A3B Q8_K_XL | `qwen4.jinja` | `084d94b8f4e1276af930bdd4cf231991289e596ee16822cb20e6a809d34f585b` | Revision `3260a77` changes the full MTP block (30 tensors in `blk.40.*`, six under `nextn`). The 11,373-byte embedded template is unchanged. The second shard and projector match their previous hashes. Only the embedded MTP head is admitted. See the [Q8-only decision record](research/qwen4-35b-a3b-q8-only-2026-12-12.md). |
 | `ggml-org-gemma4-31b-it-q8-0-mtp` | `gemma4.jinja` | `ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4` | 2026-11-29 audit: official Google canonical template from the pinned target; target/draft have no trailing bytes or non-zero padding. r89 smoke: tool call, tool result and thinking-off final answer passed. Details in the [incident record](research/gguf-template-supply-chain-2026-11-29.md#gemma-4-audit). |
 
 The Gemma 4 record covers the target and MTP draft; the draft has no chat
-template. The Qwen4 35B-A3B row records the reviewed override only; a full
-structural audit of the file is a follow-up.
+template. The Qwen4 record includes the structural checks and Q8_0 scale scan for both target shards and the BF16 projector audit.
 
 ## Audit record template
 

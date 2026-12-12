@@ -36,7 +36,7 @@ Install interactively, or select one recipe explicitly:
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q8
 ```
 
-The `qwen4-35b-a3b` recipe installs the plain Q8 preset. Its `-mtp` preset
+The `qwen4-35b-a3b-q8` recipe installs the plain Q8 preset. Its `-mtp` preset
 uses the embedded head and remains experimental; it is not a recipe default.
 The Q4 tuple was retired on 2026-12-12.
 
