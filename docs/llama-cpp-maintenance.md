@@ -76,10 +76,10 @@ source baseline or the r83 128K anchor. See the
 
 The Q8_K_XL and embedded-MTP content campaign was also run on the unchanged
 r93 binary. It is content evidence, not a source update. Neither MTP tuple
-passed the full required suite, and the shared native QSA/QWEN numerical group
-failed 32 `QWEN_NARROW_NORM` cases with non-finite output. Do not describe the
-r93 source as fully numerically accepted until a separate reviewed source or
-kernel fix and repeat address that group. The
+passed the full required suite, and the native QSA/QWEN group failed 32
+`QWEN_NARROW_NORM` cases. That failure is a one-ULP fused-norm deviation, not
+non-finite output: the paired-graph test reports a sentinel error for any
+nonzero difference, and the measured peak was 2.38e-07. The
 [Q8/MTP record](research/qwen4-35b-a3b-q8-mtp-2026-12-04.md) owns the pins,
 depth screen, failed cases and retained evidence.
 

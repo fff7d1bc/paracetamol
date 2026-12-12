@@ -16,25 +16,15 @@ func TestQwen4IntegrationPinsReviewedTuple(t *testing.T) {
 		path, destination, sha256 string
 		size                      int64
 	}{
-		"unsloth-qwen4-35b-a3b-ud-q4-k-xl-1": {
-			"UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
-			"unsloth-qwen4-35b-a3b-ud-q4-k-xl/unsloth-Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
-			"c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8", 24719106144,
-		},
-		"unsloth-qwen4-35b-a3b-ud-q4-k-xl-2": {
-			"UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
-			"unsloth-qwen4-35b-a3b-ud-q4-k-xl/unsloth-Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
-			"419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4", 11520258240,
-		},
 		"unsloth-qwen4-35b-a3b-mmproj-bf16": {
 			"mmproj-BF16.gguf",
-			"unsloth-qwen4-35b-a3b-ud-q4-k-xl/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf",
+			"unsloth-qwen4-35b-a3b/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf",
 			"db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e", 902822144,
 		},
 		"unsloth-qwen4-35b-a3b-ud-q8-k-xl-1": {
 			"UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
 			"unsloth-qwen4-35b-a3b-ud-q8-k-xl/unsloth-Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
-			"fd55f4db710a8b485d1cbc9fdf251e3e66291c23b97c7215cd97f327687fa9c7", 40530169952,
+			"30782cc438e6bf541166a1794252426276413fcb038ad1acd742ebc543011ee8", 40530169952,
 		},
 		"unsloth-qwen4-35b-a3b-ud-q8-k-xl-2": {
 			"UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
@@ -47,24 +37,15 @@ func TestQwen4IntegrationPinsReviewedTuple(t *testing.T) {
 			t.Fatalf("missing artifact %s", id)
 		}
 		if artifact.Source.Repository != "unsloth/Qwen4-35B-A3B-GGUF" ||
-			artifact.Source.Revision != "85a51187d937d87d799be9a10fa30732ee31432c" ||
+			artifact.Source.Revision != "3260a77d6f04ad2a5b227b1915b6a1d148140fad" ||
 			artifact.Source.Path != want.path || artifact.Destination != want.destination ||
 			artifact.Size != want.size || artifact.SHA256 != want.sha256 || artifact.Target != "llama-models" {
 			t.Fatalf("unexpected artifact %s: %#v", id, artifact)
 		}
 		if artifact.License.SPDX != "Apache-2.0" || artifact.License.Status != "verified" ||
-			!strings.HasSuffix(artifact.License.URL, "/85a51187d937d87d799be9a10fa30732ee31432c/LICENSE") {
+			!strings.HasSuffix(artifact.License.URL, "/3260a77d6f04ad2a5b227b1915b6a1d148140fad/LICENSE") {
 			t.Fatalf("unexpected license for %s: %#v", id, artifact.License)
 		}
-	}
-	bundle, ok := loaded.Bundles["llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl"]
-	if !ok || bundle.Application != "llama-cpp" ||
-		!reflect.DeepEqual(bundle.Artifacts, []string{
-			"unsloth-qwen4-35b-a3b-ud-q4-k-xl-1",
-			"unsloth-qwen4-35b-a3b-ud-q4-k-xl-2",
-			"unsloth-qwen4-35b-a3b-mmproj-bf16",
-		}) || strings.Join(bundle.Groups, ",") != "all,llama" {
-		t.Fatalf("unexpected Qwen4 bundle: %#v", bundle)
 	}
 	q8, ok := loaded.Bundles["llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl"]
 	if !ok || q8.Application != "llama-cpp" ||
@@ -75,59 +56,17 @@ func TestQwen4IntegrationPinsReviewedTuple(t *testing.T) {
 		}) || strings.Join(q8.Groups, ",") != "all,llama" {
 		t.Fatalf("unexpected Qwen4 Q8 bundle: %#v", q8)
 	}
-	// Both quantizations intentionally share the projector at its original
-	// destination so installed Q4 receipts and paths do not move.
-	q4Projector := loaded.Artifacts["unsloth-qwen4-35b-a3b-mmproj-bf16"]
-	if q4Projector.Destination != "unsloth-qwen4-35b-a3b-ud-q4-k-xl/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf" {
-		t.Fatalf("shared projector destination moved: %s", q4Projector.Destination)
+	// The Q8 tuple owns the shared projector now that the Q4 bundle is retired.
+	projector := loaded.Artifacts["unsloth-qwen4-35b-a3b-mmproj-bf16"]
+	if projector.Destination != "unsloth-qwen4-35b-a3b/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf" {
+		t.Fatalf("shared projector destination moved: %s", projector.Destination)
 	}
 }
 
-func TestQwen4PresetKeepsReviewedRuntimePolicy(t *testing.T) {
+func TestQwen4SamplingPolicyStaysReviewed(t *testing.T) {
 	loaded, err := Load(filepath.Join("..", "..", "catalog", "catalog.json"))
 	if err != nil {
 		t.Fatal(err)
-	}
-	preset, ok := loaded.LlamaPresets["unsloth-qwen4-35b-a3b-ud-q4-k-xl"]
-	if !ok {
-		t.Fatal("missing Qwen4 preset")
-	}
-	if preset.Bundle != "llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl" ||
-		preset.Artifact != "unsloth-qwen4-35b-a3b-ud-q4-k-xl-1" ||
-		preset.MMProjArtifact != "unsloth-qwen4-35b-a3b-mmproj-bf16" ||
-		preset.DefaultContext != 262144 || preset.ChatTemplate != "qwen4" ||
-		preset.SamplingPolicy != "qwen4-35b-a3b" || !preset.AgentTools ||
-		preset.ReasoningControl != "effort" ||
-		strings.Join(preset.ReasoningLevels, ",") != "low,high,xhigh" ||
-		preset.ReasoningDefault != "xhigh" || !preset.ReasoningOff || !preset.ReasoningPreserve {
-		t.Fatalf("unexpected Qwen4 preset: %#v", preset)
-	}
-	if preset.SpeculativeType != "" || preset.DraftTokens != 0 || preset.DraftArtifact != "" ||
-		len(preset.DraftTokensByBackend) != 0 || preset.SpeculativeNgramFirst ||
-		preset.Experimental || len(preset.ContextOverrideArchitectures) != 0 {
-		t.Fatalf("Qwen4 day-1 preset acquired speculative or override policy: %#v", preset)
-	}
-	if strings.Join(preset.Backends, ",") != "rocm,vulkan" ||
-		strings.Join(preset.BackendProfiles["rocm"], ",") != "strix-halo" ||
-		preset.ModelLoad["strix-halo"] != LlamaModelLoadMMapLazyTokenEmbedding ||
-		preset.FlashAttention["strix-halo"] != "on" ||
-		preset.KVCache["strix-halo"] != "f16" {
-		t.Fatalf("unexpected Qwen4 runtime policy: %#v", preset)
-	}
-	for _, test := range []struct {
-		backend, profile string
-		ok               bool
-	}{
-		{"rocm", "strix-halo", true},
-		{"rocm", "strix-point", false},
-		{"rocm", "rdna4", false},
-		{"rocm", "cpu", false},
-		{"vulkan", "strix-halo", true},
-		{"vulkan", "rdna4", true},
-	} {
-		if got := preset.SupportsRuntime(test.backend, test.profile); got != test.ok {
-			t.Fatalf("SupportsRuntime(%s,%s)=%v want %v", test.backend, test.profile, got, test.ok)
-		}
 	}
 	policy, ok := loaded.SamplingPolicies["qwen4-35b-a3b"]
 	if !ok {
@@ -155,7 +94,6 @@ func TestQwen4Q8PresetKeepsReviewedRuntimePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q4 := loaded.LlamaPresets["unsloth-qwen4-35b-a3b-ud-q4-k-xl"]
 	preset, ok := loaded.LlamaPresets["unsloth-qwen4-35b-a3b-ud-q8-k-xl"]
 	if !ok {
 		t.Fatal("missing Qwen4 Q8 preset")
@@ -182,13 +120,6 @@ func TestQwen4Q8PresetKeepsReviewedRuntimePolicy(t *testing.T) {
 		preset.KVCache["strix-halo"] != "f16" {
 		t.Fatalf("unexpected Qwen4 Q8 runtime policy: %#v", preset)
 	}
-	if !reflect.DeepEqual(preset.Backends, q4.Backends) ||
-		!reflect.DeepEqual(preset.BackendProfiles, q4.BackendProfiles) ||
-		!reflect.DeepEqual(preset.ModelLoad, q4.ModelLoad) ||
-		!reflect.DeepEqual(preset.FlashAttention, q4.FlashAttention) ||
-		!reflect.DeepEqual(preset.KVCache, q4.KVCache) {
-		t.Fatal("Qwen4 Q8 plain preset diverged from the reviewed Q4 runtime policy")
-	}
 	for _, test := range []struct {
 		backend, profile string
 		ok               bool
@@ -196,7 +127,9 @@ func TestQwen4Q8PresetKeepsReviewedRuntimePolicy(t *testing.T) {
 		{"rocm", "strix-halo", true},
 		{"rocm", "strix-point", false},
 		{"rocm", "rdna4", false},
+		{"rocm", "cpu", false},
 		{"vulkan", "strix-halo", true},
+		{"vulkan", "rdna4", true},
 	} {
 		if got := preset.SupportsRuntime(test.backend, test.profile); got != test.ok {
 			t.Fatalf("Q8 SupportsRuntime(%s,%s)=%v want %v", test.backend, test.profile, got, test.ok)
@@ -204,12 +137,12 @@ func TestQwen4Q8PresetKeepsReviewedRuntimePolicy(t *testing.T) {
 	}
 }
 
-func TestQwen4MTPPresetsUseTheEmbeddedHead(t *testing.T) {
+func TestQwen4MTPPresetUsesTheEmbeddedHead(t *testing.T) {
 	loaded, err := Load(filepath.Join("..", "..", "catalog", "catalog.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, quant := range []string{"q4", "q8"} {
+	for _, quant := range []string{"q8"} {
 		baseID := "unsloth-qwen4-35b-a3b-ud-" + quant + "-k-xl"
 		base := loaded.LlamaPresets[baseID]
 		preset, ok := loaded.LlamaPresets[baseID+"-mtp"]

@@ -297,7 +297,6 @@ func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
 	}
 	for _, model := range []string{
 		regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy",
-		"unsloth-qwen4-35b-a3b-ud-q4-k-xl", "unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp",
 		"unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp",
 	} {
 		if !acceptedModel(model) {
@@ -308,7 +307,7 @@ func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
 		}
 	}
 	for _, model := range []string{
-		"unsloth-qwen4-27b", "unsloth-qwen4-35b-a3b-ud-q4-k-xl-experimental",
+		"unsloth-qwen4-27b", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-experimental",
 		"unsloth-qwen3.8-27b-ud-q8-k-xl", "other-model",
 	} {
 		if acceptedModel(model) {
@@ -318,15 +317,13 @@ func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
 			t.Fatalf("parseRun accepted unrelated model %s", model)
 		}
 	}
-	if got := strings.Join(acceptanceEfforts("unsloth-qwen4-35b-a3b-ud-q4-k-xl"), ","); got != "low,high,xhigh" {
+	if got := strings.Join(acceptanceEfforts("unsloth-qwen4-35b-a3b-ud-q8-k-xl"), ","); got != "low,high,xhigh" {
 		t.Fatalf("Qwen4 efforts=%s", got)
 	}
 	if got := strings.Join(acceptanceEfforts(regularModel), ","); got != "low,medium,xhigh" {
 		t.Fatalf("Flash-Next efforts changed to %s", got)
 	}
 	for model, want := range map[string]bool{
-		"unsloth-qwen4-35b-a3b-ud-q4-k-xl":     false,
-		"unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp": true,
 		"unsloth-qwen4-35b-a3b-ud-q8-k-xl":     false,
 		"unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": true,
 		regularModel:                           false,

@@ -22,7 +22,6 @@ var byApplication = map[string][]Recipe{
 	"llama-cpp": {
 		{ID: "qwen3.8", Application: "llama-cpp", Description: "Unsloth Qwen3.8 dense 27B Dynamic Q8_K_XL without speculation", Bundles: []string{"llama-unsloth-qwen3.8-27b-ud-q8-k-xl"}, Next: []string{"run", "llama-cpp", "server", "--preset", "unsloth-qwen3.8-27b-ud-q8-k-xl"}},
 		{ID: "qwen3.8-flash-next", Application: "llama-cpp", Description: "Unsloth Qwen3.8 Flash-Next 125B-A6B Dynamic Q4_K_XL with greedy DFlash2 for ROCm Strix Halo", Bundles: []string{"llama-unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"}, Next: []string{"run", "llama-cpp", "server", "--preset", "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2"}},
-		{ID: "qwen4-35b-a3b-q4", Application: "llama-cpp", Description: "Unsloth Qwen4 35B-A3B Dynamic Q4_K_XL with vision projector and SSD-backed engram, no speculation", Bundles: []string{"llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl"}, Next: []string{"run", "llama-cpp", "server", "--preset", "unsloth-qwen4-35b-a3b-ud-q4-k-xl"}},
 		{ID: "qwen4-35b-a3b-q8", Application: "llama-cpp", Description: "Unsloth Qwen4 35B-A3B Dynamic Q8_K_XL with vision projector and Q8_0 engram, no speculation", Bundles: []string{"llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl"}, Next: []string{"run", "llama-cpp", "server", "--preset", "unsloth-qwen4-35b-a3b-ud-q8-k-xl"}},
 	},
 }

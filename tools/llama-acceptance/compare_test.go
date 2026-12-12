@@ -588,8 +588,6 @@ func TestQwen4CoverageUsesItsEffortMatrixAndMTPCase(t *testing.T) {
 		mtp             bool
 		requiredEfforts []string
 	}{
-		{"unsloth-qwen4-35b-a3b-ud-q4-k-xl", false, []string{"effort-low", "effort-high", "effort-xhigh"}},
-		{"unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp", true, []string{"effort-low", "effort-high", "effort-xhigh"}},
 		{"unsloth-qwen4-35b-a3b-ud-q8-k-xl", false, []string{"effort-low", "effort-high", "effort-xhigh"}},
 		{"unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp", true, []string{"effort-low", "effort-high", "effort-xhigh"}},
 	} {

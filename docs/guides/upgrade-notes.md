@@ -80,22 +80,44 @@ installer's verification and destination checks. When paths change, the
 [local mirror workflow](content.md#local-mirror-migration) can reuse matching
 bytes without downloading them again.
 
-### Qwen4 recipes and Q8
+### Qwen4 35B-A3B Q4 retirement (2026-12-12)
+
+The `qwen4-35b-a3b-q4` recipe and both Q4 presets are retired. The family now
+ships one quantization, `unsloth-qwen4-35b-a3b-ud-q8-k-xl`, plus its
+experimental `-mtp` variant. On the same image and suite, plain Q4 passed the
+32K and 74K exact-retrieval conditioning cases that plain Q8 fails in
+non-thinking mode, so keeping two quantizations implied a quality claim the
+evidence did not support; the family is documented as low-confidence instead.
+
+The shared BF16 projector moved out of the Q4 directory. Its new destination
+is `unsloth-qwen4-35b-a3b/unsloth-Qwen4-35B-A3B-mmproj-BF16.gguf`, so the Q8
+tuple's installed path changes even though its bytes do not. Run:
+
+```bash
+./paracetamol content install llama-cpp qwen4-35b-a3b-q8
+```
+
+The Q8 shard 1 is re-pinned to the 2026-12-09 official MTP head update
+(40.5 GB); shard 2 and the projector are unchanged bytes. Nothing deletes old
+content automatically. The old Q4 directory is safe to remove by hand after
+the Q8 install verifies, and removing it is never required by the tool.
+
+### Qwen4 recipes and Q8 (2026-12-04, superseded)
 
 The catch-all `qwen4` recipe was split into `qwen4-35b-a3b-q4` and
-`qwen4-35b-a3b-q8`. The Q4 bundle, preset and installed paths are unchanged;
-the old recipe ID no longer resolves. Use:
+`qwen4-35b-a3b-q8` on 2026-12-04; the Q4 half is retired by the entry above.
+The old recipe ID no longer resolves. The historical install commands were:
 
 ```bash
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q4
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q8
 ```
 
-The Q8 recipe adds 58.0 GiB of new shards and reuses the installed shared
-BF16 projector; its bundle totals 58.9 GiB. Both recipes launch the plain preset for their
-quantization. The embedded-head MTP presets
+The Q8 recipe added 58.0 GiB of new shards and reused the installed shared
+BF16 projector; its bundle totals 58.9 GiB. At that time both recipes launched
+the plain preset for their quantization. The embedded-head MTP presets
 (`unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp` and `...-q8-k-xl-mtp`) are
-experimental and require `PARACETAMOL_EXPERIMENTAL=1`; they are not recipe
+experimental and require `PARACETAMOL_EXPERIMENTAL=1`; they were not recipe
 defaults because their full campaign did not pass. See the
 [Q8/MTP record](../research/qwen4-35b-a3b-q8-mtp-2026-12-04.md).
 

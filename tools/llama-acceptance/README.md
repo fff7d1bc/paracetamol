@@ -286,13 +286,15 @@ current receipts and their normal license agreements or explicit
 acknowledges licenses. See [content guidance](../../docs/guides/content.md).
 
 The kit also qualifies the reviewed `qwen4-35b-a3b` MoE family:
-`unsloth-qwen4-35b-a3b-ud-q4-k-xl`, `...-q4-k-xl-mtp`,
-`...-q8-k-xl` and `...-q8-k-xl-mtp`. This is a family-scoped content profile,
+`unsloth-qwen4-35b-a3b-ud-q8-k-xl` and `...-q8-k-xl-mtp`. This is a
+family-scoped content profile,
 not a generic Qwen4 mode; a future Qwen4 dense or Flash family needs its own
-effort matrix, speculation case and native oracle. The two `-mtp` presets are
-experimental: their 2026-12-04 campaign failed required prefill and lifecycle
-cases, Q8 MTP failed 247K history and the 128K floor, and both failed the
-long engine-smoke coding case. Keep the plain presets as controls.
+effort matrix, speculation case and native oracle. The Q4 tuple was retired on
+2026-12-12 after plain Q8 failed exact retrieval in non-thinking mode. The
+`-mtp` preset is
+experimental: its 2026-12-04 campaign failed required prefill and lifecycle
+cases, Q8 MTP failed 247K history and the 128K floor, and it failed the
+long engine-smoke coding case. Keep the plain preset as the control.
 
 Start a dedicated ordinary gateway explicitly, using its reviewed ROCm policy
 and four slots. Consult `./paracetamol run gateway --help` and the
@@ -341,7 +343,7 @@ and private paths out of tracked documentation and public result summaries.
 ```bash
 MODEL=unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl
 # or, for the Qwen4 35B-A3B content profile:
-# MODEL=unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp
+# MODEL=unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp
 "$CHECKER" preflight --gateway-url "$GATEWAY_URL" \
   --container-id "$CONTAINER_ID" --image-id "$IMAGE_ID" \
   --data-dir "$DATA_DIR" --model "$MODEL"

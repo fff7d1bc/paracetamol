@@ -212,7 +212,7 @@ func TestMakiLiteralEscapingAndToggle(t *testing.T) {
 func TestQwen4MakiModesUseOnlyNativeLevels(t *testing.T) {
 	var qwen4 textmodel.Model
 	for _, model := range catalogModels(t) {
-		if model.ID == "unsloth-qwen4-35b-a3b-ud-q4-k-xl" {
+		if model.ID == "unsloth-qwen4-35b-a3b-ud-q8-k-xl" {
 			qwen4 = model
 			break
 		}

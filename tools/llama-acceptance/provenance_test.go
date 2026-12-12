@@ -277,7 +277,7 @@ func validQwen4NativeArgs(model string) []string {
 }
 
 func TestQwen4NativePolicyAcceptsOnlyTheLazyMmapTuple(t *testing.T) {
-	plain := "unsloth-qwen4-35b-a3b-ud-q4-k-xl"
+	plain := "unsloth-qwen4-35b-a3b-ud-q8-k-xl"
 	mtp := plain + "-mtp"
 	for _, model := range []string{plain, mtp, "unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp"} {
 		args := validQwen4NativeArgs(model)

@@ -898,16 +898,18 @@ a faster unrelated architecture merely because it is convenient.
 
 The kit additionally carries the family-scoped `qwen4-35b-a3b` content
 profile: `low/high/xhigh` efforts, the lazy-mmap ROCm policy with
-`no-unified-memory`, and an `mtp-speculation` case for its `-mtp` presets.
-Qwen4 35B-A3B content acceptance is model admission, not a llama.cpp source
+`no-unified-memory`, and an `mtp-speculation` case for its `-mtp` preset.
+`qwen4-35b-a3b` content acceptance is model admission, not a llama.cpp source
 update; it neither moves the Flash-Next performance anchor nor qualifies a new
-image. Plain Qwen4 presets are no-speculation controls and never run the MTP
-case. Both Qwen4 MTP tuples failed required prefill/lifecycle cases in the
-2026-12-04 campaign, so their presets remain experimental and no recipe
-launches them. The shared r93 QSA/QWEN numerical group also failed 32
-`QWEN_NARROW_NORM` cases; treat that as a separate engine gate, not a
-model-content pass. A future Qwen4 dense or Flash family needs its own profile
-rather than inheriting this one.
+image. The plain Q8 preset is a no-speculation control and never runs the MTP
+case. The Q4 tuple was retired on 2026-12-12 after plain Q8 failed exact
+retrieval at 32K and 74K in non-thinking mode while plain Q4 passed; the
+family is documented as low-confidence rather than re-quantized. The MTP
+preset failed required prefill/lifecycle cases in the 2026-12-04 campaign, so
+it remains experimental and no recipe launches it. The r93
+`QWEN_NARROW_NORM` failures were a local fusion that the r98 refresh removes,
+not a model-content result. A future Qwen4 dense or Flash family needs its own
+profile rather than inheriting this one.
 
 The [Qwen4 upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md)
 tracks the matching public issues/PRs and the isolated diagnostics that must

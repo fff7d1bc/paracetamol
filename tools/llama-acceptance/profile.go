@@ -9,8 +9,6 @@ import "strings"
 const qwen4Family = "qwen4-35b-a3b"
 
 var qwen4Models = map[string]bool{
-	"unsloth-qwen4-35b-a3b-ud-q4-k-xl":     true,
-	"unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp": true,
 	"unsloth-qwen4-35b-a3b-ud-q8-k-xl":     true,
 	"unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": true,
 }
@@ -19,7 +17,6 @@ var qwen4Models = map[string]bool{
 // depth screen writes the measured choice here so the native oracle rejects a
 // resident, unified-allocation or wrong-depth child.
 var qwen4MTPDepth = map[string]string{
-	"unsloth-qwen4-35b-a3b-ud-q4-k-xl-mtp": "2",
 	"unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": "2",
 }
 

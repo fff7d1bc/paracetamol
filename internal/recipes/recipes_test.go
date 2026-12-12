@@ -76,7 +76,6 @@ func TestQwen4RecipesInstallPlainQuantizationsWithoutSpeculation(t *testing.T) {
 	for _, test := range []struct {
 		id, bundle, preset string
 	}{
-		{"qwen4-35b-a3b-q4", "llama-unsloth-qwen4-35b-a3b-ud-q4-k-xl", "unsloth-qwen4-35b-a3b-ud-q4-k-xl"},
 		{"qwen4-35b-a3b-q8", "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl"},
 	} {
 		recipe, err := Find("llama-cpp", test.id)

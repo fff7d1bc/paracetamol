@@ -929,7 +929,7 @@ func TestMediaUsesFrozenImagesAndPreservesChangedHistory(t *testing.T) {
 }
 
 const (
-	qwen4Plain = "unsloth-qwen4-35b-a3b-ud-q4-k-xl"
+	qwen4Plain = "unsloth-qwen4-35b-a3b-ud-q8-k-xl"
 	qwen4MTP   = qwen4Plain + "-mtp"
 )
 

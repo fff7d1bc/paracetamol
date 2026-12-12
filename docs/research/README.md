@@ -68,6 +68,10 @@ without the relevant acceptance checks.
   maps the measured Qwen4/MTP faults to public llama.cpp issues and pull
   requests, separates plausible upstream causes from our local native gate and
   leaves a diagnostic/resume checklist.
+- [qwen4-35b-a3b becomes Q8-only, 2026-12-12](qwen4-35b-a3b-q8-only-2026-12-12.md)
+  records the plain-Q8 deterministic adjacent-row retrieval miss, the Q4 and
+  125B controls, the one-ULP narrow-norm fusion that was live in production,
+  the retirement of the Q4 tuple and the re-pin to the 2026-12-09 MTP head.
 - [Qwen4exp/Flash-Next prefill conv fusion fix, 2026-12-05](qwen4exp-prefill-fusion-fix-2026-12-05.md)
   records the r94 non-replay conv-state gather, the restored 576-call GDN
   activation, the 128K -1.51% result, the pass/deferred matrix and the
