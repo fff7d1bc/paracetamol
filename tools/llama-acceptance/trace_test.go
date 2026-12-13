@@ -56,7 +56,13 @@ func TestTraceRecipeSourceIdentityAndShell(t *testing.T) {
 		if manifest.Control != control || manifest.GeneratedSHA256 != hashBytes(recipe) || manifest.FragmentSHA256 != hashBytes([]byte(traceFragment)) || manifest.EntrypointSHA256 != hashBytes([]byte(traceEntrypoint)) {
 			t.Fatal("lost trace input identity")
 		}
-		for _, required := range []string{"--target llama --verbose", "ACCEPTANCE_QSA_SPAN", "cache_k->ne[2]", "unaffected-installed.sha256", "cmp /opt/trace/evidence/unaffected-installed.sha256", "ARG ACCEPTANCE_TRACE_TREE", "test -x /opt/venv/bin/rocprofv3", "diagnostic-overhead", "trace-%pid%"} {
+		for _, required := range []string{
+			"--target llama --verbose", "#include <cstdio>",
+			`std::fprintf(stderr, "ACCEPTANCE_QSA_SPAN`, "cache_k->ne[2]",
+			"unaffected-installed.sha256", "cmp /opt/trace/evidence/unaffected-installed.sha256",
+			"ARG ACCEPTANCE_TRACE_TREE", "test -x /opt/venv/bin/rocprofv3",
+			"diagnostic-overhead", "trace-%pid%",
+		} {
 			if !bytes.Contains(recipe, []byte(required)) {
 				t.Fatalf("missing %s", required)
 			}

@@ -124,7 +124,13 @@ model and receipts, selected render node, same-boot identity and expected
 policy. Preserve the normal memory/kernel guards and stop conditions. First
 pass the normal-image correctness gates; do not use a trace to excuse an
 output failure. Warm the selected child normally and identify its exact
-gateway-owned container. Then run a fresh diagnostic `prefill` arm:
+gateway-owned container. Before long conditioning, verify that warm-up
+produces `ACCEPTANCE_QSA_SPAN` lines with populated batch indices in the
+worker log. Stop early if the marker is absent. The pinned server maps
+library info messages to trace verbosity, which the normal gateway hides.
+The diagnostic patch writes only this marker directly to stderr.
+
+Run a fresh diagnostic `prefill` arm.
 
 ```bash
 "$CHECKER" check --trace --gateway-url "$GATEWAY_URL" \
@@ -171,11 +177,26 @@ private envelope; refuse overwriting an existing snapshot:
 Record exact model-worker PID and host PID (plus process start identity) and
 the wrapper's `ACCEPTANCE_TRACE_DIRECTORY=/data/acceptance-trace-v1.XXXXXXXX`
 line. Do not identify the worker from a stale PID or a router-only trace.
-After the requests complete and slots idle, stop only the gateway you started
-through the isolated controller's normal `stop gateway`. Retain its terminal
-output, including backend shutdown and profiler errors. This gives the
-profiler a graceful flush; the container is normally auto-removed. Its private
-`/data` output survives at the already-mounted
+Check every slot is idle after the last request and save the worker snapshot
+before shutdown. A large CSV can take longer to write than the gateway's
+two-second container removal grace period. In a dedicated diagnostic run
+with exclusive access, drain the traced model before stopping the gateway.
+This is a manual post-measurement step outside the checker.
+
+1. Revalidate the captured full container ID, gateway instance and launch
+   labels, diagnostic trace label, image ID, selected model and private
+   loopback port against the initial inspection. Stop on any discrepancy,
+   active request or uncertainty about ownership.
+2. On that exact private diagnostic router, submit `POST /models/unload`
+   with the measured model ID in the JSON `model` field. Require success,
+   a clean worker exit and a fresh process snapshot showing the worker
+   gone. Preserve the log including profiler output. Submit no further
+   inference requests in this arm.
+3. Stop only the gateway you started through the isolated controller's
+   normal `stop gateway`. Retain its terminal output. The gateway still
+   owns removal of the container.
+
+The private `/data` output survives at the already-mounted
 `$DATA_DIR/apps/llama-cpp/acceptance-trace-v1.XXXXXXXX`. No extra writable
 mount is introduced. Copy only that exact observed directory into the arm's
 private `build/` evidence and hash every copied file. Do not glob/select the
@@ -216,7 +237,7 @@ instead of matching unrelated substring names:
 | Tiled prefill GDN | `gated_delta_net_tiled_cuda<128, 8, 8, 16, ...>` only for eligible ordinary inputs. Record upstream fused prologue and replay launches separately. The tiled path cannot consume raw prologue inputs. |
 | Other scoped pipeline paths | When a changed path is exercised, retain `qwen_hc_norm_kernel<...>`, `qwen_hc_norm_inject_kernel<...>`, `ple_concat_tail`/`ple_conv_kernel<...>`, upstream `mm_ids_helper<...>`, `qwen_moe_reduction_v4`, or `qwen_q8_matvec<...>` rows as applicable. Absence is not automatically failure for a workload that does not meet that path's source guards. |
 
-The host `ACCEPTANCE_QSA_SPAN` line records layer, query tokens, batch-index
+Each `ACCEPTANCE_QSA_SPAN` line records layer, query tokens, batch-index
 count, physical
 `cache_k->ne[2]`, V dimensions, selected-ID count and `selected`/`compact`
 decisions at the owning graph boundary. These are not logical request token
