@@ -5,7 +5,8 @@ WORKDIR /opt/llama.cpp
 COPY applications/llama-cpp/test-qwen4exp-state.cpp \
     applications/llama-cpp/test-topk-moe-lifetime.cpp \
     applications/llama-cpp/test-recurrent-state-clear.cpp \
-    tools/llama-acceptance/fixtures/native-backend-ops.cpp /opt/paracetamol/
+    tools/llama-acceptance/fixtures/native-backend-ops.cpp \
+    tools/llama-acceptance/fixtures/native-fattn-masked-zero.cpp /opt/paracetamol/
 RUN test ! -e /dev/kfd && test ! -e /dev/dri && \
     mkdir -p /opt/native-probes && \
     printf '%s\n' @INPUT_HASHES@ | sha256sum --check --strict - && \
@@ -46,6 +47,13 @@ RUN test ! -e /dev/kfd && test ! -e /dev/dri && \
     then cat /opt/native-probes/recurrent-reset-negative-cpu.txt; exit 1; fi && \
     grep -F 'PASS nonadjacent-extra-copy ' /opt/native-probes/recurrent-reset-negative-cpu.txt && \
     grep -Fx 'FAIL independent clear/gather reference' /opt/native-probes/recurrent-reset-negative-cpu.txt && \
+    c++ -O2 -std=c++17 -DGGML_SHARED -DGGML_BACKEND_SHARED \
+        -Iggml/include /opt/paracetamol/native-fattn-masked-zero.cpp \
+        -L/opt/llama-install/lib -Wl,-rpath-link,/opt/llama-install/lib \
+        -Wl,-rpath,/usr/local/lib -lggml -lggml-base -pthread -ldl \
+        -o /opt/native-probes/test-fattn-masked-zero && \
+    LD_LIBRARY_PATH=/opt/llama-install/lib /opt/native-probes/test-fattn-masked-zero \
+        --cpu > /opt/native-probes/fattn-masked-zero-cpu.txt && \
     bash /opt/paracetamol/build-conv-rollback-test.sh \
         /opt/llama.cpp /opt/llama-install/lib /tmp/acceptance-conv && \
     cp /tmp/acceptance-conv/test-qwen4exp-conv-rollback /opt/native-probes/ && \
@@ -54,7 +62,7 @@ RUN test ! -e /dev/kfd && test ! -e /dev/dri && \
 @UPSTREAM_TESTS@
 RUN cd /opt/native-probes && \
     sha256sum test-qwen4exp-state test-topk-moe-lifetime \
-        test-qwen4exp-conv-rollback test-recurrent-state-clear \
+        test-qwen4exp-conv-rollback test-recurrent-state-clear test-fattn-masked-zero \
         @UPSTREAM_BINARIES@ > binaries.sha256 && \
     chmod 0644 *.txt *.sha256 && chmod 0755 test-*
 
@@ -64,7 +72,7 @@ COPY --from=llama-acceptance-native-builder /opt/native-probes/ /opt/probe/
 RUN cd /usr/local/lib && sha256sum --check /opt/probe/installed-libraries.sha256 && \
     cd /opt/probe && sha256sum --check binaries.sha256 && \
     for probe in test-qwen4exp-state test-topk-moe-lifetime \
-        test-qwen4exp-conv-rollback test-recurrent-state-clear \
+        test-qwen4exp-conv-rollback test-recurrent-state-clear test-fattn-masked-zero \
         @UPSTREAM_BINARIES@; do \
         ldd "/opt/probe/$probe" >> /opt/probe/runtime-ldd.txt || exit 1; \
     done && ! grep -F 'not found' /opt/probe/runtime-ldd.txt && \

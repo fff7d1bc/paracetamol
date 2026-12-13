@@ -101,14 +101,13 @@ boundaries after an upgrade rather than bypassing a guard, editing generated
 bytes or silently overriding build arguments. Repeat preparation in the matching
 source checkout for each baseline/candidate image.
 
-The diagnostic target inherits the normal production runtime and compiles four
-probes against that builder's exact patched headers and installed libraries:
-`test-qwen4exp-state`, `test-topk-moe-lifetime`,
-`test-qwen4exp-conv-rollback` and `test-recurrent-state-clear`. No GPU is exposed
-during compilation. The production builder's existing CPU gates remain in
-effect. The native diagnostic build also executes the six-case CPU recurrent
-reset oracle and requires rejection of its scale-by-zero negative control,
-saving both logs in `/opt/probe`.
+The diagnostic target inherits the normal production runtime. It compiles
+`test-qwen4exp-state`, `test-topk-moe-lifetime`, `test-qwen4exp-conv-rollback`,
+`test-recurrent-state-clear` and `test-fattn-masked-zero` against the builder's
+exact patched headers and installed libraries. Compilation exposes no GPU.
+Alongside the production builder's CPU gates, the diagnostic build runs
+the masked attention CPU reference, the six-case recurrent reset oracle
+and its required scale-by-zero rejection. Logs stay in `/opt/probe`.
 
 Optional `--upstream-tests` additionally compiles upstream `test-backend-ops`,
 `test-llama-context` and the tracked `test-native-backend-ops` diagnostic runner.
@@ -186,9 +185,23 @@ native_probe test-native-backend-ops --suite gdn-prologue \
   > "$NATIVE_RESULTS/gdn-prologue.log" 2>&1
 native_probe test-native-backend-ops --suite moe \
   > "$NATIVE_RESULTS/moe.log" 2>&1
+native_probe test-fattn-masked-zero \
+  > "$NATIVE_RESULTS/fattn-masked-zero.log" 2>&1
 native_probe test-recurrent-state-clear \
   > "$NATIVE_RESULTS/recurrent-reset.log" 2>&1
 ```
+
+On gfx1151 require
+`FATTN_MASKED_ZERO_SUMMARY cases=28 patterns=3 mode=ROCm-direct PASS`.
+The probe tests F16 K/V, 256-wide heads and GQA ratios 8 and 12 in two
+layouts. Twelve causal cases vary only the sign of masked zero values.
+Sixteen asymmetric cases also give another query access to a changed row.
+That query must respond to a finite change. The final query group, which
+cannot see the row, must stay bit-identical. Each case checks repeat and
+restore, a visible positive control and an independent FP64 calculation.
+These checks do not cover a key shared by *differently masked queries
+within the same wave*. Keep the CPU log and the version that reproduces
+the negative result beside the candidate evidence.
 
 Then run the broader `--suite gdn` and `--suite maintained` checks. These
 focused screens do not replace the required lifetime, convolution, context,

@@ -26,6 +26,7 @@ var nativeInputPaths = []string{
 	"applications/llama-cpp/build-conv-rollback-test.sh",
 	"applications/llama-cpp/test-recurrent-state-clear.cpp",
 	"tools/llama-acceptance/fixtures/native-backend-ops.cpp",
+	"tools/llama-acceptance/fixtures/native-fattn-masked-zero.cpp",
 }
 
 type nativePreparation struct {

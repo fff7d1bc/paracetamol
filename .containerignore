@@ -44,3 +44,4 @@ tools/llama-acceptance/*
 !tools/llama-acceptance/fixtures/
 tools/llama-acceptance/fixtures/*
 !tools/llama-acceptance/fixtures/native-backend-ops.cpp
+!tools/llama-acceptance/fixtures/native-fattn-masked-zero.cpp

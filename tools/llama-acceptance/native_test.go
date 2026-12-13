@@ -78,6 +78,11 @@ func TestComposeNativeCurrentProductionAndImmutableInputs(t *testing.T) {
 				t.Fatalf("missing recurrent reset diagnostic contract %q", required)
 			}
 		}
+		for _, required := range []string{"native-fattn-masked-zero.cpp", "test-fattn-masked-zero", "--cpu > /opt/native-probes/fattn-masked-zero-cpu.txt"} {
+			if !bytes.Contains(recipe, []byte(required)) {
+				t.Fatalf("missing masked attention diagnostic contract %q", required)
+			}
+		}
 		for _, required := range []string{"--suite", "manifest-$suite.txt", "-I. -Iggml/include", "test-native-backend-ops"} {
 			if bytes.Contains(recipe, []byte(required)) != upstream {
 				t.Fatalf("upstream diagnostic switch lost %q", required)
