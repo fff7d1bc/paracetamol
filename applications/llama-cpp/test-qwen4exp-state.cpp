@@ -15,6 +15,7 @@
 // Flash-Next GGUF, F16 KV, direct embedding reader and the normal ROCm policy.
 // The default also covers our compact QSA graph's causal-mode transitions.
 // --state-smoke isolates clear/restore without that transition or speculation.
+// --feature-capture isolates Flash-Next layer-input extraction without a draft.
 // Keep this usable with unpatched upstream as well as the downstream stack.
 static void require(bool ok, const char * message) {
     if (!ok) throw std::runtime_error(message);
@@ -59,16 +60,74 @@ static bool compare(const char * name, const std::vector<float> & want, const st
     return pass;
 }
 
+// Asking for the DFlash2 layer inputs must preserve target arithmetic.
+// Keep the 292-token graph above the HC injection threshold, then
+// exercise the two smaller splits. Check dispatch separately.
+static void check_feature_capture(llama_context * ctx) {
+    constexpr uint32_t layers[] = {6, 16, 26, 36, 46};
+    const auto * model = llama_get_model(ctx);
+    const int width = llama_model_n_embd(model);
+    require(width == 2560 && llama_model_n_layer(model) == 48, "requires the reviewed Flash-Next target");
+    require(llama_n_ubatch(ctx) >= 292 && llama_n_batch(ctx) >= 292, "capture batch would be split");
+    const char * fast = std::getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
+    require(fast && std::strcmp(fast, "1") == 0, "capture test requires the managed fast graph");
+
+    auto run = [&](bool capture) {
+        llama_synchronize(ctx);
+        llama_memory_clear(llama_get_memory(ctx), true);
+        for (auto layer : layers) llama_set_embeddings_layer_inp(ctx, layer, capture);
+        std::vector<float> logits;
+        int pos = 0;
+        for (int count : {292, 90, 4}) {
+            const auto row = decode(ctx, pos, count);
+            logits.insert(logits.end(), row.begin(), row.end());
+            pos += count;
+            if (!capture) continue;
+            for (auto layer : layers) {
+                const float * data = llama_get_embeddings_layer_inp(ctx, layer);
+                require(data != nullptr, "missing layer input");
+                for (int i = 0; i < count; ++i) {
+                    bool nonzero = false;
+                    for (int j = 0; j < width; ++j) {
+                        const float value = data[i*width + j];
+                        require(std::isfinite(value), "non-finite layer input");
+                        nonzero |= value != 0;
+                    }
+                    require(nonzero, "empty layer input row");
+                }
+            }
+        }
+        return logits;
+    };
+    const auto reference = run(false);
+    auto check = [&](const char * name, bool capture) {
+        const auto got = run(capture);
+        require(got.size() == reference.size(), "capture logit count changed");
+        size_t changed = 0;
+        for (size_t i = 0; i < got.size(); ++i)
+            changed += std::memcmp(&got[i], &reference[i], sizeof(float)) != 0;
+        std::printf("feature-capture %s changed=%zu/%zu\n", name, changed, got.size());
+        require(changed == 0, "target logits changed");
+    };
+    check("repeat", false);
+    check("enabled", true);
+    check("disabled", false);
+    std::puts("PASS Qwen4exp feature capture, layers=5 batches=292+90+4");
+}
+
 int main(int argc, char ** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const auto start = std::chrono::steady_clock::now();
     try {
         bool smoke = false;
+        bool capture = false;
         std::vector<char *> args = {argv[0]};
         for (int i = 1; i < argc; ++i) {
             if (std::strcmp(argv[i], "--state-smoke") == 0) smoke = true;
+            else if (std::strcmp(argv[i], "--feature-capture") == 0) capture = true;
             else args.push_back(argv[i]);
         }
+        require(!smoke || !capture, "choose only one probe mode");
         args.push_back(nullptr);
         for (const char * key : {"PARACETAMOL_QWEN4EXP_QSA_GRAPH", "PARACETAMOL_QWEN4EXP_QSA_KERNEL",
                                 "GGML_CUDA_DISABLE_GRAPHS",
@@ -93,6 +152,12 @@ int main(int argc, char ** argv) {
         char arch[64] = {};
         llama_model_meta_val_str(instance->model(), "general.architecture", arch, sizeof(arch));
         require(std::string(arch) == "qwen4exp", "requires Qwen4exp model");
+        if (capture) {
+            check_feature_capture(ctx);
+            instance.reset();
+            llama_backend_free();
+            return 0;
+        }
         const auto loaded = std::chrono::steady_clock::now();
         std::printf("state test mode=%s load_seconds=%.3f\n", smoke ? "smoke" : "full",
                     std::chrono::duration<double>(loaded - start).count());

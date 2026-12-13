@@ -1106,9 +1106,21 @@ env -u GGML_CUDA_ENABLE_UNIFIED_MEMORY /opt/probe/test-qwen4exp-state \
 
 Set `PARACETAMOL_QWEN4EXP_QSA_KERNEL=1` and
 `PARACETAMOL_QWEN4EXP_QSA_GRAPH=1` when testing the accepted compact-graph
-stack. Leave them unset for upstream attention. The fixture prints those
-switches and the graph-disable overrides rather than requiring downstream
-features, so it can also test unpatched upstream.
+stack. Leave them unset for upstream attention. The state modes print those
+switches and graph-disable overrides and can also test unpatched upstream.
+
+For a separate DFlash2 graph check on the managed Flash-Next target, set
+both switches to `1` and replace `--state-smoke` with `--feature-capture`.
+Use the same model and batch settings on `gfx1151`, with HC fusion enabled.
+Check the offload log and actual kernel dispatch separately.
+This mode requests the five reviewed
+pre-PLE layer inputs (6, 16, 26, 36 and 46) without a draft. It crosses the
+HC injection threshold on the first 292-token prompt batch, then checks the
+90- and 4-token tails. Require finite, nonempty host feature rows and
+bit-identical final-position logits for every batch across the plain repeat,
+capture enabled and capture disabled. Retain the r98 negative control.
+The check isolates target graph scheduling. It cannot certify device transfer,
+proposal verification or the quality of sampled output.
 
 For an unpatched control, replace `--lazy-mode on-direct` with
 `--lazy-mode off` and check available memory first. This makes the embedding
