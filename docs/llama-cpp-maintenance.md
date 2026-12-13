@@ -50,6 +50,39 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
+The current bounded Strix Halo deployment is `0bc838c7-r98` on ROCm
+10.2.0. Use the [r98 refresh record](research/llama-cpp-refresh-2026-12-12.md)
+for exact images, all 15 patch decisions, measured exceptions and pending
+coverage. Keep `74e7f44-r97` as rollback and r83 as the historical 128K
+performance reference. Full acceptance remains open.
+
+1. Reconstruct the tree and run the changed native cases first. A tiled
+   GDN launch must reject raw prologue inputs. Check the poisoned expert
+   destinations and recurrent reset before testing a model.
+2. On the regular Flash-Next 125B target use greedy DFlash2 depth three
+   with explicit xhigh and the same plain control. Require the exact
+   warm-up, slot marker, seven-case smoke and independent xhigh suite.
+   Both presets passed xhigh tools, coding on first attempts, cancellation,
+   slot reuse and changed media on r98.
+3. Preserve the completed-tool no-thinking replay FAIL. DFlash2 now misses
+   five of six fixed diagnostic cases versus one on r97. Plain short passes.
+   Do not extend the exception to a new symptom. Both presets miss the
+   113.6K conditioned query. At 247K, plain passed the full xhigh history
+   and DFlash2 failed on cache population under default sampling. The
+   successful temperature-zero pair is diagnostic only.
+4. Preserve the 128K REVIEW. Against r97, DFlash2 prefill time rose 2.37%
+   and decode time fell 10.54%. Plain prefill time rose 3.77%. The old
+   512/10 expert helper was faster but omitted required skipped-row writes.
+   Require a safe replacement and a new matched block before restoring it.
+   The QSA ceiling control remains BLOCKED on real request coverage.
+
+Qwen4 35B-A3B is Q8-only. Its xhigh tool cases passed, but the plain coding
+screen exhausted its budget and the 113.6K query missed an adjacent record.
+Keep MTP experimental. Changed cache layout broke prefix equivalence at
+both tested depths.
+
+### Earlier source and packaging decisions
+
 The historical `74e7f44-r90` refresh used upstream
 `74e7f44650e264c311e777cd894e24f9847dc050` (the Qwen4 architecture merge),
 fifteen rebased patches, source tree
@@ -88,12 +121,13 @@ records the MTP hnorm bug and proposed fix at that date
 (llama.cpp #33723/#33778), the MTP prefill change (#33702), the
 depth-two/multi-slot and MTP+unified-KV reports (#33673, #30368, #32560), QSA
 unified-cache isolation (#32181/#32247), the `gfx1151` HIP prefill regression
-(#33603) and the Qwen4 chat-parsing discrepancy (#33751). The 0bc838c7 candidate includes full-width MTP hidden normalization
+(#33603) and the Qwen4 chat-parsing discrepancy (#33751). The 0bc838c7
+candidate includes full-width MTP hidden normalization
 (`0a06981`) and the combined `eh_proj` matmul (`a105b19`). Keep depth and
 unified-cache comparisons separate. The local `QWEN_NARROW_NORM` fusion
 was removed for its one-ULP deviation. Preserve the exact oracle.
 
-The previous packaging cut is `33aeb17-r89` with fifteen applied patches
+The earlier packaging cut `33aeb17-r89` shipped with fifteen applied patches
 and source tree `e137dfc6e6c4c7de58c4376c99f95dd3ae29eb1e`. It carries the
 replay time-first convolution layout and its sequence-aware extension from the
 [replay fusion](research/llama-cpp-replay-conv-fusion-2026-11-25.md) and
@@ -165,12 +199,13 @@ The accepted 128K baseline (r83) is plain 739.60 pp/s and 20.25 tok/s decode,
 DFlash2 713.42 pp/s and 29.81 tok/s decode, measured through the ordinary
 gateway with a 130,852-token cold prompt and a 64-token decode. The
 [baseline record](research/llama-cpp-performance-baseline-2026-11-25.md) owns
-the observations, spread, absolute floors and the 5% relative gate. A source
-update must compare an ABBA candidate run to this accepted image; a larger
-drop is a FAIL, and a catastrophic drop below 500 pp/s or 5 tok/s fails the
-case itself. The r86 and r87 candidate observations are recorded in the
-replay records; they are not a new accepted baseline because the overall
-r87 comparison is REVIEW, not PASS.
+the observations, spread, absolute floors and the 5% relative gate. Report
+drift from this reference separately. Run matched ABBA against the declared
+deployment control. A pooled time increase above 5% is FAIL. The
+[regression procedure](testing-and-release.md#acting-on-a-measured-regression)
+distinguishes the gate result from a bounded deployment decision. Falling
+below 500 pp/s or 5 tok/s fails the case itself. The replay records preserve
+the r86 and r87 observations. The r87 comparison remains REVIEW.
 
 The same date advanced the image to `e300919-r80` for copy-first decode. The
 llama.cpp source, the fifteen patch files and the compiled libraries are

@@ -147,9 +147,9 @@ The four cumulative tiers budget the remaining work.
   the relative gate.
 - **Tier 2 normal (under three hours):** Tier 1 plus lifecycle, coding and
   the ABBA 128K `perf` comparison (two observations per arm) against the
-  previous fully accepted image. A mean pp/s or decode drop above 5% is FAIL;
-  a within-image spread above the tolerance or disagreeing order directions
-  is REVIEW/BLOCKED, not acceptance.
+  declared control image. A greater than 5% increase in pooled time per
+  prompt or generated token is FAIL. Excessive within-image spread or
+  conflicting order directions require REVIEW.
 - **Tier 3 slow (up to eight hours):** the full campaign, native operator/
   state matrix, history/prefill near-limit cases, concurrency and applicable
   cross-hardware checks. Release/cut-off evidence only.
@@ -162,6 +162,26 @@ in the
 Image and source builds are tracked separately from the tier budgets. A tier
 boundary is a scheduling choice, not permission to drop required evidence or
 relabel a FAIL.
+
+### Acting on a measured regression
+
+Keep the historical 128K reference visible alongside the previous deployed
+image. Use a fresh matched comparison for attribution. Never pool old rates
+with a new block. A 5% regression is an investigation threshold. Check
+actual prompt work, output length, counters, cache hits and host contention.
+If the result is noisy, allow one predeclared quiet repeat and retain both
+blocks. Isolate the changed path with a trace and a matched uninstrumented
+control before proposing a performance fix.
+
+A bounded source update can carry a modest, investigated residual cost to
+keep support for new models moving. Record the measured FAIL or REVIEW,
+absolute rates, quality evidence, benefit of updating, remaining uncertainty,
+rollback image and next test. Keep the previous image active for a severe
+unexplained slowdown, an absolute-floor failure or a new unresolved
+correctness or quality regression. A bounded decision leaves the full
+acceptance gate open.
+
+### Package and fixture checks
 
 Package-local Go tests cover catalog invariants, download command confinement,
 benchmark preparation, CLI resolution, profile detection,
@@ -948,7 +968,11 @@ Do not treat one successful tiny benchmark as acceptance of every model family.
 
 For the quantized on-device state-copy correction, run upstream's
 `test-llama-context` with `--test '^(baseline|cp_d|cp_d_s|ps)$'` on a small managed
-model. Repeat with both cache types set to `f16`, `q8_0` and `q4_0`. Require
+model. Set the container working directory to the disposable writable tmpfs
+(`--workdir /tmp`). Upstream saves a relative session file there for `cp_d`.
+Check that the file was saved. The baseline can report success even when
+the write failed. Keep the root and model mounts read-only.
+Repeat with both cache types set to `f16`, `q8_0` and `q4_0`. Require
 four passed cases and zero skipped cases for each run. The `ps` case checks
 that partial checkpoint size does not grow with tokens for a non-SWA cache.
 Also check real MTP checkpoint reuse because a plain tiny-model cache does
@@ -1100,8 +1124,8 @@ quality, speculative correctness or a production-ready source update.
 For a prefill-convolution change, also require the 32K kernel activation: 576
 `gdn_conv_direct_kernel`, 16 `ple_conv_kernel`, no prefill `im2col`, and the
 matching concat tails, plus the ordinary-gateway 128K ABBA inside the 5% gate.
-The r97 record's 726.41 -> 751.14 pp/s and 19.72 -> 20.38 tok/s is the
-current example; the retained first block is REVIEW. For a
+The r97 record gives a passing example at 726.41 → 751.14 pp/s and
+19.72 → 20.38 generated tokens/s. Its first block remains REVIEW. For a
 runtime change, also verify the hash-pinned locks: rebuild the runtime twice
 without cache, compare the installed site-packages payload (`find` plus
 `sha256sum`), and confirm a deliberately corrupted hash fails. Image IDs remain

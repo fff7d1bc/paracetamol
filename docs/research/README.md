@@ -13,6 +13,9 @@ without the relevant acceptance checks.
 
 ## Integration and acceptance journals
 
+- [llama.cpp r98 refresh](llama-cpp-refresh-2026-12-12.md) records the
+  GDN prologue fix, native controls, Flash-Next xhigh checks, matched r97
+  timings and remaining failures.
 - [Hardware acceptance history](hardware-acceptance-history.md) preserves
   dated host observations, accepted tuples, failures and deferred checks.
 - [Upgrade history](upgrade-history.md) preserves external pin refreshes,

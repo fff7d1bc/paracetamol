@@ -26,6 +26,22 @@ durable summary here with the date, Git commit, image tag, profile, and result
 location. Use `PASS`, `FAIL`, `BLOCKED`, or `N/P`; `N/P` requires a documented
 hardware-capacity or application-policy reason.
 
+## Strix Halo r98 refresh (2026-12-12 to 2026-12-13)
+
+Paracetamol `930b077`, image `llama-cpp-ubuntu26.04-rocm10.2-0bc838c7-r98`,
+profile `strix-halo`, one `gfx1151` node. The
+[r98 record](llama-cpp-refresh-2026-12-12.md) preserves the full image IDs,
+measured controls, evidence locations and limitations.
+
+- PASS for the bounded hardware suite, tiny and dense ROCm/Vulkan matrix,
+  xhigh tools, coding, cancellation, slots, changed media, native GDN,
+  expert routing and poisoned recurrent reset. Regular plain passed history.
+- FAIL for sampled DFlash2 history, no-thinking completed-tool replay and
+  both conditioned retrieval arms. The 128K comparisons remain REVIEW.
+- BLOCKED for physical-span rejection. Only reservation graphs reached
+  262144. Other GPU classes remain deferred under the
+  [current handoff](../hardware-acceptance.md#deferred-acceptance-handoff).
+
 ## Field-tested hosts
 
 The following machines have completed useful runtime testing during

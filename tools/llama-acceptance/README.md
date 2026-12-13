@@ -165,7 +165,7 @@ native_probe() {
     --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/cache \
     --env PARACETAMOL_QWEN4EXP_QSA_GRAPH=1 \
     --env PARACETAMOL_QWEN4EXP_QSA_KERNEL=1 \
-    --tmpfs /tmp:rw,nosuid,nodev,size=512m \
+    --tmpfs /tmp:rw,nosuid,nodev,size=512m --workdir /tmp \
     --volume "$PROBES:/opt/probe:ro,Z" \
     --entrypoint /usr/bin/env "$NORMAL_IMAGE_ID" \
     -u GGML_CUDA_ENABLE_UNIFIED_MEMORY "/opt/probe/$probe" "$@"
@@ -221,7 +221,10 @@ writing `manifest-maintained.txt`, `manifest-gdn.txt`,
 the source-defined list, use `test-native-backend-ops --suite SUITE --list`;
 this option performs no GPU work. Preserve these files alongside binary and
 library hashes. The ordinary upstream executable remains available for
-additional reviewed `TOPK_MOE`, context and other operator gates.
+additional reviewed `TOPK_MOE`, context and other operator gates. For the
+[device-copy checks](../../docs/testing-and-release.md#llamacpp-source-update-acceptance),
+mount only the verified model inputs read-only and keep the working directory
+on tmpfs. The baseline writes a relative checkpoint consumed by `cp_d`.
 
 For upstream `0bc838c75ca2daedab8791077f954a0b8eff0c15`, the maintained
 construction loops define 563 cases: 560 numerical comparisons and three

@@ -65,6 +65,28 @@ assuming that an older checkout migrates them backward. See
 [source and image identity](operations.md#source-and-image-identity) when
 recording a reproducible report.
 
+## llama.cpp r98 (2026-12-13)
+
+Stop the old gateway or direct server and rebuild the application from the
+updated checkout.
+
+```bash
+./paracetamol build llama-cpp
+```
+
+Restart the service after following any applicable content notes below.
+Keep the previous r97 image and checkout revision until you have tested your
+workload. To roll back, follow the [source rollback steps](#update-an-existing-checkout).
+
+On Strix Halo, regular Qwen3.8 Flash-Next 125B with DFlash2 and explicit
+`reasoning_effort` set to `xhigh` passed the coding and tool checks.
+With thinking disabled, replaying an already completed tool call can
+duplicate its answer around a closing `</think>` tag. This happened more
+often in the r98 test cases. Use thinking for tool workflows. For very long
+cached histories, check exact values against the original input. The plain
+preset passed a 247K history where DFlash2 missed a value. Both missed
+values in a separate 113.6K retrieval test.
+
 ## Model IDs and required companions
 
 Public text model IDs now begin with the publisher of the pinned GGUF, such

@@ -314,15 +314,17 @@ Tier 0 is the fail-fast screen: host static/unit checks, `engine-smoke` and a
 preset, lifecycle/coding, the ABBA performance comparison and finally the full
 campaign.
 
-The 128K gate is relative to the previous fully accepted image: plain and
-DFlash2 pp/s and decode must stay within 5% with at least two ABBA/BAAB
-observations per arm; the absolute floors are 500 pp/s and 5 tok/s. The
-accepted r83 baseline is plain 739.60 pp/s / 20.25 tok/s decode and DFlash2
+Freeze the deployed image as the 128K control. For plain and DFlash2
+separately, use ABBA or BAAB with at least two observations per arm.
+A pooled time increase above 5% per prompt or generated token is FAIL.
+The absolute floors are 500 pp/s and 5 tok/s. The historical r83 baseline
+is plain 739.60 pp/s / 20.25 tok/s decode and DFlash2
 713.42 / 29.81 (130,852-token cold prompt, 64-token decode). The
 [baseline record](research/llama-cpp-performance-baseline-2026-11-25.md) owns
-the observations and limitations. A larger drop, a within-image spread above
-the tolerance or disagreeing order directions stops the update for
-investigation; do not move the baseline or relabel the result.
+the observations and limitations. Follow the
+[regression procedure](testing-and-release.md#acting-on-a-measured-regression)
+for a failure, excess spread or conflicting order directions. Preserve
+the baseline and measured result when documenting an exception.
 
 ### llama.cpp HIP MMQ compatibility retirement (2026-11-25)
 

@@ -4,48 +4,21 @@ A successful build, CPU startup or unit test is not GPU inference acceptance.
 This reference defines the current bounded smoke, manual matrix and result
 requirements for `gfx1150`, `gfx1151`, `gfx1200` and `gfx1201`.
 
-The latest accepted bounded llama.cpp run is the 2026-12-06 Strix Halo r97
-[decode and HC prefill stack](research/qwen4exp-decode-optimization-2026-12-06.md).
-It keeps the r96 [runtime pin](research/rocm-runtime-pin-2026-12-06.md), the
-r95 [PLE im2col fusion](research/qwen4exp-ple-im2col-fusion-2026-12-05.md) and
-the r94 [prefill conv fusion fix](research/qwen4exp-prefill-fusion-fix-2026-12-05.md),
-and adds the GDN decode matcher repair, the Q8 epilogue/prefetch work and the
-HC prefill vectorization. The tested regular Flash-Next tuple passes plain
-`short` and the clean ordinary-gateway 128K `perf-128k` block at 726.41 ->
-751.14 pp/s and 19.72 -> 20.38 tok/s (-3.29% and -3.24% time/token, PASS); a
-first block is retained as REVIEW because the baseline's own prefill spread
-was 6.67%. The native groups are zero-diff for Q8 and GDN, with the HC inject
-at its existing 1e-10 NMSE. The r94 Qwen4 35B-A3B Q4 short/perf controls and
-CPU-only startup remain the r94 record and were not rerun. The
-[r90 refresh](research/llama-cpp-refresh-2026-12-04.md) remains the
-source/architecture record; its -9.02% plain-prefill exception is resolved by
-the r94 cut and is not relabelled. The r83 128K anchor is not moved. DFlash2 is schedulable after installing and
-verifying its pinned draft: preflight passes and `engine-smoke` passes 6/6 with
-verified speculation, while DFlash2 `short` reproduces the known r90
-`off-replay-seed-7` no-thinking failure and is retained as FAIL. The
-Qwen4 lifecycle, experimental MTP presets, the shared native QSA/QWEN group and
-the other GPU classes remain open as recorded in the
-[Qwen4 integration record](research/qwen4-35b-a3b-integration-2026-12-04.md) and
-the [Q8/MTP campaign](research/qwen4-35b-a3b-q8-mtp-2026-12-04.md). The r93
-packaging cut and
-the Qwen4 35B-A3B Q4/Q8/MTP campaign records remain historical; the MTP presets
-stay experimental. The
-[upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md) records
-the public issues/PRs that match the Qwen4/MTP faults and the diagnostics
-required before another promotion attempt.
+The latest bounded deployment is the 2026-12-12 to 2026-12-13 Strix Halo
+[r98 refresh](research/llama-cpp-refresh-2026-12-12.md). It keeps the
+[r96 runtime pin](research/rocm-runtime-pin-2026-12-06.md) and compares
+against the [r97 rollback image](research/qwen4exp-decode-optimization-2026-12-06.md).
+Keep the [r83 baseline](research/llama-cpp-performance-baseline-2026-11-25.md)
+for historical 128K drift. The fresh comparisons remain REVIEW.
 
-The 2026-11-25 Strix Halo r83
-[refresh record](research/llama-cpp-refresh-2026-11-24.md) remains the 128K
-performance baseline and prior source tuple: the tested regular Flash-Next
-tuple and short controls on the `33aeb17` source, with the known near-limit
-retrieval failure and deferred coding, Vulkan and broader coverage. The
-earlier r79/r80 records and the 2026-11-24
-[ROCm 10.2.0 upgrade](research/rocm-10.2-upgrade-2026-11-24.md) remain the
-prior lineage; `gfx1150`, `gfx1200` and `gfx1201` remain deferred for the r90
-tuple. See
-[llama.cpp maintenance](llama-cpp-maintenance.md) for the exact baseline,
-known exceptions and what must be rerun after a change.
-The matrix below keeps uncompleted coverage explicit.
+On regular Flash-Next 125B both presets passed xhigh tools, coding, slots,
+cancellation and changed media. DFlash2 failed no-thinking completed-tool
+replay and a sampled 247K history request. Both presets failed the
+conditioned 113.6K query. The QSA rejection control remains BLOCKED.
+Qwen4 35B-A3B is [Q8-only](research/qwen4-35b-a3b-q8-only-2026-12-12.md)
+with experimental MTP. Other architectures remain deferred for r98.
+See [llama.cpp maintenance](llama-cpp-maintenance.md) before extending
+these results to a new source, model or runtime.
 
 Keep raw logs, JSON, media and machine-specific details outside tracked source.
 Repository-local evidence may live under ignored `build/`. Public summaries
@@ -91,14 +64,14 @@ accepted.
 
 | Check | RX 9060 family / `gfx1200` | R9700 or RX 9070 family / `gfx1201` | Strix Halo / `gfx1151` | Strix Point / `gfx1150` |
 | --- | --- | --- | --- | --- |
-| `doctor` reports the exact architecture | pending | pending | pending | pending |
-| `auto` resolves the expected profile | pending | pending | pending | pending |
-| forcing the expected profile succeeds | pending | pending | pending | pending |
-| forcing either other profile fails closed | pending | pending | pending | pending |
-| exactly the selected render-node set is exposed | pending | pending | pending | pending |
-| CPU mode exposes no GPU devices | pending | pending | pending | pending |
-| device access needs no broader container privileges or disabled SELinux labels | pending | pending | pending | pending |
-| RAM, TTM module/ceiling, and effective GTT are reported | N/P: dedicated VRAM | N/P: dedicated VRAM | pending | pending |
+| `doctor` reports the exact architecture | pending | pending | PASS r98 | pending |
+| `auto` resolves the expected profile | pending | pending | PASS r98 | pending |
+| forcing the expected profile succeeds | pending | pending | PASS r98 | pending |
+| forcing either other profile fails closed | pending | pending | PASS r98, Strix Point and RDNA 4 rejected | pending |
+| exactly the selected render-node set is exposed | pending | pending | PASS r98, single node | pending |
+| CPU mode exposes no GPU devices | pending | pending | PASS r98 | pending |
+| device access needs no broader container privileges or disabled SELinux labels | pending | pending | PASS r98, SELinux enforcing | pending |
+| RAM, TTM module/ceiling, and effective GTT are reported | N/P: dedicated VRAM | N/P: dedicated VRAM | PASS r98, 112 GiB GTT | pending |
 
 Record for each host:
 
@@ -125,10 +98,10 @@ across hardware classes so the rows remain comparable.
 
 | Workload | Exact content or comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
 | --- | --- | --- | --- | --- | --- |
-| llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0`, ROCm and Vulkan, 32 prompt / 16 generated tokens | pending | pending | pending | pending |
-| llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | accepted 2026-11-25 within the [r83 refresh scope](research/llama-cpp-refresh-2026-11-24.md); 12/12 short cases, lifecycle and coding passed; the r94 DFlash2 rerun, after installing and verifying the pinned draft, passes engine-smoke 6/6 with verified speculation but reproduces the r90 `off-replay-seed-7` no-thinking case, retained as FAIL | N/P by backend/profile policy |
-| llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-12-06 for the [r97 decode and HC prefill stack](research/qwen4exp-decode-optimization-2026-12-06.md) on the r96 runtime pin, r95 PLE im2col fusion and r94 conv fix: plain `short` and the clean 128K `perf-128k` block 726.41 -> 751.14 pp/s and 19.72 -> 20.38 tok/s (-3.29%/-3.24%, PASS; a first block is retained as REVIEW from the host prefill spread); Q8 26/12 and GDN 380/8 native groups zero-diff, HC inject at 1e-10; lifecycle and Qwen4 controls remain the r94 record; the r83 control remains historical; not a full Vulkan matrix | ROCm N/P by model policy, Vulkan pending |
-| llama.cpp regular dense Qwen3.8 | `unsloth-qwen3.8-27b-ud-q8-k-xl`, short completion and nested tool round trip without speculation | pending, subject to model/context capacity | pending, subject to model/context capacity | short ROCm reply/tool control accepted 2026-11-14; not full dense-model acceptance | pending |
+| llama.cpp offload smoke | `llama-qwen-qwen3-0.6b-q8-0`, ROCm and Vulkan, 32 prompt / 16 generated tokens | pending | pending | PASS r98, both backends | pending |
+| llama.cpp regular Flash-Next DFlash2 | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl-dflash2`, greedy depth three; populated retrieval, history, tools, reasoning, cancellation and vision | N/P by backend/profile policy | N/P by backend/profile policy | r98 smoke 7/7, xhigh, coding and lifecycle PASS. No-thinking replay, sampled history and conditioned retrieval FAIL | N/P by backend/profile policy |
+| llama.cpp regular Flash-Next plain control | `unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl`, same target without speculation; ROCm protocol/cancellation control and short Vulkan reply/tool smoke | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | r98 ROCm short, xhigh, coding, lifecycle and history PASS. Conditioned retrieval FAIL. Vulkan xhigh reply and nested tool round trips PASS, slow cold start | ROCm N/P by model policy, Vulkan pending |
+| llama.cpp regular dense Qwen3.8 | `unsloth-qwen3.8-27b-ud-q8-k-xl`, short completion and nested tool round trip without speculation | pending, subject to model/context capacity | pending, subject to model/context capacity | PASS r98, ROCm and Vulkan xhigh reply and nested tool round trips | pending |
 | llama.cpp Huihui dense Qwen3.8 | `huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl`, ordinary dense policy without MTP | pending | pending | accepted 2026-10-22 for ROCm 32K retrieval and short Vulkan/API compatibility at 256K allocation; native Maki off passes, xhigh final-answer miss recorded | pending |
 | llama.cpp Huihui Flash-Next | `huihui-ai-qwen3.8-flash-next-125b-a6b-abliterated-v2-ud-q4-k-xl`, shared regular Flash-Next policy with off, low, medium and xhigh | ROCm N/P by model policy, Vulkan requires high-memory host offload | ROCm N/P by model policy, Vulkan requires high-memory host offload | accepted 2026-10-16 on ROCm at 256K capacity and Vulkan at 32K input | ROCm N/P by model policy, Vulkan pending |
 | llama.cpp Qwen3.8 Q4 optional path | `unsloth-qwen3.8-27b-ud-q4-k-xl`, non-speculative completion/tool control; deeper comparison when this path changes | pending | pending | pending for this non-MTP preset; historical MTP results do not transfer | pending |
@@ -193,9 +166,9 @@ these comparisons before making performance or memory recommendations:
 
 | Comparison | RX 9060 family | R9700 or RX 9070 family | Strix Halo | Strix Point |
 | --- | --- | --- | --- | --- |
-| ROCm versus Vulkan for one representative preset | pending | pending | pending | pending |
-| F16 versus `q8_0` KV at populated 32K context | pending | pending | pending | pending |
-| Flash-Next plain versus greedy DFlash2 with identical prompts | pending | pending | pending | pending |
+| ROCm versus Vulkan for one representative preset | pending | pending | PASS r98, dense 27B and tiny | pending |
+| F16 versus `q8_0` KV at populated 32K context | pending | pending | PASS r98, dense 27B on both backends | pending |
+| Flash-Next plain versus greedy DFlash2 with identical prompts | pending | pending | r98 128K measured, comparison with r97 REVIEW | pending |
 | Dense Qwen3.8 Q8_K_XL versus Q4_K_XL on the same tasks | pending | pending | pending | pending |
 | Gemma 4 MTP versus its matching non-speculative control | pending | pending | pending | pending |
 
@@ -227,6 +200,15 @@ Result/log location:
 ```
 
 ## Deferred acceptance handoff
+
+For r98, use Paracetamol `930b077` with the
+[recorded upstream, patch tree and control images](research/llama-cpp-refresh-2026-12-12.md#frozen-comparison).
+Only `gfx1151` has the bounded evidence above. Check the updated loader,
+GDN and generic expert paths on the remaining architectures where applicable.
+Use locally built image IDs, the pinned tiny preset and a representative
+managed benchmark within capacity. Preserve diagnostic output, native
+parameters and results under `build/` and append the scoped summary to
+[hardware history](research/hardware-acceptance-history.md).
 
 The [cross-architecture command block](llama-cpp-cross-architecture.md)
 supplies the current llama.cpp Doctor, tiny-smoke and representative benchmark
