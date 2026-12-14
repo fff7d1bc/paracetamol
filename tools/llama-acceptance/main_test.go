@@ -20,7 +20,7 @@ import (
 )
 
 func TestHelpAndSourceOnlyNeedNoGatewayOrPodman(t *testing.T) {
-	for _, args := range [][]string{{}, {"--help"}, {"check", "--help"}, {"compare", "--help"}, {"prepare-grader", "--help"}, {"prepare-trace", "--help"}, {"self-test", "--help"}, {"self-test", "--source-only"}} {
+	for _, args := range [][]string{{}, {"--help"}, {"check", "--help"}, {"compare", "--help"}, {"prepare-grader", "--help"}, {"prepare-compile", "--help"}, {"prepare-trace", "--help"}, {"self-test", "--help"}, {"self-test", "--source-only"}} {
 		var out bytes.Buffer
 		if err := run(context.Background(), args, &out, &out); err != nil {
 			t.Fatalf("%v: %v", args, err)

@@ -82,6 +82,13 @@ generated code. A confinement, compiler or cleanup failure blocks grading.
 Containers reduce execution risk; they are not a proof against kernel bugs or
 adversarial manipulation of same-process ownership checks.
 
+## Screen changes before a full build
+
+Use the optional [early compile check](compile-check.md) to catch fixture API,
+source guard and selected HIP compilation failures before spending time on a
+full image. `prepare-compile` writes a recipe for a separate diagnostic target.
+All normal build and native gates still apply.
+
 ## Prepare matching-source native probes
 
 Native operator/state gates are separate from gateway answer oracles. Generate

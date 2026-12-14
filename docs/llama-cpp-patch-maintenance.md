@@ -388,7 +388,9 @@ For an added or removed patch, inspect this focused checklist:
 2. Run [Tier 1](testing-and-release.md#tier-1-static-and-unit-checks), including
    packaging tests (`make test GO_PACKAGES=./internal/application` is a focused
    iteration check, not the whole tier). Bootstrap the kit and run its
-   `self-test --source-only`; prepare matching-source probes without bypasses.
+   `self-test --source-only` and prepare matching-source probes without bypasses.
+   Where relevant, use the [early compile check](../tools/llama-acceptance/compile-check.md)
+   to catch fixture API, source guard or selected HIP object failures first.
 3. Perform the ordinary final `./paracetamol build llama-cpp --no-cache`,
    inspect labels/history, `pip check`, retained binaries/`ldd`, offline
    behavior and CPU CLI/router startup. Follow the coupled refresh procedure

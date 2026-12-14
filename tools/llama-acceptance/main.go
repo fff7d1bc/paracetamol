@@ -30,12 +30,13 @@ var errIncomplete = errors.New(report.IncompleteDetail)
 func help(out io.Writer) {
 	fmt.Fprint(out, `llama.cpp maintainer acceptance
 
-Usage: llama-acceptance <preflight|check|compare|prepare-grader|prepare-native|prepare-control|prepare-trace|self-test> [options]
+Usage: llama-acceptance <preflight|check|compare|prepare-grader|prepare-compile|prepare-native|prepare-control|prepare-trace|self-test> [options]
 
   preflight       Validate tracked fixtures and readonly gateway/backend evidence.
   check           Run explicit production-gateway cases; never start/stop a backend.
   compare         Compare two saved runs without inference.
   prepare-grader  Write the pinned CPU grading build recipe, without building it.
+  prepare-compile Write an early fixture and selected HIP object recipe, without building it.
   prepare-native  Write a matching-source native-probe build recipe, without building it.
   prepare-control Write an isolated source-level negative-control build recipe.
   prepare-trace   Write a source-matched diagnostic trace recipe, without building it.
@@ -171,6 +172,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runGatewayChecks(ctx, args[0], opts, stdout)
 	case "compare":
 		return runCompare(args[1:], stdout, stderr)
+	case "prepare-compile":
+		return runPrepareCompile(ctx, args[1:], stdout, stderr)
 	case "prepare-native":
 		return runPrepareNative(ctx, args[1:], stdout, stderr)
 	case "prepare-control":

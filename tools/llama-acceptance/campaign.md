@@ -129,6 +129,10 @@ and policy matched across arms; a changed inventory is not a matched comparison.
 
 ## 3. Build and qualify each normal source closure
 
+For changes affecting native fixture APIs, convolution guards or supported HIP
+objects, consider the [early compile check](compile-check.md) before the full
+build. Record its time as preparation. A pass leaves this section required.
+
 In each arm's source checkout, set `ARM=baseline` or `ARM=candidate` and
 `NORMAL_IMAGE` to that checkout's ordinary llama.cpp reference from the registry
 (including its reviewed current suffix). Use a fresh isolated namespace without
