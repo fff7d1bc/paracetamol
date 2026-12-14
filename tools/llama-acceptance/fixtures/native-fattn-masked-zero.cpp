@@ -14,8 +14,8 @@
 #include <vector>
 
 // Numerical regression against ordinary production libraries, no model or
-// scheduler fallback. Check both global invisibility and the last real WMMA
-// query group, where padded queries wrap to an earlier mask. CPU is separate.
+// scheduler fallback. Check every query that masks a changed value, even
+// when another query in its WMMA wave can see it. CPU is separate.
 // Kernel/architecture qualification remains external to these public APIs.
 static constexpr int dim = 256, keys = 256, kv_heads = 2;
 static void require(bool value, const char * message) {
@@ -98,7 +98,8 @@ struct fixture {
           v_data(k_data.size(), ggml_fp16_t(0x0000)),
           mask_data(size_t(keys)*queries, ggml_fp16_t(0xfc00)) {
         require(queries > 0 && queries+4 <= keys && (ratio == 8 || ratio == 12), "unsupported fixture shape");
-        require(!asymmetric || ((queries == 23 || queries == 24) && (witness == 0 || witness == 16)), "unsupported witness shape");
+        require(!asymmetric || ((queries == 23 || queries == 24) &&
+                (witness == 0 || witness == 16 || (queries == 24 && witness == 22))), "unsupported witness shape");
         context = ggml_init({2*1024*1024, nullptr, true});
         require(context, "fixture context");
         graph = ggml_new_graph_custom(context, 64, false);
@@ -135,8 +136,8 @@ struct fixture {
                 for (int row = 0; row < 23; ++row) allow(row,0.0f);
                 // Query 0 wraps into dummy lanes at T=23; query 16 instead
                 // shares the final tile but not its final real query group.
-                // T=24 removes the dummy lane. One case also checks a finite
-                // bias on the witness, without altering protected logits.
+                // At T=24 query 22 shares a wave with 23. A single V operand
+                // for both lets the sign of a hidden product leak into 23.
                 if (t == witness) allow(23,queries == 24 && witness == 16 ? -0.25f : 0.0f);
             }
         }
@@ -169,14 +170,6 @@ struct fixture {
         return (interleaved ? size_t(row)*kv_heads+h : size_t(h)*keys+row)*dim+i;
     }
     size_t out_index(int t, int h, int i) const { return (size_t(t)*heads+h)*dim+i; }
-
-    int first_protected_query() const {
-        // r98 gfx1151 packs 16 query/head columns per wave: ratio8 uses
-        // ncols2=8 (two queries), ratio12 uses ncols2=4 (four queries).
-        // Keep this coupling with the fragment-mapping regression contract.
-        const int group = heads/kv_heads == 8 ? 2 : 4;
-        return asymmetric ? ((queries-1)/group)*group : 0;
-    }
 
     std::vector<float> run(const std::vector<ggml_fp16_t> & values) {
         require(values.size() == v_data.size(), "V extent");
@@ -225,14 +218,17 @@ struct fixture {
         return result;
     }
 
-    bool same(const char * name, const std::vector<float> & actual, const std::vector<float> & expected, int first = 0) const {
+    bool same(const char * name, const std::vector<float> & actual, const std::vector<float> & expected, int excluded = -1) const {
         require(actual.size() == expected.size(), "output extent");
-        require(first >= 0 && first < queries, "empty comparison scope");
+        require(excluded == -1 || (excluded >= 0 && excluded < queries && queries > 1), "invalid comparison scope");
         comparison c;
-        for (size_t i = size_t(first)*heads*dim; i < actual.size(); ++i)
-            c.add(actual[i], expected[i], std::memcmp(&actual[i], &expected[i], sizeof(float)) != 0, i, int(i/(heads*dim)));
+        for (size_t i = 0; i < actual.size(); ++i) {
+            const int query = int(i/(heads*dim));
+            if (query == excluded) continue;
+            c.add(actual[i], expected[i], std::memcmp(&actual[i], &expected[i], sizeof(float)) != 0, i, query);
+        }
         const bool pass = c.changed == 0;
-        print(name,c,pass,first);
+        print(name,c,pass,excluded);
         return pass;
     }
 
@@ -248,9 +244,9 @@ struct fixture {
         return pass;
     }
 
-    void print(const char * name, const comparison & c, bool pass, int first = 0) const {
-        std::printf("FATTN_MASKED_ZERO T=%d ratio=%d layout=%s witness=%d scope=%d..%d check=%s elements=%zu changed=%zu percent=%.9f numeric=%zu first_query=%d nmse=%.9g max_abs=%.9g worst=%zu got=%a want=%a %s\n",
-            queries,heads/kv_heads,interleaved?"interleaved":"contiguous",witness,first,queries-1,name,c.count,c.changed,
+    void print(const char * name, const comparison & c, bool pass, int excluded = -1) const {
+        std::printf("FATTN_MASKED_ZERO T=%d ratio=%d layout=%s witness=%d excluded_query=%d check=%s elements=%zu changed=%zu percent=%.9f numeric=%zu first_query=%d nmse=%.9g max_abs=%.9g worst=%zu got=%a want=%a %s\n",
+            queries,heads/kv_heads,interleaved?"interleaved":"contiguous",witness,excluded,name,c.count,c.changed,
             100.0*c.changed/c.count,c.numeric,c.first_query,c.nmse(),c.maximum,c.worst,c.got,c.want,pass?"PASS":"FAIL");
     }
 
@@ -280,14 +276,15 @@ struct fixture {
                 if (changed[index] == v_data[index]) continue;
                 require((uint16_t(changed[index]) & 0x7fff) == 0 && (uint16_t(v_data[index]) & 0x7fff) == 0,
                         "perturbation changed V magnitude");
-                for (int t = first_protected_query(); t < queries; ++t)
-                    require(mask_data[size_t(t)*keys+row] == ggml_fp16_t(0xfc00), "perturbation touched a visible V");
+                for (int t = 0; t < queries; ++t)
+                    require((mask_data[size_t(t)*keys+row] != ggml_fp16_t(0xfc00)) == (t == witness),
+                            "perturbation visibility disagrees with witness");
             }
             require(reference(changed) == expected, "signed-zero scalar oracle changed");
             const auto result = run(changed);
             const char * causal_names[] = {"near-tail-negative","near-tail-checker","full-tail-negative"};
             const char * sparse_names[] = {"witness-negative","witness-checker","feature-bank-checker"};
-            pass &= same(asymmetric?sparse_names[pattern]:causal_names[pattern],result,baseline,first_protected_query());
+            pass &= same(asymmetric?sparse_names[pattern]:causal_names[pattern],result,baseline,witness);
             pass &= same("signed-zero-AA",run(changed),result);
             pass &= correct("signed-zero-reference",result,expected);
             pass &= same("restore-positive-zero",run(v_data),baseline);
@@ -301,7 +298,7 @@ struct fixture {
             for (int h = 0; h < heads; ++h) for (int i = 0; i < dim; ++i)
                 witness_changed |= result[out_index(witness,h,i)] != baseline[out_index(witness,h,i)];
             require(witness_changed, "finite witness control did not change visible output");
-            pass &= same("masked-finite-witness",result,baseline,first_protected_query());
+            pass &= same("masked-finite-witness",result,baseline,witness);
             pass &= correct("finite-witness-reference",result,reference(finite));
             pass &= same("finite-witness-AA",run(finite),result);
             pass &= same("restore-finite-witness",run(v_data),baseline);
@@ -350,14 +347,15 @@ int main(int argc, char ** argv) {
                 pass &= f.test();
                 ++cases;
             }
-            for (int ratio : {8,12}) for (int count : {23,24}) for (int witness : {0,16}) {
+            for (int ratio : {8,12}) for (int count : {23,24}) for (int witness : {0,16,22}) {
+                if (witness >= count-1) continue;
                 fixture f(selected,count,ratio,interleaved,witness);
                 pass &= f.test();
                 ++cases;
             }
         }
-        require(cases == 28,"case count changed");
-        std::printf("FATTN_MASKED_ZERO_SUMMARY cases=28 patterns=3 mode=%s %s\n",
+        require(cases == 32,"case count changed");
+        std::printf("FATTN_MASKED_ZERO_SUMMARY cases=32 patterns=3 mode=%s %s\n",
                     cpu?"CPU-reference-only":"ROCm-direct",pass?"PASS":"FAIL");
         return pass?0:1;
     } catch (const std::exception & e) {

@@ -192,16 +192,16 @@ native_probe test-recurrent-state-clear \
 ```
 
 On gfx1151 require
-`FATTN_MASKED_ZERO_SUMMARY cases=28 patterns=3 mode=ROCm-direct PASS`.
+`FATTN_MASKED_ZERO_SUMMARY cases=32 patterns=3 mode=ROCm-direct PASS`.
 The probe tests F16 K/V, 256-wide heads and GQA ratios 8 and 12 in two
 layouts. Twelve causal cases vary only the sign of masked zero values.
-Sixteen asymmetric cases also give another query access to a changed row.
-That query must respond to a finite change. The final query group, which
-cannot see the row, must stay bit-identical. Each case checks repeat and
-restore, a visible positive control and an independent FP64 calculation.
-These checks do not cover a key shared by *differently masked queries
-within the same wave*. Keep the CPU log and the version that reproduces
-the negative result beside the candidate evidence.
+Twenty asymmetric cases give another query access to a changed row.
+That query must respond to a finite change. Every query that masks the row
+must stay bit-identical. In four cases, queries 22 and 23
+share a wave, but only 22 can see the changed row. Each case checks repeat
+and restore, a visible positive control and an independent FP64 calculation.
+Keep the CPU log and the version that reproduces the negative result
+beside the candidate evidence.
 
 Then run the broader `--suite gdn` and `--suite maintained` checks. These
 focused screens do not replace the required lifetime, convolution, context,
