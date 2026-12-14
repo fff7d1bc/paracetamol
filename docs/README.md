@@ -44,6 +44,8 @@ experiment as a version list.
   independently of ignored experiment results.
   Its [inference-update campaign](../tools/llama-acceptance/campaign.md) orders
   fixed-identity preparation, ordinary gateway runs and matched comparisons.
+  The [paired runner](../tools/llama-acceptance/runner.md) schedules and
+  checkpoints a reviewed subset on prepared builds.
 - [Upgrading](upgrading.md) describes coupled pins, patch contracts, removal
   gates and application-specific procedures.
 - [Content catalog maintenance](content-catalog.md) covers exact artifacts,
@@ -111,6 +113,7 @@ same change when behavior, commands, counts or defaults change.
 | Container-side profile/application enforcement | llama.cpp entrypoint and helpers in `applications/llama-cpp/` |
 | Read-only Hugging Face metadata probes | `internal/probe/`, `tools/huggingface-probe` |
 | Opt-in llama.cpp production-path acceptance and CPU generated-code grading | `tools/llama-acceptance/` |
+| Paired campaign planning, checkpoints and foreground gateway supervision | `tools/llama-acceptance/cmd/llama-campaign/`, `tools/llama-acceptance/internal/session/` |
 | Manual fail-fast engine screen with a CPU-only coding sandbox | `tools/engine-smoke/` |
 | Archived tasks and hidden grading fixtures, not an active Pi runner | `evaluations/coding/` |
 | Third-party provenance | `THIRD_PARTY_NOTICES.md` |

@@ -4,8 +4,12 @@ This is the operational path for a bounded llama.cpp/ROCm inference-update
 campaign, not a patch-maintenance manual. The
 [source-update contract](../../docs/testing-and-release.md#llamacpp-source-update-acceptance)
 owns acceptance; the [kit reference](README.md) owns fixture policy and evidence.
-The checker automates requests, grading, guards and evidence, **not** gateway
-lifecycle, model installation, host changes or the final maintainer decision.
+The checker automates requests, grading, guards and evidence. Use the
+[paired campaign runner](runner.md) for a bounded decision on two prepared
+`gfx1151` builds. Complete sections 1–3 first, then let the runner start its
+own fresh gateways for the selected checks. Skip manual launches for those
+observations. The rest of this runbook covers manual work and the full gate.
+Keep installation, host changes and the final maintainer decision separate.
 
 ## 1. Freeze the plan and prerequisites
 

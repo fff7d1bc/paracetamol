@@ -118,10 +118,9 @@ git diff --check
 
 If a shell entrypoint or JSON manifest is added, include it explicitly.
 
-CI also builds `make llama-acceptance` and invokes the resulting helper's
-`self-test --source-only`. Package tests already exercise that operation in
-process; the separate invocation checks executable bootstrap without Podman,
-model content or inference.
+CI also runs `make llama-campaign`, `llama-acceptance self-test --source-only`,
+`engine-smoke list` and `llama-campaign --help` to check executable bootstrap
+without Podman, model content or inference.
 
 ### Fast development loop and release gate
 
@@ -162,6 +161,15 @@ in the
 Image and source builds are tracked separately from the tier budgets. A tier
 boundary is a scheduling choice, not permission to drop required evidence or
 relabel a FAIL.
+
+The [paired runner](../tools/llama-acceptance/runner.md) orders a bounded
+decision on prepared builds by the likelihood of an early stop. It runs
+independent xhigh before the strict short suite. It uses the diagnostic
+`prefill-32k` prefix only when full conditioned prefill is deferred and
+collects the full 128K timings in uninterrupted ABBA blocks. Its estimates
+cover both arms and exclude prior build/native work. A completed selection
+leaves the full source-update matrix, numerical probes, integration and
+applicable hardware gates open until separately evidenced.
 
 ### Acting on a measured regression
 

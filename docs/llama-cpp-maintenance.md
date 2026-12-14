@@ -41,6 +41,13 @@ gateway can reject a candidate before the long campaign when it cannot
 retrieve, follow a literal, emit one tool call, stream, or compile a tiny Go
 task. It screens gross faults only and never qualifies a source update.
 
+For two prepared builds on an idle `gfx1151`, use the
+[paired runner](../tools/llama-acceptance/runner.md). Review upstream and
+patch changes together. Select shared or unknown scope for uncertain paths.
+Preserve the first actionable decision separately from later experiments.
+An unresolved regression holds the candidate. Keep the existing deployment
+and scope further investigation separately.
+
 Before runtime work, establish which host and render node are available,
 whether another workload is active, and who owns its gateway and containers.
 A previous session's permission or recorded PID is not evidence that a

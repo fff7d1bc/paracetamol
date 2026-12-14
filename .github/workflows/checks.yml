@@ -33,10 +33,12 @@ jobs:
           make test
           make static
 
-      - name: Bootstrap llama.cpp acceptance helper without services
+      - name: Bootstrap llama.cpp maintainer tools without services
         run: |
-          make llama-acceptance
+          make llama-campaign
           ./build/linux-amd64/bin/llama-acceptance self-test --source-only
+          ./build/linux-amd64/bin/engine-smoke list
+          ./build/linux-amd64/bin/llama-campaign --help
 
       - name: Compile retained Python resources
         run: PYTHONPYCACHEPREFIX=/tmp/paracetamol-pycache python3 -m compileall -q applications containers evaluations tests

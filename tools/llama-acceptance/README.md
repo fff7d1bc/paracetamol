@@ -14,7 +14,9 @@ acceptance. Operator/state fixtures, image/CPU checks, other API endpoints and
 applicable hardware acceptance remain separate requirements.
 
 For the ordered clean-checkout-to-handoff workflow, use the
-[inference-update campaign](campaign.md).
+[inference-update campaign](campaign.md). The separate
+[`llama-campaign` coordinator](runner.md) can operate a bounded selection on
+two prepared builds. Only that executable supervises foreground gateways.
 
 The kit's executable test logic, generators, prompts, independent oracles and
 grading inputs live in this directory, not in a previous experiment's

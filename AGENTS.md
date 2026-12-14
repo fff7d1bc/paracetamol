@@ -64,8 +64,10 @@ into a current source of truth.
 
 `tools/llama-acceptance/` is an opt-in
 maintainer gate using the ordinary gateway, with tracked fixtures and private
-results below `build/`. It owns no backend lifecycle; generated-code execution
-requires its explicit CPU-only grading sandbox. `tools/engine-smoke/` is the
+results below `build/`. The checker owns no backend lifecycle. The separate
+[`llama-campaign` coordinator](tools/llama-acceptance/runner.md) supervises only
+its own foreground gateways on prepared builds. Generated-code execution
+requires the explicit CPU-only grading sandbox. `tools/engine-smoke/` is the
 small manual pre-acceptance screen beside it: seven greedy cases and a CPU-only
 coding sandbox, no lifecycle, evidence below `build/`. Preserve first attempts,
 predeclared repairs/fresh seeds and independent oracles. A public oracle is

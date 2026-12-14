@@ -34,6 +34,7 @@ BIN_DIR := $(TARGET_BUILD_DIR)/bin
 BIN := $(BIN_DIR)/$(PRODUCT_ID)
 STATIC_BIN := $(BIN_DIR)/$(PRODUCT_ID)-static
 LLAMA_ACCEPTANCE_BIN := $(BIN_DIR)/llama-acceptance
+LLAMA_CAMPAIGN_BIN := $(BIN_DIR)/llama-campaign
 LLAMA_ACCEPTANCE_ASSETS := $(shell find tools/llama-acceptance ! -name '*.go' -print)
 ENGINE_SMOKE_BIN := $(BIN_DIR)/engine-smoke
 ENGINE_SMOKE_ASSETS := $(shell find tools/engine-smoke ! -name '*.go' -print)
@@ -74,7 +75,7 @@ export GOENV
 export GOFLAGS
 export GOTOOLCHAIN
 
-.PHONY: all build static llama-acceptance engine-smoke test race check clean print-bin launcher-binary
+.PHONY: all build static llama-acceptance llama-campaign engine-smoke test race check clean print-bin launcher-binary
 
 all: build
 
@@ -88,26 +89,24 @@ llama-acceptance: $(LLAMA_ACCEPTANCE_BIN)
 # Manual pre-acceptance screen. It is not part of all, build, or managed images.
 engine-smoke: $(ENGINE_SMOKE_BIN)
 
-$(LLAMA_ACCEPTANCE_BIN): $(GO_BUILD_INPUTS) $(LLAMA_ACCEPTANCE_ASSETS) | $(BIN_DIR) $(TMP_TARGET_DIR)
-	@set -eu; \
-	temporary="$$(mktemp "$(BIN_DIR)/.llama-acceptance.XXXXXX")"; \
-	trap 'rm -f "$$temporary"' EXIT; \
-	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
-	$(GO_COMMAND) build -trimpath -ldflags "$(IDENTITY_LDFLAGS)" -o "$$temporary" ./tools/llama-acceptance; \
-	test -s "$$temporary"; \
-	chmod 0755 "$$temporary"; \
-	mv -f "$$temporary" "$(LLAMA_ACCEPTANCE_BIN)"; \
-	trap - EXIT INT TERM HUP
+# The campaign freezes the two sibling checkers before any observation.
+llama-campaign: llama-acceptance engine-smoke $(LLAMA_CAMPAIGN_BIN)
 
-$(ENGINE_SMOKE_BIN): $(GO_BUILD_INPUTS) $(ENGINE_SMOKE_ASSETS) | $(BIN_DIR) $(TMP_TARGET_DIR)
+$(LLAMA_CAMPAIGN_BIN): private TOOL_PACKAGE := ./tools/llama-acceptance/cmd/llama-campaign
+$(LLAMA_ACCEPTANCE_BIN): private TOOL_PACKAGE := ./tools/llama-acceptance
+$(ENGINE_SMOKE_BIN): private TOOL_PACKAGE := ./tools/engine-smoke
+$(LLAMA_CAMPAIGN_BIN) $(LLAMA_ACCEPTANCE_BIN): $(LLAMA_ACCEPTANCE_ASSETS)
+$(ENGINE_SMOKE_BIN): $(ENGINE_SMOKE_ASSETS)
+
+$(LLAMA_CAMPAIGN_BIN) $(LLAMA_ACCEPTANCE_BIN) $(ENGINE_SMOKE_BIN): $(GO_BUILD_INPUTS) | $(BIN_DIR) $(TMP_TARGET_DIR)
 	@set -eu; \
-	temporary="$$(mktemp "$(BIN_DIR)/.engine-smoke.XXXXXX")"; \
+	temporary="$$(mktemp "$(BIN_DIR)/.$(@F).XXXXXX")"; \
 	trap 'rm -f "$$temporary"' EXIT; \
 	trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; \
-	$(GO_COMMAND) build -trimpath -ldflags "$(IDENTITY_LDFLAGS)" -o "$$temporary" ./tools/engine-smoke; \
+	$(GO_COMMAND) build -trimpath -ldflags "$(IDENTITY_LDFLAGS)" -o "$$temporary" $(TOOL_PACKAGE); \
 	test -s "$$temporary"; \
 	chmod 0755 "$$temporary"; \
-	mv -f "$$temporary" "$(ENGINE_SMOKE_BIN)"; \
+	mv -f "$$temporary" "$@"; \
 	trap - EXIT INT TERM HUP
 
 # Restoring XDG at execution differs from the Go driver's environment; do not

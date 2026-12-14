@@ -18,6 +18,7 @@ import (
 	"paracetamol/internal/project"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/guard"
 	"paracetamol/tools/llama-acceptance/internal/report"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
 )
@@ -271,7 +272,7 @@ func main() {
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
-		if errors.Is(err, context.Canceled) {
+		if guard.Interrupted(ctx, err) {
 			os.Exit(130)
 		}
 		if errors.Is(err, errIncomplete) {

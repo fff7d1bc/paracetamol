@@ -156,7 +156,7 @@ func TestMakePublishesOnlySuccessfulBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatal("make is required for checkout build tests")
 	}
-	for _, target := range []string{"build", "static", "llama-acceptance", "engine-smoke"} {
+	for _, target := range []string{"build", "static", "llama-acceptance", "engine-smoke", "llama-campaign"} {
 		for _, failure := range []string{"none", "compile", "empty", "mktemp", "chmod", "mv", "INT", "TERM", "HUP"} {
 			t.Run(target+"/"+failure, func(t *testing.T) {
 				testMakePublication(t, makePath, makefile, target, failure, true)
@@ -248,7 +248,7 @@ esac
 	name := "paracetamol"
 	if target == "static" {
 		name += "-static"
-	} else if target == "llama-acceptance" || target == "engine-smoke" {
+	} else if target == "llama-acceptance" || target == "engine-smoke" || target == "llama-campaign" {
 		name = target
 	}
 	destination := filepath.Join(outputDir, name)
@@ -393,7 +393,7 @@ esac
 			"internal/removed-subtree",
 			"internal/gateway/assets/gateway.css",
 		}
-		if target == "llama-acceptance" {
+		if target == "llama-acceptance" || target == "llama-campaign" {
 			removals = append(removals, "tools/llama-acceptance/fixture.txt")
 		} else if target == "engine-smoke" {
 			removals = append(removals, "tools/engine-smoke/coding_fixtures/Containerfile")
