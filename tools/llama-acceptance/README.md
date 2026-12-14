@@ -494,7 +494,7 @@ Neither the checker nor comparison owns that transition.
 | `lifecycle` | A resident history reused after second-slot work, four slot-directed workers, both cancellation paths and synthetic media/history changes. Runs independently of near-limit retrieval. |
 | `coding` | CPU grader self-test and original Go/Python generated-code cases with the predeclared attempt policy below. |
 | `history` | Measured near-limit distributed retrieval, exact repeat, isolated edit and true appends preserving reasoning. |
-| `prefill` | Measured cold 32K prefill and a versioned multi-slot conditioning sequence followed by cold 16K work. |
+| `prefill` | A valid cold 32K retrieval and measurement must pass before starting the multi-slot conditioning sequence and cold 16K work. |
 | `prefill-32k` | Diagnostic only. Runs exactly the ordinary slot initialization, cold 32K retrieval and measurement. Takes no timing tolerance. Omit it when running `prefill`, which already includes this prefix. |
 | `perf` | One cold 128K prompt and a 64-token decode through the ordinary gateway; pp/s, decode tok/s and draft counters; absolute floors 500 pp/s and 5 tok/s. |
 | `perf-smoke` | Diagnostic Tier 0 variant of `perf` with an 8-token decode; it never qualifies an upgrade. |

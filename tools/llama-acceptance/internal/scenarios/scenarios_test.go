@@ -589,6 +589,9 @@ func TestPrefillMeasuredWorkAndMissingTiming(t *testing.T) {
 		if len(names) < 5 || !reflect.DeepEqual(names[:5], []string{"prefill-slot-init-0", "prefill-slot-init-1", "prefill-slot-init-2", "prefill-slot-init-3", "prefill-32k-cold"}) {
 			t.Fatalf("timed prefill preceded required slot preparation: %v", names)
 		}
+		if missing && (len(names) != 5 || results[len(results)-1].Name != "prefill-32k-measurement") {
+			t.Fatalf("continued conditioning after a blocked cold measurement: %v", names)
+		}
 		found := false
 		for _, r := range results {
 			if r.Name == "prefill-32k-measurement" {

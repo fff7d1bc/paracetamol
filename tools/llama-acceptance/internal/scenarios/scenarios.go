@@ -469,7 +469,7 @@ func prefill(ctx context.Context, opts contract.Options, call contract.Call, con
 		measurement.Measurements = map[string]float64{"prompt_tokens": float64(*r.BackendTimings.PromptTokens), "prompt_ms": *r.BackendTimings.PromptMilliseconds, "prompt_tokens_per_second": float64(*r.BackendTimings.PromptTokens) * 1000 / *r.BackendTimings.PromptMilliseconds}
 	}
 	results = append(results, measurement)
-	if !conditioned {
+	if !conditioned || measurement.Status != contract.Pass {
 		return results
 	}
 	return append(results, conditionedPrefill(ctx, opts, call)...)
