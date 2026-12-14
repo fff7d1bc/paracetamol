@@ -13,6 +13,9 @@ without the relevant acceptance checks.
 
 ## Integration and acceptance journals
 
+- [Flash-Next and Qwen4 reliability on r98](llama-cpp-reliability-2026-12-14.md)
+  records the attention and feature-capture probes, repeatability,
+  xhigh coding and history, 128K timings and the decision to hold r99.
 - [llama.cpp r98 refresh](llama-cpp-refresh-2026-12-12.md) records the
   GDN prologue fix, native controls, Flash-Next xhigh checks, matched r97
   timings and remaining failures.

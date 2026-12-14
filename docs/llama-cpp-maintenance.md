@@ -81,6 +81,15 @@ screen exhausted its budget and the 113.6K query missed an adjacent record.
 Keep MTP experimental. Changed cache layout broke prefix equivalence at
 both tested depths.
 
+The [reliability investigation](research/llama-cpp-reliability-2026-12-14.md)
+retains r98. On `gfx1151` use the [masked attention probe](../tools/llama-acceptance/README.md#prepare-matching-source-native-probes)
+and [feature-capture check](testing-and-release.md#fast-flash-next-state-screen)
+before the long suites. Both reproduce known failures on r98. The r99
+candidate passed both, but missed the cold 247K DFlash2 retrieval and
+exhausted the Qwen4 MTP coding budget. Prefer plain for the measured
+near-limit Flash-Next history. Keep fixed token-count timings with
+thinking disabled separate from the explicit xhigh results.
+
 ### Earlier source and packaging decisions
 
 The historical `74e7f44-r90` refresh used upstream
