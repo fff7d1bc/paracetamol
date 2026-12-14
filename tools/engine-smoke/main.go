@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const toolVersion = "paracetamol.engine-smoke.v2"
+const toolVersion = resultSchema
 
 const helpText = `engine-smoke — fail-fast screening for one running Paracetamol gateway
 

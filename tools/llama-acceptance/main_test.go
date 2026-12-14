@@ -15,6 +15,7 @@ import (
 	"paracetamol/internal/gateway"
 	"paracetamol/internal/podman"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/guard"
 	"paracetamol/tools/llama-acceptance/internal/transport"
 )
 
@@ -279,7 +280,7 @@ func TestContainerInspectionUsesEffectiveCapabilities(t *testing.T) {
 }
 
 func TestMemoryGuardIsSynchronous(t *testing.T) {
-	ctx, stop := memoryGuard(context.Background(), math.MaxInt64)
+	ctx, stop := guard.Memory(context.Background(), math.MaxInt64)
 	defer stop()
 	if ctx.Err() == nil || !strings.Contains(context.Cause(ctx).Error(), "memory guard") {
 		t.Fatal("inference could start before initial memory guard observation")

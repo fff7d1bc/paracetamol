@@ -1044,3 +1044,37 @@ func TestMTPCaseFailsClosedAndPlainControlsSkipIt(t *testing.T) {
 		t.Fatalf("plain control gained an extra case: %+v", results[len(results)-1])
 	}
 }
+
+func TestPrefill32KIsTheOrdinaryPrefixAndStopsBeforeConditioning(t *testing.T) {
+	run := func(prefix bool) ([]contract.Result, []string, []map[string]any) {
+		var names []string
+		var requests []map[string]any
+		call := func(_ context.Context, name string, r map[string]any) (contract.Response, error) {
+			names = append(names, name)
+			requests = append(requests, r)
+			if strings.HasPrefix(name, "prefill-slot-init-") {
+				return fakeResponse(fmt.Sprintf("SLOT_INIT_%d_271828", r["id_slot"].(int)), 20, 0), nil
+			}
+			if name != "prefill-32k-cold" {
+				return contract.Response{}, fmt.Errorf("stop at first conditioned request")
+			}
+			text := r["messages"].([]any)[0].(map[string]any)["content"].(string)
+			n := strings.Count(text, "checksum-label synthetic-only.")
+			_, want := table(n, false)
+			return fakeResponse(want, int64(n*24+96), 0), nil
+		}
+		opts := contract.Options{Tokenize: fakeTokens, Slots: func(context.Context) ([]contract.Slot, error) { return testSlots(50000, false), nil }}
+		if prefix {
+			return Prefill32K(context.Background(), opts, call), names, requests
+		}
+		return Prefill(context.Background(), opts, call), names, requests
+	}
+	prefix, names, requests := run(true)
+	full, fullNames, fullRequests := run(false)
+	if len(names) != 5 || len(fullNames) <= len(names) || !reflect.DeepEqual(names, fullNames[:len(names)]) || !reflect.DeepEqual(requests, fullRequests[:len(requests)]) {
+		t.Fatalf("prefix changed ordinary setup or requests: prefix=%v full=%v", names, fullNames)
+	}
+	if contract.Worst(prefix) != contract.Pass || !reflect.DeepEqual(prefix, full[:len(prefix)]) || prefix[len(prefix)-1].Name != "prefill-32k-measurement" {
+		t.Fatalf("prefix results differ from ordinary prefill: %v", prefix)
+	}
+}

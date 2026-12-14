@@ -18,12 +18,13 @@ import (
 	"paracetamol/internal/project"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/report"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
 )
 
 const regularModel = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"
 
-var errIncomplete = errors.New("acceptance is not PASS; inspect the saved case results")
+var errIncomplete = errors.New(report.IncompleteDetail)
 
 func help(out io.Writer) {
 	fmt.Fprint(out, `llama.cpp maintainer acceptance
@@ -53,6 +54,7 @@ long-context cases and comparison rules.
 }
 
 type runOptions struct {
+	jsonOutput                                  bool
 	trace                                       bool
 	diagnosticContinue                          bool
 	control                                     string
@@ -65,12 +67,15 @@ type runOptions struct {
 func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bool, error) {
 	var opts runOptions
 	set := flag.NewFlagSet("llama-acceptance", flag.ContinueOnError)
+	if operation == "preflight" {
+		set.BoolVar(&opts.jsonOutput, "json", false, "emit a versioned machine JSON receipt")
+	}
 	set.SetOutput(stderr)
 	set.StringVar(&opts.endpoint, "gateway-url", "", "explicit numeric-loopback gateway URL, optionally ending in /v1")
 	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "regular Flash-Next model, its -dflash2 control, or a reviewed Qwen4 35B-A3B preset")
 	set.StringVar(&opts.output, "out", "", "new private directory below checkout build/")
 	set.StringVar(&opts.keyFile, "gateway-api-key-file", "", "absolute private gateway Bearer-key file")
-	set.StringVar(&opts.suite, "suite", "short", "short, xhigh, lifecycle, coding, history, prefill, perf, perf-smoke or all")
+	set.StringVar(&opts.suite, "suite", "short", "short, xhigh, lifecycle, coding, history, prefill, prefill-32k (diagnostic), perf, perf-smoke or all")
 	set.StringVar(&opts.containerID, "container-id", "", "full ID of the already-running gateway-owned llama.cpp container")
 	set.StringVar(&opts.imageID, "image-id", "", "expected immutable backend image ID, not a tag")
 	set.StringVar(&opts.dataRoot, "data-dir", "", "explicit existing verified Paracetamol data root")
@@ -102,7 +107,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 		return opts, false, fmt.Errorf("performance tolerance must be finite")
 	}
 	switch opts.suite {
-	case "short", "xhigh", "lifecycle", "coding", "history", "prefill", "perf", "perf-smoke", "all":
+	case "short", "xhigh", "lifecycle", "coding", "history", "prefill", "prefill-32k", "perf", "perf-smoke", "all":
 	default:
 		return opts, false, fmt.Errorf("unsupported suite %q", opts.suite)
 	}
@@ -115,6 +120,9 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 		if math.IsNaN(opts.perfTolerance) || math.IsInf(opts.perfTolerance, 0) || opts.perfTolerance < 0 || opts.perfTolerance > 100 {
 			return opts, false, fmt.Errorf("perf requires --perf-regression-percent in 0..100, chosen before running the candidate")
 		}
+	}
+	if opts.suite == "prefill-32k" && (opts.prefillTolerance >= 0 || opts.perfTolerance >= 0) {
+		return opts, false, fmt.Errorf("prefill-32k is diagnostic only and takes no regression tolerance")
 	}
 	if opts.suite == "perf-smoke" && opts.perfTolerance >= 0 {
 		return opts, false, fmt.Errorf("perf-smoke is diagnostic only and does not take a regression tolerance")

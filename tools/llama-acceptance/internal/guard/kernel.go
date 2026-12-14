@@ -1,4 +1,4 @@
-package main
+package guard
 
 import (
 	"bytes"
@@ -37,17 +37,17 @@ type kernelObservation struct {
 type kernelGuardError struct{ Reason string }
 
 func (e *kernelGuardError) Error() string { return "kernel guard BLOCKED: " + e.Reason }
-func kernelBlocked(reason string) error   { return &kernelGuardError{Reason: reason} }
+func KernelBlocked(reason string) error   { return &kernelGuardError{Reason: reason} }
 
 var kernelOverflow = errors.New("kernel journal output exceeded bound")
 var kernelBootID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 var kernelCursor = regexp.MustCompile(`^[A-Za-z0-9_=;:-]+$`)
 var kernelNonfinite = regexp.MustCompile(`\b(nan|inf|non-?finite)\b`)
 
-// startKernelGuard never clears the journal or changes access policy. A baseline
+// StartKernel never clears the journal or changes access policy. A baseline
 // fault is historical; only entries after its verified current-boot cursor can
 // stop this campaign. Empty evidenceDir permits read-only preflight.
-func startKernelGuard(ctx context.Context, evidenceDir string) (context.Context, func() error, error) {
+func StartKernel(ctx context.Context, evidenceDir string) (context.Context, func() error, error) {
 	return startKernelGuardWith(ctx, evidenceDir, runKernelJournal, 2*time.Second)
 }
 
@@ -55,7 +55,7 @@ func startKernelGuardWith(parent context.Context, dir string, command kernelComm
 	if dir != "" {
 		info, err := os.Lstat(dir)
 		if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-			return nil, nil, kernelBlocked("evidence-directory-unavailable")
+			return nil, nil, KernelBlocked("evidence-directory-unavailable")
 		}
 	}
 	sequence := 0
@@ -66,7 +66,7 @@ func startKernelGuardWith(parent context.Context, dir string, command kernelComm
 		sequence++
 		observation := kernelObservation{Reason: reason, Cursor: entry.Cursor, Boot: entry.Boot, Time: entry.Time}
 		if err := atomicfile.JSON(filepath.Join(dir, fmt.Sprintf("kernel-guard-%06d.json", sequence)), observation, 0600, atomicfile.Create); err != nil {
-			return kernelBlocked("evidence-save-failed")
+			return KernelBlocked("evidence-save-failed")
 		}
 		return nil
 	}
@@ -76,7 +76,7 @@ func startKernelGuardWith(parent context.Context, dir string, command kernelComm
 		return nil, nil, errors.Join(err, save("baseline-unavailable", kernelEntry{}))
 	}
 	if len(baseline) != 1 {
-		err = kernelBlocked("baseline-cursor-unavailable")
+		err = KernelBlocked("baseline-cursor-unavailable")
 		return nil, nil, errors.Join(err, save("baseline-unavailable", kernelEntry{}))
 	}
 	current := baseline[0]
@@ -99,23 +99,23 @@ func startKernelGuardWith(parent context.Context, dir string, command kernelComm
 			return fail(err, "journal-read-failed", current)
 		}
 		if len(entries) == 0 {
-			return fail(kernelBlocked("cursor-lost"), "cursor-lost", current)
+			return fail(KernelBlocked("cursor-lost"), "cursor-lost", current)
 		}
 		if entries[0].Boot != current.Boot {
-			return fail(kernelBlocked("boot-changed"), "boot-changed", entries[0])
+			return fail(KernelBlocked("boot-changed"), "boot-changed", entries[0])
 		}
 		if entries[0].Cursor != current.Cursor {
-			return fail(kernelBlocked("cursor-lost"), "cursor-lost", current)
+			return fail(KernelBlocked("cursor-lost"), "cursor-lost", current)
 		}
 		seen := map[string]bool{current.Cursor: true}
 		for _, entry := range entries[1:] {
 			if entry.Boot != current.Boot || seen[entry.Cursor] {
-				return fail(kernelBlocked("journal-continuity-lost"), "journal-continuity-lost", current)
+				return fail(KernelBlocked("journal-continuity-lost"), "journal-continuity-lost", current)
 			}
 			seen[entry.Cursor] = true
 			if reason := kernelFault(*entry.Message); reason != "" {
 				current = entry
-				return fail(kernelBlocked(reason), reason, entry)
+				return fail(KernelBlocked(reason), reason, entry)
 			}
 		}
 		if len(entries) > 1 {
@@ -174,10 +174,10 @@ func readKernelEntries(ctx context.Context, command kernelCommand, args ...strin
 		return nil, ctx.Err()
 	}
 	if len(raw) > kernelReadLimit || errors.Is(err, kernelOverflow) {
-		return nil, kernelBlocked("journal-overflow")
+		return nil, KernelBlocked("journal-overflow")
 	}
 	if err != nil || probe.Err() != nil {
-		return nil, kernelBlocked("journal-unreadable")
+		return nil, KernelBlocked("journal-unreadable")
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	var entries []kernelEntry
@@ -186,11 +186,11 @@ func readKernelEntries(ctx context.Context, command kernelCommand, args ...strin
 		if err := d.Decode(&entry); err == io.EOF {
 			break
 		} else if err != nil {
-			return nil, kernelBlocked("journal-json-invalid")
+			return nil, KernelBlocked("journal-json-invalid")
 		}
 		stamp, err := strconv.ParseUint(entry.Time, 10, 64)
 		if len(entry.Cursor) > 4096 || !kernelCursor.MatchString(entry.Cursor) || !kernelBootID.MatchString(entry.Boot) || entry.Message == nil || err != nil || stamp == 0 {
-			return nil, kernelBlocked("journal-identity-unavailable")
+			return nil, KernelBlocked("journal-identity-unavailable")
 		}
 		entries = append(entries, entry)
 	}

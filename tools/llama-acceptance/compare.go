@@ -1,25 +1,22 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"paracetamol/internal/benchmark"
 	"paracetamol/internal/gateway"
 	"paracetamol/tools/internal/draftcheck"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/report"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
 )
 
@@ -34,97 +31,12 @@ func (p *paths) Set(value string) error {
 	return nil
 }
 
-func evidenceFiles(dir string) (map[string]string, error) {
-	files := map[string]string{}
-	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		if entry.Type()&os.ModeSymlink != 0 || !entry.Type().IsRegular() {
-			return fmt.Errorf("non-regular evidence path")
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if rel == "summary.json" {
-			return nil
-		}
-		file, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		hash := sha256.New()
-		n, copyErr := io.Copy(hash, io.LimitReader(file, 32*1024*1024+1))
-		closeErr := file.Close()
-		if copyErr != nil || closeErr != nil || n > 32*1024*1024 {
-			return fmt.Errorf("cannot hash bounded evidence file")
-		}
-		files[filepath.ToSlash(rel)] = hex.EncodeToString(hash.Sum(nil))
-		return nil
-	})
-	return files, err
-}
-
-func loadSummary(dir string) (summary, error) {
-	var result summary
-	path := filepath.Join(dir, "summary.json")
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 4*1024*1024 {
-		return result, fmt.Errorf("run requires a bounded regular summary.json")
-	}
-	if err := benchmark.ReadJSON(path, &result, true); err != nil {
-		return result, err
-	}
-	if result.Schema != contract.Version || result.Model == "" || len(result.Cases) == 0 || len(result.Fixtures) == 0 || len(result.Evidence) == 0 || !fullID.MatchString(result.ToolSHA256) {
-		return result, fmt.Errorf("run lacks required suite/fixture/tool/evidence identities")
-	}
-	if result.Diagnostic {
-		return result, fmt.Errorf("diagnostic enumeration runs cannot support acceptance comparison")
-	}
-	// The initial manifest precedes inference. In particular the tolerated
-	// regression cannot be relabelled by editing only the final summary after
-	// seeing candidate timings. Evidence hashing alone does not compare these
-	// two semantic records, and is not an authenticity/signature mechanism.
-	planPath := filepath.Join(dir, "manifest.json")
-	planInfo, err := os.Lstat(planPath)
-	if err != nil || !planInfo.Mode().IsRegular() || planInfo.Size() > 4*1024*1024 {
-		return result, fmt.Errorf("run requires its bounded regular initial manifest.json")
-	}
-	var planned summary
-	if err := benchmark.ReadJSON(planPath, &planned, true); err != nil {
-		return result, err
-	}
-	if !matchesPlan(result, planned) {
-		return result, fmt.Errorf("final summary differs from the predeclared manifest inputs")
-	}
-	if result.Status != contract.Worst(result.Cases) && !(result.Status == contract.Blocked && !result.Complete) {
-		return result, fmt.Errorf("summary disagrees with individual case outcomes")
-	}
-	seen := map[string]bool{}
-	for _, item := range result.Cases {
-		if item.Name == "" || seen[item.Name] {
-			return result, fmt.Errorf("duplicate or empty case identity")
-		}
-		seen[item.Name] = true
-	}
-	files, err := evidenceFiles(dir)
-	if err != nil || !equalJSON(files, result.Evidence) {
-		return result, fmt.Errorf("run evidence is missing, changed or added since completion")
-	}
-	return result, nil
-}
-
-func matchesPlan(final, planned summary) bool {
-	return !planned.Complete && planned.FinishedAt == "" && planned.Status == contract.Blocked && len(planned.Cases) == 0 && len(planned.Evidence) == 0 && planned.Error == "" && final.Schema == planned.Schema && final.Diagnostic == planned.Diagnostic && final.Control == planned.Control && final.Suite == planned.Suite && final.Route == planned.Route && final.Model == planned.Model && final.StartedAt == planned.StartedAt && final.ToolSHA256 == planned.ToolSHA256 && final.Instance == planned.Instance && final.Inventory == planned.Inventory && final.GraderImage == planned.GraderImage && final.PrefillTolerance == planned.PrefillTolerance && final.PerfTolerance == planned.PerfTolerance && equalJSON(final.Fixtures, planned.Fixtures) && equalJSON(final.Backend, planned.Backend)
-}
+func loadSummary(dir string) (summary, error) { return report.LoadSummary(dir, false) }
 
 func runCompare(args []string, stdout, stderr io.Writer) error {
 	set := flag.NewFlagSet("llama-acceptance compare", flag.ContinueOnError)
 	set.SetOutput(stderr)
+	jsonOutput := set.Bool("json", false, "emit a versioned machine JSON comparison")
 	var baseline, candidate paths
 	set.Var(&baseline, "baseline", "completed baseline run directory; repeat for counterbalanced measurements")
 	set.Var(&candidate, "candidate", "completed candidate run directory; repeat for counterbalanced measurements")
@@ -163,11 +75,18 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 			*group.dest = append(*group.dest, run)
 		}
 	}
-	status, messages := compareRuns(old, next)
-	for _, message := range messages {
-		fmt.Fprintln(stdout, message)
+	noisy := false
+	status, messages := compareRunsWithNoise(old, next, &noisy)
+	if *jsonOutput {
+		if err := json.NewEncoder(stdout).Encode(report.Comparison{Schema: report.ComparisonSchema, Status: string(status), Messages: messages, Noisy: noisy && status == contract.Review}); err != nil {
+			return err
+		}
+	} else {
+		for _, message := range messages {
+			fmt.Fprintln(stdout, message)
+		}
+		fmt.Fprintf(stdout, "%s  matched comparison (not universal model-quality acceptance)\n", status)
 	}
-	fmt.Fprintf(stdout, "%s  matched comparison (not universal model-quality acceptance)\n", status)
 	if status != contract.Pass {
 		return errIncomplete
 	}
@@ -175,11 +94,18 @@ func runCompare(args []string, stdout, stderr io.Writer) error {
 }
 
 func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
+	return compareRunsWithNoise(baseline, candidate, nil)
+}
+
+func compareRunsWithNoise(baseline, candidate []summary, noisy *bool) (contract.Status, []string) {
+	if noisy != nil {
+		*noisy = false
+	}
 	if len(baseline) == 0 || len(candidate) == 0 {
 		return contract.Blocked, []string{"Missing comparison arm."}
 	}
 	anchor := baseline[0]
-	anchorArguments, err := normalizedNativeArguments(anchor.Backend.Arguments)
+	anchorHash, err := anchor.MatchSHA256()
 	if err != nil {
 		return contract.Blocked, []string{err.Error()}
 	}
@@ -214,15 +140,15 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 		if err := validateObservation(run); err != nil {
 			return contract.Blocked, []string{err.Error()}
 		}
-		arguments, err := normalizedNativeArguments(run.Backend.Arguments)
+		matchHash, err := run.MatchSHA256()
 		if err != nil {
 			return contract.Blocked, []string{err.Error()}
 		}
-		if run.Schema != anchor.Schema || run.Suite != anchor.Suite || run.Route != anchor.Route || run.Model != anchor.Model || run.ToolSHA256 != anchor.ToolSHA256 || run.GraderImage != anchor.GraderImage || run.PrefillTolerance != anchor.PrefillTolerance || run.PerfTolerance != anchor.PerfTolerance || run.Inventory != anchor.Inventory || !equalJSON(run.Fixtures, anchor.Fixtures) || !equalJSON(run.Backend.Policy, anchor.Backend.Policy) || !equalJSON(run.Backend.Sampling, anchor.Backend.Sampling) || !equalJSON(run.Backend.Environment, anchor.Backend.Environment) || !equalJSON(arguments, anchorArguments) || !equalJSON(run.Backend.Artifacts, anchor.Backend.Artifacts) || run.Backend.Template != anchor.Backend.Template {
+		if matchHash != anchorHash || run.Suite != anchor.Suite || run.GraderImage != anchor.GraderImage || run.PrefillTolerance != anchor.PrefillTolerance || run.PerfTolerance != anchor.PerfTolerance {
+			if run.Backend.BootSession != anchor.Backend.BootSession || run.Backend.Kernel != anchor.Backend.Kernel || run.Backend.Firmware != anchor.Backend.Firmware || run.Backend.CPUProfile != anchor.Backend.CPUProfile || run.Backend.Profile != anchor.Backend.Profile || !equalJSON(run.Backend.RenderNodes, anchor.Backend.RenderNodes) || run.Backend.MemoryGuard != anchor.Backend.MemoryGuard {
+				return contract.Blocked, []string{"Host profile, selected render nodes, kernel, power or guard policy changed between arms."}
+			}
 			return contract.Blocked, []string{"Fixture, tool, model, sampling, inventory, runtime policy or grading identity differs. These are not matched arms."}
-		}
-		if run.Backend.BootSession != anchor.Backend.BootSession || run.Backend.Kernel != anchor.Backend.Kernel || run.Backend.Firmware != anchor.Backend.Firmware || run.Backend.CPUProfile != anchor.Backend.CPUProfile || run.Backend.Profile != anchor.Backend.Profile || !equalJSON(run.Backend.RenderNodes, anchor.Backend.RenderNodes) || run.Backend.MemoryGuard != anchor.Backend.MemoryGuard {
-			return contract.Blocked, []string{"Host profile, selected render nodes, kernel, power or guard policy changed between arms."}
 		}
 		identity := sourceOf(run)
 		if previous, exists := imageSources[canonicalID(run.Backend.ImageID)]; exists && previous != identity {
@@ -271,6 +197,12 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 	}
 	if result != contract.Pass {
 		messages = append(messages, "Retained case failures/misses need review; later attempts do not replace them.")
+	}
+	eligibleNoise := result == contract.Pass && (anchor.Suite == "perf" || anchor.Suite == "prefill" || anchor.Suite == "all")
+	markNoise := func() {
+		if noisy != nil && eligibleNoise {
+			*noisy = true
+		}
 	}
 	names := []string{}
 	if anchor.Suite == "prefill" || anchor.Suite == "all" {
@@ -354,6 +286,7 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 			return contract.Blocked, append(messages, "Timing variability calculation is nonfinite.")
 		}
 		if spread > anchor.PrefillTolerance || spread > 0 && math.Abs(percent) <= spread {
+			markNoise()
 			result = comparisonReview(result)
 			messages = append(messages, fmt.Sprintf("%s: within-image timing spread %.2f%% makes the pooled effect equivocal under the declared tolerance.", name, spread))
 		}
@@ -364,6 +297,7 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 				return contract.Blocked, append(messages, "Paired timing effect is nonfinite.")
 			}
 			if first*second < 0 {
+				markNoise()
 				result = comparisonReview(result)
 				messages = append(messages, name+": the two order directions disagree; retain the observations for review.")
 			}
@@ -405,9 +339,11 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 				return contract.Blocked, append(messages, "Performance variability calculation is nonfinite.")
 			}
 			if spread > tolerance {
+				markNoise()
 				result = comparisonReview(result)
 				messages = append(messages, fmt.Sprintf("128K %s: within-image timing spread %.2f%% exceeds the declared tolerance; repeat in a quieter window.", metric.label, spread))
 			} else if spread > 0 && math.Abs(percent) <= spread {
+				markNoise()
 				result = comparisonReview(result)
 				messages = append(messages, fmt.Sprintf("128K %s: within-image timing spread %.2f%% makes the pooled effect equivocal.", metric.label, spread))
 			}
@@ -418,6 +354,7 @@ func compareRuns(baseline, candidate []summary) (contract.Status, []string) {
 					return contract.Blocked, append(messages, "Paired performance effect is nonfinite.")
 				}
 				if first*second < 0 {
+					markNoise()
 					result = comparisonReview(result)
 					messages = append(messages, "128K "+metric.label+": the two order directions disagree; retain the observations for review.")
 				}
@@ -510,44 +447,6 @@ func metricPairEffect(a, b observation, name, tokensField, msField string) float
 
 func finitePositive(value float64) bool {
 	return value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0)
-}
-
-// Child listener ports are ephemeral. All other arguments, including unknown
-// knobs introduced by an upstream refresh, remain comparison inputs. Do not
-// silently normalize checkpoint, precision, graph, host or loading controls.
-func normalizedNativeArguments(args []string) ([]string, error) {
-	if len(args) == 0 {
-		return nil, fmt.Errorf("native argument evidence is missing")
-	}
-	result := make([]string, 0, len(args))
-	seenPort := false
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		value := ""
-		isPort := arg == "--port" || strings.HasPrefix(arg, "--port=")
-		if !isPort {
-			result = append(result, arg)
-			continue
-		}
-		if seenPort {
-			return nil, fmt.Errorf("duplicate native listener option")
-		}
-		seenPort = true
-		if arg == "--port" {
-			i++
-			if i == len(args) {
-				return nil, fmt.Errorf("native port has no value")
-			}
-			value = args[i]
-		} else {
-			value = strings.TrimPrefix(arg, "--port=")
-		}
-		port, err := strconv.Atoi(value)
-		if err != nil || port < 1 || port > 65535 {
-			return nil, fmt.Errorf("native listener port is invalid")
-		}
-	}
-	return result, nil
 }
 
 // Only these requests define timed work and its cache-conditioning procedure.

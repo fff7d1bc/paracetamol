@@ -14,6 +14,7 @@ import (
 
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/report"
 )
 
 func comparisonFixture(suite string, index int, candidate bool) summary {
@@ -208,7 +209,7 @@ func TestDiagnosticEnumerationNeverQualifiesComparison(t *testing.T) {
 	planned.Complete, planned.FinishedAt, planned.Status, planned.Cases, planned.Evidence = false, "", contract.Blocked, nil, nil
 	final := run
 	final.Diagnostic = false
-	if matchesPlan(final, planned) {
+	if report.MatchesPlan(final, planned) {
 		t.Fatal("diagnostic flag was relabeled without a new manifest")
 	}
 }
@@ -468,16 +469,16 @@ func TestComparisonPreservesUnknownNativeControlsAndEnvironment(t *testing.T) {
 }
 
 func TestNormalizeNativeListenerOnly(t *testing.T) {
-	a, err := normalizedNativeArguments([]string{"server", "--port", "18556", "--ctx-checkpoints", "4"})
+	a, err := report.NormalizedNativeArguments([]string{"server", "--port", "18556", "--ctx-checkpoints", "4"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := normalizedNativeArguments([]string{"server", "--port=18557", "--ctx-checkpoints", "4"})
+	b, err := report.NormalizedNativeArguments([]string{"server", "--port=18557", "--ctx-checkpoints", "4"})
 	if err != nil || !equalJSON(a, b) {
 		t.Fatalf("listener normalization: %v", err)
 	}
 	for _, args := range [][]string{nil, {"--port"}, {"--port=invalid"}, {"--port", "1", "--port=2"}} {
-		if _, err := normalizedNativeArguments(args); err == nil {
+		if _, err := report.NormalizedNativeArguments(args); err == nil {
 			t.Fatalf("ambiguous native listener accepted: %v", args)
 		}
 	}
@@ -491,7 +492,13 @@ func writeComparisonRun(t *testing.T, dir string, s summary) {
 	if err := os.WriteFile(filepath.Join(dir, "artifact.json"), []byte(`{"synthetic":true}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if s.Suite == "perf" {
+		if err := os.WriteFile(filepath.Join(dir, "perf-128k.request.json"), []byte(`{"synthetic":"fixed-work"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	planned := s
+	planned.Error = ""
 	planned.FinishedAt = ""
 	planned.Complete = false
 	planned.Status = contract.Blocked
@@ -504,7 +511,7 @@ func writeComparisonRun(t *testing.T, dir string, s summary) {
 	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), plan, 0600); err != nil {
 		t.Fatal(err)
 	}
-	evidence, err := evidenceFiles(dir)
+	evidence, err := report.EvidenceFiles(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

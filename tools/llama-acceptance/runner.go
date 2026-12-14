@@ -19,33 +19,13 @@ import (
 	"paracetamol/tools/internal/draftcheck"
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/guard"
+	"paracetamol/tools/llama-acceptance/internal/report"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
 	"paracetamol/tools/llama-acceptance/internal/transport"
 )
 
-type summary struct {
-	Control          string            `json:"diagnostic_control,omitempty"`
-	Diagnostic       bool              `json:"diagnostic,omitempty"`
-	Schema           string            `json:"schema"`
-	Route            string            `json:"speculative_route"`
-	Suite            string            `json:"suite"`
-	Model            string            `json:"model"`
-	StartedAt        string            `json:"started_at"`
-	FinishedAt       string            `json:"finished_at"`
-	Complete         bool              `json:"complete"`
-	Status           contract.Status   `json:"status"`
-	Fixtures         map[string]string `json:"fixtures"`
-	ToolSHA256       string            `json:"tool_sha256"`
-	Instance         string            `json:"gateway_instance"`
-	Inventory        string            `json:"gateway_inventory"`
-	Backend          backendEvidence   `json:"backend"`
-	GraderImage      string            `json:"grader_image,omitempty"`
-	PrefillTolerance float64           `json:"prefill_regression_percent"`
-	PerfTolerance    float64           `json:"perf_regression_percent"`
-	Evidence         map[string]string `json:"evidence_sha256,omitempty"`
-	Cases            []contract.Result `json:"cases"`
-	Error            string            `json:"error,omitempty"`
-}
+type summary = report.Summary
 
 func runGatewayChecks(ctx context.Context, operation string, opts runOptions, stdout io.Writer) (returnedErr error) {
 	fixtures, err := fixtureManifest()
@@ -96,12 +76,24 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 		if info := client.Info(); info.InstanceID != backend.GatewayInstance || info.InventoryFingerprint != status.InventoryFingerprint {
 			return fmt.Errorf("gateway identity or inventory changed during preflight")
 		}
-		_, stopKernel, err := startKernelGuard(ctx, "")
+		_, stopKernel, err := guard.StartKernel(ctx, "")
 		if err != nil {
 			return err
 		}
 		if err := stopKernel(); err != nil {
 			return err
+		}
+		if opts.jsonOutput {
+			tool, err := checkerSHA256()
+			if err != nil {
+				return err
+			}
+			observed := summary{Schema: contract.Version, Route: routeForModel(opts.model), Model: opts.model, ToolSHA256: tool, Fixtures: fixtures, Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend}
+			receipt, err := report.PreflightFor(observed)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(stdout).Encode(receipt)
 		}
 		fmt.Fprintf(stdout, "PASS  tracked fixtures, gateway policy, local receipts, exact backend image and runtime\nModel  %s\nImage  %s\nNo inference run and no output created.\n", opts.model, backend.ImageID)
 		return nil
@@ -113,15 +105,17 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	if err != nil {
 		return err
 	}
-	executable, err := os.Executable()
+	tool, err := checkerSHA256()
 	if err != nil {
 		return err
 	}
-	toolBytes, err := os.ReadFile(executable)
-	if err != nil {
-		return err
+	record := summary{
+		Schema: contract.Version, Route: routeForModel(opts.model), Suite: opts.suite, Model: opts.model,
+		StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures,
+		ToolSHA256: tool, Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend,
+		GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue || opts.suite == "perf-smoke" || opts.suite == "prefill-32k",
+		Cases: []contract.Result{},
 	}
-	record := summary{Schema: contract.Version, Route: routeForModel(opts.model), Suite: opts.suite, Model: opts.model, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Status: contract.Blocked, Fixtures: fixtures, ToolSHA256: hashBytes(toolBytes), Instance: status.InstanceID, Inventory: status.InventoryFingerprint, Backend: backend, GraderImage: opts.graderImage, Diagnostic: opts.diagnosticContinue || opts.suite == "perf-smoke", Cases: []contract.Result{}}
 	record.PrefillTolerance = opts.prefillTolerance
 	record.PerfTolerance = opts.perfTolerance
 	record.Control = opts.control
@@ -138,7 +132,7 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 			record.Complete = false
 			record.Error = returnedErr.Error()
 		}
-		files, err := evidenceFiles(dir)
+		files, err := report.EvidenceFiles(dir)
 		if err != nil {
 			record.Status, record.Complete = contract.Blocked, false
 			returnedErr = errors.Join(returnedErr, err)
@@ -165,12 +159,12 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	if info := client.Info(); info.InstanceID != backend.GatewayInstance || info.InventoryFingerprint != status.InventoryFingerprint {
 		return fmt.Errorf("gateway identity or inventory changed during acceptance setup")
 	}
-	ctx, stopKernel, err := startKernelGuard(ctx, dir)
+	ctx, stopKernel, err := guard.StartKernel(ctx, dir)
 	if err != nil {
 		return err
 	}
 	defer func() { returnedErr = errors.Join(returnedErr, stopKernel()) }()
-	ctx, stopGuard := memoryGuard(ctx, 8<<30)
+	ctx, stopGuard := guard.Memory(ctx, 8<<30)
 	defer stopGuard()
 	calls := newResultCalls(ctx, checkedRouteCall(routeForModel(opts.model), client.Call), stdout)
 	call := calls.call
@@ -235,6 +229,9 @@ func runGatewayChecks(ctx context.Context, operation string, opts runOptions, st
 	}
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
+	}
+	if opts.suite == "prefill-32k" {
+		appendResults(scenarios.Prefill32K(ctx, options, call))
 	}
 	if opts.suite == "prefill" || opts.suite == "all" {
 		appendResults(scenarios.Prefill(ctx, options, call))
@@ -538,56 +535,6 @@ func transportErrorKind(err error) string {
 	return best
 }
 
-func memoryGuard(parent context.Context, minimum int64) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancelCause(parent)
-	available, err := availableMemory()
-	if err != nil || available < minimum {
-		if err != nil {
-			cancel(fmt.Errorf("memory guard cannot observe available RAM: %w", err))
-		} else {
-			cancel(fmt.Errorf("memory guard stopped acceptance below %d available bytes", minimum))
-		}
-		return ctx, func() { cancel(context.Canceled) }
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			available, err := availableMemory()
-			if err != nil || available < minimum {
-				if err != nil {
-					cancel(fmt.Errorf("memory guard cannot observe available RAM: %w", err))
-				} else {
-					cancel(fmt.Errorf("memory guard stopped acceptance below %d available bytes", minimum))
-				}
-				return
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
-	}()
-	return ctx, func() { cancel(context.Canceled); <-done }
-}
-
-func availableMemory() (int64, error) {
-	raw, err := os.ReadFile("/proc/meminfo")
-	if err != nil {
-		return 0, err
-	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		var kib int64
-		if _, err := fmt.Sscanf(line, "MemAvailable: %d kB", &kib); err == nil && kib > 0 {
-			return kib * 1024, nil
-		}
-	}
-	return 0, fmt.Errorf("host available-memory observation unavailable")
-}
-
 // Validate every completed report before scenario-specific oracles. A tiny
 // completion may accept no drafts; dedicated generation/perf probes require
 // positive execution separately. Transport owns correlation and cancellation.
@@ -605,4 +552,16 @@ func checkedRouteCall(route string, call contract.Call) contract.Call {
 		}
 		return response, err
 	}
+}
+
+func checkerSHA256() (string, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	raw, err := os.ReadFile(executable)
+	if err != nil {
+		return "", err
+	}
+	return hashBytes(raw), nil
 }

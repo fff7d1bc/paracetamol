@@ -25,36 +25,13 @@ import (
 	"paracetamol/internal/identity"
 	"paracetamol/internal/platform"
 	"paracetamol/internal/podman"
+	"paracetamol/tools/llama-acceptance/internal/report"
 )
 
 var fullID = regexp.MustCompile(`^(sha256:)?[0-9a-f]{64}$`)
 var sourceID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-type backendEvidence struct {
-	Trace           string            `json:"diagnostic_trace,omitempty"`
-	GatewayInstance string            `json:"gateway_instance"`
-	BootSession     string            `json:"boot_session_sha256"`
-	Control         string            `json:"diagnostic_control,omitempty"`
-	ContainerID     string            `json:"container_id"`
-	ImageID         string            `json:"image_id"`
-	Source          string            `json:"upstream_commit"`
-	SourceTree      string            `json:"patched_source_tree"`
-	Patches         string            `json:"patches"`
-	ROCm            string            `json:"rocm"`
-	NativeURL       string            `json:"private_native_url"`
-	Arguments       []string          `json:"native_arguments"`
-	Policy          map[string]string `json:"native_policy"`
-	Artifacts       map[string]string `json:"artifact_sha256"`
-	Template        string            `json:"template_sha256"`
-	Kernel          string            `json:"kernel,omitempty"`
-	Firmware        string            `json:"firmware_profile,omitempty"`
-	CPUProfile      string            `json:"cpu_epp,omitempty"`
-	Profile         string            `json:"profile"`
-	RenderNodes     []string          `json:"render_nodes"`
-	Sampling        map[string]any    `json:"sampling_policy"`
-	Environment     map[string]string `json:"native_environment"`
-	MemoryGuard     int64             `json:"minimum_available_memory_bytes"`
-}
+type backendEvidence = report.Backend
 
 type inspectedContainer struct {
 	ID            string `json:"Id"`

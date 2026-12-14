@@ -456,6 +456,17 @@ MODEL=unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl
 
 `preflight` is read-only: no inference, model loading, output creation or
 grading execution. Its prerequisite is an already-loaded native child.
+`preflight --json` emits a `paracetamol.llama-acceptance.preflight.v1`
+receipt binding the live instance and backend to the checker, selected
+model and source. Its match digest covers the fields shared across arms,
+including fixtures, runtime arguments except the ephemeral port, artifacts,
+sampling, inventory, boot and host policy. `compare --json` uses the ordinary
+comparator and emits `paracetamol.llama-acceptance.comparison.v1` with
+`status`, `messages` and a `noisy` indicator for timing variability on a
+REVIEW. Both options write one JSON object to stdout on a valid observation.
+Keep checking exit status. A non-PASS comparison exits 2 and a setup or
+evidence error may have no JSON output. Default output stays human-readable.
+
 `check` needs a fresh output directory below checkout `build/`; it refuses
 reuse. The default suite is only `short`, and the default model is the
 `-dflash2` identity, so spell both explicitly in acceptance commands.
@@ -475,6 +486,7 @@ Neither the checker nor comparison owns that transition.
 | `coding` | CPU grader self-test and original Go/Python generated-code cases with the predeclared attempt policy below. |
 | `history` | Measured near-limit distributed retrieval, exact repeat, isolated edit and true appends preserving reasoning. |
 | `prefill` | Measured cold 32K prefill and a versioned multi-slot conditioning sequence followed by cold 16K work. |
+| `prefill-32k` | Diagnostic only. Runs exactly the ordinary slot initialization, cold 32K retrieval and measurement. Takes no timing tolerance. Omit it when running `prefill`, which already includes this prefix. |
 | `perf` | One cold 128K prompt and a 64-token decode through the ordinary gateway; pp/s, decode tok/s and draft counters; absolute floors 500 pp/s and 5 tok/s. |
 | `perf-smoke` | Diagnostic Tier 0 variant of `perf` with an 8-token decode; it never qualifies an upgrade. |
 | `all` | The five functional families `short`, `lifecycle`, `coding`, `history` and `prefill`, stopping further work after a deterministic failure. `xhigh` is an independent screen; `perf` is a separate timing gate. |
@@ -584,8 +596,8 @@ coverage. The fixture manifest includes `perf.go` and `xhigh.go`. Version 5
 added the 128K `perf`/`perf-smoke` suites, `perf_regression_percent` and the
 relative/absolute performance checks. Version 4 adds the explicit
 non-qualifying diagnostic binding: a run created with
-`--diagnostic-continue` records `diagnostic: true`, and the comparator refuses
-it. Version 3 binds the backend to the live gateway instance; version 2
+`--diagnostic-continue`, `perf-smoke` or `prefill-32k` records `diagnostic: true`,
+and the comparator refuses it. Version 3 binds the backend to the live gateway instance; version 2
 separated lifecycle coverage from history and made both mandatory in `all`.
 Earlier v1-v5 results remain historical evidence; do not edit their schema or
 treat them as complete v6 coverage. The current comparator rejects them. Freeze

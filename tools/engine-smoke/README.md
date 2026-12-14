@@ -127,6 +127,17 @@ There is no unobservable-counter bypass.
 - `sandbox/solution.go`, `harness.go`, `go.mod`, `sandbox.json` when the coding
   case ran, so a rejection can be inspected without re-running inference.
 
+The shared Go types for `result.json` are in `tools/internal/smokereport`.
+Failed cases can include a `failure` field. The value `answer` means the request
+was correlated successfully and an explicit answer/code oracle rejected it,
+including a generated-token ceiling. `infrastructure` covers timeouts,
+interruption, grading setup or confinement problems, invalid transport or
+report evidence, missing observability, and uncertain failures. Passed and
+skipped cases omit this field. Older v2 reports may lack it. Treat an absent
+or unknown value as unclassified. The field does
+not change the first-attempt failure or authorize retries. Stop further model
+requests on infrastructure failures.
+
 The screen never starts, stops, installs, or verifies a backend or content. It
 is a manual pre-acceptance step; `tools/llama-acceptance` remains the quality
 gate.

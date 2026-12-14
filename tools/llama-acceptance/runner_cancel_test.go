@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/guard"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
 	"paracetamol/tools/llama-acceptance/internal/transport"
 )
@@ -23,7 +24,7 @@ func TestShortParentInterruptionsRemainBlocked(t *testing.T) {
 				ctx := context.Context(parent)
 				if cause == "memory" {
 					var stop context.CancelFunc
-					ctx, stop = memoryGuard(parent, math.MaxInt64)
+					ctx, stop = guard.Memory(parent, math.MaxInt64)
 					defer stop()
 					if ctx.Err() == nil || !strings.Contains(context.Cause(ctx).Error(), "memory guard") {
 						t.Fatalf("memory guard did not cancel: %v", context.Cause(ctx))
@@ -31,7 +32,7 @@ func TestShortParentInterruptionsRemainBlocked(t *testing.T) {
 				}
 				calls := newResultCalls(ctx, func(callCtx context.Context, _ string, _ map[string]any) (contract.Response, error) {
 					if cause == "kernel" {
-						cancel(kernelBlocked("gpu-reset"))
+						cancel(guard.KernelBlocked("gpu-reset"))
 					} else if cause == "user" {
 						cancel(context.Canceled)
 					}

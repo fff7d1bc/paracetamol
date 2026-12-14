@@ -34,13 +34,14 @@ type toolCall struct {
 }
 
 type chatReply struct {
-	Finish    string
-	Content   string
-	Message   json.RawMessage
-	ToolCalls []toolCall
-	RequestID string
-	Headers   http.Header
-	Raw       []byte
+	invalidContent bool
+	Finish         string
+	Content        string
+	Message        json.RawMessage
+	ToolCalls      []toolCall
+	RequestID      string
+	Headers        http.Header
+	Raw            []byte
 }
 
 type streamReply struct {
@@ -206,6 +207,8 @@ func (c *client) chat(ctx context.Context, body map[string]any) (chatReply, erro
 	reply.Finish = choice.FinishReason
 	if text, ok := decodeContent(choice.Message.Content); ok {
 		reply.Content = text
+	} else if len(choice.Message.Content) > 0 && string(choice.Message.Content) != "null" {
+		reply.invalidContent = true
 	}
 	for _, call := range choice.Message.ToolCalls {
 		reply.ToolCalls = append(reply.ToolCalls, toolCall{ID: call.ID, Name: call.Function.Name, Arguments: call.Function.Arguments})
@@ -302,6 +305,8 @@ func (c *client) stream(ctx context.Context, body map[string]any) (streamReply, 
 			}
 			if text, ok := decodeContent(choice.Delta.Content); ok {
 				reply.Content += text
+			} else if len(choice.Delta.Content) > 0 && string(choice.Delta.Content) != "null" {
+				reply.Problems = append(reply.Problems, "SSE content is neither text nor null")
 			}
 		}
 	}

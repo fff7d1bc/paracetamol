@@ -16,6 +16,7 @@ import (
 
 	"paracetamol/internal/gateway"
 	"paracetamol/tools/internal/draftcheck"
+	"paracetamol/tools/internal/smokereport"
 )
 
 const (
@@ -23,7 +24,7 @@ const (
 	routeDFlash2 = "dflash2"
 	routeOff     = "off"
 
-	resultSchema = "paracetamol.engine-smoke.v2"
+	resultSchema = smokereport.Schema
 )
 
 type options struct {
@@ -47,37 +48,9 @@ type caseDefinition struct {
 	run     func(context.Context, *suite) error
 }
 
-type caseResult struct {
-	Name       string   `json:"name"`
-	Status     string   `json:"status"`
-	Detail     string   `json:"detail,omitempty"`
-	Duration   float64  `json:"duration_seconds"`
-	RequestIDs []string `json:"request_ids,omitempty"`
-}
-
-type speculationResult struct {
-	Status   string `json:"status"`
-	Detail   string `json:"detail,omitempty"`
-	Requests int    `json:"requests"`
-	Drafted  int64  `json:"draft_tokens"`
-	Accepted int64  `json:"draft_accepted_tokens"`
-}
-
-type suiteReport struct {
-	Schema      string            `json:"schema"`
-	Tool        string            `json:"tool"`
-	Gateway     string            `json:"gateway"`
-	Model       string            `json:"model"`
-	Route       string            `json:"route"`
-	Effort      string            `json:"effort"`
-	Instance    string            `json:"instance_id"`
-	Inventory   string            `json:"inventory_fingerprint"`
-	Status      string            `json:"status"`
-	StartedAt   string            `json:"started_at"`
-	Duration    float64           `json:"duration_seconds"`
-	Cases       []caseResult      `json:"cases"`
-	Speculation speculationResult `json:"speculation"`
-}
+type caseResult = smokereport.Case
+type speculationResult = smokereport.Speculation
+type suiteReport smokereport.Report
 
 func (r suiteReport) statusLabel() string {
 	if r.Status == "pass" {
@@ -194,7 +167,11 @@ func (s *suite) execute(ctx context.Context, stderr io.Writer) (suiteReport, err
 	summary.Instance, summary.Inventory = s.client.instance, s.client.inventory
 	summary.Duration = time.Since(started).Seconds()
 	summary.Cases = append([]caseResult(nil), s.results...)
-	summary.Cases = append(summary.Cases, caseResult{Name: "speculation", Status: summary.Speculation.Status, Detail: summary.Speculation.Detail})
+	speculation := caseResult{Name: "speculation", Status: summary.Speculation.Status, Detail: summary.Speculation.Detail}
+	if speculation.Status != "verified" && speculation.Status != "skipped" {
+		speculation.Failure = "infrastructure"
+	}
+	summary.Cases = append(summary.Cases, speculation)
 	if err := s.writeEvidence(summary); err != nil {
 		return summary, err
 	}
@@ -209,6 +186,7 @@ func (s *suite) warm(parent context.Context) (caseResult, error) {
 	ctx, cancel := context.WithTimeout(parent, s.options.warmup)
 	defer cancel()
 	before := len(s.requests)
+	beforeReports := len(s.reports)
 	reply, err := s.chat(ctx, "warmup", map[string]any{
 		"model":            s.options.model,
 		"messages":         []map[string]string{{"role": "user", "content": "Reply with exactly: OK"}},
@@ -230,6 +208,7 @@ func (s *suite) warm(parent context.Context) (caseResult, error) {
 		outcome.Status = "fail"
 		outcome.Detail = "warmup request failed: " + err.Error()
 	}
+	outcome.Failure = caseFailure(ctx, err, len(s.reports) > beforeReports)
 	return outcome, errors.New(outcome.Detail)
 }
 
@@ -238,6 +217,7 @@ func (s *suite) runCase(ctx context.Context, definition caseDefinition) (caseRes
 	caseCtx, cancel := context.WithTimeout(ctx, definition.budget)
 	defer cancel()
 	before := len(s.requests)
+	beforeReports := len(s.reports)
 	err := definition.run(caseCtx, s)
 	outcome := caseResult{
 		Name: definition.name, Status: "pass", Duration: time.Since(began).Seconds(),
@@ -246,14 +226,17 @@ func (s *suite) runCase(ctx context.Context, definition caseDefinition) (caseRes
 	switch {
 	case errors.Is(caseCtx.Err(), context.DeadlineExceeded):
 		outcome.Status = "fail"
+		outcome.Failure = "infrastructure"
 		outcome.Detail = fmt.Sprintf("exceeded the %s case budget", definition.budget)
 		return outcome, errors.New(outcome.Detail)
 	case errors.Is(caseCtx.Err(), context.Canceled):
 		outcome.Status = "fail"
+		outcome.Failure = "infrastructure"
 		outcome.Detail = "suite interrupted"
 		return outcome, errors.New(outcome.Detail)
 	case err != nil:
 		outcome.Status = "fail"
+		outcome.Failure = caseFailure(caseCtx, err, len(s.reports) > beforeReports)
 		outcome.Detail = err.Error()
 		return outcome, err
 	}
@@ -289,6 +272,9 @@ func (s *suite) chat(ctx context.Context, caseName string, body map[string]any) 
 	err = errors.Join(err, s.record(caseName, chatPath, body, string(reply.Raw), reply.RequestID, reply.Headers))
 	if err == nil {
 		err = s.validateEvidence(ctx, caseName, body, reply.Headers, reply.Finish, false)
+	}
+	if err == nil && reply.invalidContent {
+		err = fmt.Errorf("completion content is neither text nor null")
 	}
 	return reply, err
 }
@@ -388,13 +374,13 @@ func (s *suite) checkSpeculation(_ context.Context) speculationResult {
 
 func exactReply(reply chatReply, want string) error {
 	if reply.Finish != "stop" {
-		return fmt.Errorf("finish_reason %q, want stop", reply.Finish)
+		return finishErrorf(reply.Finish, "finish_reason %q, want stop", reply.Finish)
 	}
 	if len(reply.ToolCalls) != 0 {
-		return fmt.Errorf("returned %d tool calls, want none", len(reply.ToolCalls))
+		return answerErrorf("returned %d tool calls, want none", len(reply.ToolCalls))
 	}
 	if got := strings.TrimSpace(reply.Content); got != want {
-		return fmt.Errorf("literal mismatch: got %q want %q", clip(got, 160), want)
+		return answerErrorf("literal mismatch: got %q want %q", clip(got, 160), want)
 	}
 	return nil
 }
@@ -486,10 +472,10 @@ func runRetrieval(ctx context.Context, s *suite) error {
 		return err
 	}
 	if reply.Finish != "stop" {
-		return fmt.Errorf("finish_reason %q, want stop", reply.Finish)
+		return finishErrorf(reply.Finish, "finish_reason %q, want stop", reply.Finish)
 	}
 	if got := strings.TrimSpace(reply.Content); got != want {
-		return fmt.Errorf("retrieval mismatch: got %q want %q", clip(got, 120), want)
+		return answerErrorf("retrieval mismatch: got %q want %q", clip(got, 120), want)
 	}
 	return nil
 }
@@ -506,13 +492,13 @@ func runLiteral(ctx context.Context, s *suite) error {
 		return err
 	}
 	if len(reply.ToolCalls) != 0 {
-		return fmt.Errorf("literal case returned %d tool calls, want none", len(reply.ToolCalls))
+		return answerErrorf("literal case returned %d tool calls, want none", len(reply.ToolCalls))
 	}
 	if reply.Finish != "stop" {
-		return fmt.Errorf("finish_reason %q, want stop", reply.Finish)
+		return finishErrorf(reply.Finish, "finish_reason %q, want stop", reply.Finish)
 	}
 	if got := strings.TrimSpace(reply.Content); got != literalWant() {
-		return fmt.Errorf("literal mismatch: got %q want %q", clip(got, 160), literalWant())
+		return answerErrorf("literal mismatch: got %q want %q", clip(got, 160), literalWant())
 	}
 	return nil
 }
@@ -533,21 +519,21 @@ func runToolOnce(ctx context.Context, s *suite) error {
 		return err
 	}
 	if first.Finish != "tool_calls" {
-		return fmt.Errorf("first turn finish_reason %q, want tool_calls", first.Finish)
+		return finishErrorf(first.Finish, "first turn finish_reason %q, want tool_calls", first.Finish)
 	}
 	if len(first.ToolCalls) != 1 {
-		return fmt.Errorf("first turn returned %d tool calls, want exactly 1", len(first.ToolCalls))
+		return answerErrorf("first turn returned %d tool calls, want exactly 1", len(first.ToolCalls))
 	}
 	call := first.ToolCalls[0]
 	if call.Name != toolFunction || call.ID == "" {
-		return fmt.Errorf("first turn called %q with id %q, want one %s call carrying an id", call.Name, call.ID, toolFunction)
+		return answerErrorf("first turn called %q with id %q, want one %s call carrying an id", call.Name, call.ID, toolFunction)
 	}
 	var arguments map[string]any
 	if err := json.Unmarshal([]byte(call.Arguments), &arguments); err != nil {
-		return fmt.Errorf("tool arguments are not a JSON object: %w", err)
+		return answerErrorf("tool arguments are not a JSON object: %w", err)
 	}
 	if path, ok := arguments["path"].(string); !ok || strings.TrimSpace(path) == "" {
-		return fmt.Errorf("tool arguments carry no path string")
+		return answerErrorf("tool arguments carry no path string")
 	}
 	second, err := s.chat(ctx, "tool-once", map[string]any{
 		"model":            s.options.model,
@@ -562,13 +548,13 @@ func runToolOnce(ctx context.Context, s *suite) error {
 		return err
 	}
 	if len(second.ToolCalls) != 0 {
-		return fmt.Errorf("second turn returned %d tool calls, want none", len(second.ToolCalls))
+		return answerErrorf("second turn returned %d tool calls, want none", len(second.ToolCalls))
 	}
 	if second.Finish != "stop" {
-		return fmt.Errorf("second turn finish_reason %q, want stop", second.Finish)
+		return finishErrorf(second.Finish, "second turn finish_reason %q, want stop", second.Finish)
 	}
 	if got := strings.TrimSpace(second.Content); got != toolValue {
-		return fmt.Errorf("second turn content %q, want exactly %q", clip(got, 160), toolValue)
+		return answerErrorf("second turn content %q, want exactly %q", clip(got, 160), toolValue)
 	}
 	return nil
 }
@@ -597,10 +583,10 @@ func runStream(ctx context.Context, s *suite) error {
 		return fmt.Errorf("stream ended without [DONE]")
 	}
 	if reply.Finish != "stop" {
-		return fmt.Errorf("stream finish_reason %q, want stop", reply.Finish)
+		return finishErrorf(reply.Finish, "stream finish_reason %q, want stop", reply.Finish)
 	}
 	if got := strings.TrimSpace(reply.Content); got != streamValue {
-		return fmt.Errorf("stream content %q, want exactly %q", clip(got, 160), streamValue)
+		return answerErrorf("stream content %q, want exactly %q", clip(got, 160), streamValue)
 	}
 	return nil
 }
@@ -617,21 +603,45 @@ func runCoding(ctx context.Context, s *suite) error {
 		return err
 	}
 	if reply.Finish != "stop" {
-		return fmt.Errorf("coding finish_reason %q, want stop", reply.Finish)
+		return finishErrorf(reply.Finish, "coding finish_reason %q, want stop", reply.Finish)
 	}
 	if len(reply.ToolCalls) != 0 {
-		return fmt.Errorf("coding returned unexpected tool calls")
+		return answerErrorf("coding returned unexpected tool calls")
 	}
 	code, err := extractSolution(reply.Content)
 	if err != nil {
-		return err
+		return answerError{err}
 	}
 	result, err := s.grade(ctx, gradeOptions{Podman: s.options.podman, Image: s.options.graderImage, Dir: s.dir}, code)
 	if err != nil {
 		return err
 	}
 	if !result.Passed {
+		if result.Failure == "answer" {
+			return answerError{errors.New(result.Detail)}
+		}
 		return errors.New(result.Detail)
 	}
 	return nil
+}
+
+// Only explicit oracles tag answer failures. Observability, transport, deadline
+// and unknown errors stay infrastructure so an orchestrator stops requesting.
+type answerError struct{ error }
+
+func answerErrorf(format string, args ...any) error { return answerError{fmt.Errorf(format, args...)} }
+func caseFailure(ctx context.Context, err error, correlated bool) string {
+	_, answer := err.(answerError)
+	if ctx.Err() == nil && correlated && answer {
+		return "answer"
+	}
+	return "infrastructure"
+}
+
+func finishErrorf(finish, format string, args ...any) error {
+	err := fmt.Errorf(format, args...)
+	if finish == "stop" || finish == "length" || finish == "tool_calls" {
+		return answerError{err}
+	}
+	return err
 }

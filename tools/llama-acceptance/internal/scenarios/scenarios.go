@@ -105,12 +105,15 @@ func replay() (map[string]any, error) {
 	return request, err
 }
 
+// ExactAnswerMiss is the v6 case detail eligible for a literal answer digest.
+const ExactAnswerMiss = "exact answer oracle rejected response"
+
 func exact(response contract.Response, expected string) error {
 	if response.Finish != "stop" {
 		return fmt.Errorf("expected natural stop, got %q", response.Finish)
 	}
 	if len(response.Tools) != 0 || strings.TrimSpace(response.Text) != expected {
-		return fmt.Errorf("exact answer oracle rejected response")
+		return fmt.Errorf(ExactAnswerMiss)
 	}
 	return nil
 }
@@ -439,6 +442,16 @@ func History(ctx context.Context, opts contract.Options, call contract.Call) []c
 }
 
 func Prefill(ctx context.Context, opts contract.Options, call contract.Call) []contract.Result {
+	return prefill(ctx, opts, call, true)
+}
+
+// Prefill32K runs the exact ordinary prefill prefix without the conditioned
+// extension. Its caller records it as diagnostic rather than full acceptance.
+func Prefill32K(ctx context.Context, opts contract.Options, call contract.Call) []contract.Result {
+	return prefill(ctx, opts, call, false)
+}
+
+func prefill(ctx context.Context, opts contract.Options, call contract.Call, conditioned bool) []contract.Result {
 	results := initializeSlots(ctx, opts, call, "prefill-slot-init")
 	if contract.Worst(results) != contract.Pass {
 		return results
@@ -456,5 +469,8 @@ func Prefill(ctx context.Context, opts contract.Options, call contract.Call) []c
 		measurement.Measurements = map[string]float64{"prompt_tokens": float64(*r.BackendTimings.PromptTokens), "prompt_ms": *r.BackendTimings.PromptMilliseconds, "prompt_tokens_per_second": float64(*r.BackendTimings.PromptTokens) * 1000 / *r.BackendTimings.PromptMilliseconds}
 	}
 	results = append(results, measurement)
+	if !conditioned {
+		return results
+	}
 	return append(results, conditionedPrefill(ctx, opts, call)...)
 }

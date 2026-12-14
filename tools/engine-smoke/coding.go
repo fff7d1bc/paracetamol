@@ -22,6 +22,8 @@ const (
 	sandboxMountPath = "/src"
 )
 
+var oracleFailure = regexp.MustCompile(`^case [0-9]+ `)
+
 var imageIDPattern = regexp.MustCompile(`^(sha256:)?[0-9a-f]{64}$`)
 
 type gradeOptions struct {
@@ -31,8 +33,9 @@ type gradeOptions struct {
 }
 
 type gradeResult struct {
-	Passed bool
-	Detail string
+	Passed  bool
+	Detail  string
+	Failure string
 }
 
 type sandboxExecutor func(ctx context.Context, args []string) (stdout, stderr []byte, err error)
@@ -82,6 +85,18 @@ func gradeSolutionWith(ctx context.Context, options gradeOptions, code string, e
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		return gradeResult{}, fmt.Errorf("grading sandbox exceeded %s", sandboxBudget)
 	}
+	if runCtx.Err() != nil {
+		return gradeResult{}, fmt.Errorf("grading sandbox interrupted: %w", runCtx.Err())
+	}
+	var exit interface{ ExitCode() int }
+	if errors.As(runErr, &exit) && (exit.ExitCode() == 125 || exit.ExitCode() == 126 || exit.ExitCode() == 127) {
+		return gradeResult{}, fmt.Errorf("grading sandbox setup failed: %w: %s", runErr, clip(string(stderr), 400))
+	}
+	var executable *exec.Error
+	var path *os.PathError
+	if errors.As(runErr, &executable) || errors.As(runErr, &path) {
+		return gradeResult{}, fmt.Errorf("cannot launch grading sandbox: %w", runErr)
+	}
 	detail := strings.TrimSpace(string(stdout))
 	if detail == "" {
 		detail = strings.TrimSpace(string(stderr))
@@ -91,7 +106,16 @@ func gradeSolutionWith(ctx context.Context, options gradeOptions, code string, e
 		if runErr != nil && looksLikeCompileFailure(string(stderr)) {
 			reason = "generated code does not compile"
 		}
-		return gradeResult{Passed: false, Detail: reason + ": " + clip(detail, 400)}, nil
+		failure := "infrastructure"
+		// Missing output or an unrecognized executor failure cannot prove bad
+		// generated code. Keep the existing grade detail while classifying it.
+		if looksLikeCompileFailure(string(stderr)) || oracleFailure.Match(stdout) || strings.Contains(string(stderr), "panic: runtime error:") {
+			failure = "answer"
+		}
+		if failure == "infrastructure" && runErr != nil {
+			return gradeResult{}, fmt.Errorf("grading sandbox failed without a confirmed candidate verdict: %w: %s", runErr, clip(detail, 400))
+		}
+		return gradeResult{Passed: false, Detail: reason + ": " + clip(detail, 400), Failure: failure}, nil
 	}
 	if runErr != nil {
 		return gradeResult{}, fmt.Errorf("grading sandbox failed after the oracle passed: %w", runErr)
