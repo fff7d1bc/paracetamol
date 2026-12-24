@@ -521,6 +521,37 @@ func TestLlamaEntrypointNgramFirstChain(t *testing.T) {
 	}
 }
 
+func TestLlamaEntrypointPromptHints(t *testing.T) {
+	router := func(model string) string {
+		return fmt.Sprintf("version = 1\n\n[fixture]\nmodel = %s\nc = 4096\n", model)
+	}
+	for _, tc := range []struct {
+		name   string
+		mode   string
+		preset func(string) string
+	}{
+		{"direct", "server", nil},
+		{"router", "server", router},
+		{"cli", "cli", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151",
+				[]string{"PARACETAMOL_LLAMA_MODE=" + tc.mode}, tc.preset)
+			if err != nil {
+				t.Fatalf("entrypoint failed: %v\n%s", err, output)
+			}
+			const flag = "ARG=<--prompt-hints>\n"
+			if tc.mode == "server" {
+				if strings.Count(output, flag) != 1 || !strings.Contains(output, flag+"ARG=<off>\n") {
+					t.Fatalf("server should preserve the tool follow-up prefix: %s", output)
+				}
+			} else if strings.Contains(output, flag) {
+				t.Fatalf("server-only option reached the CLI: %s", output)
+			}
+		})
+	}
+}
+
 func TestLlamaEntrypointReviewedChatTemplatePolicy(t *testing.T) {
 	output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", []string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=qwen3.8"}, nil)
 	if err != nil {

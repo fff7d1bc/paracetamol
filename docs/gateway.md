@@ -377,6 +377,10 @@ the backend's own slots. During startup, requests wait in a bounded FIFO queue
 until the backend passes its readiness check. The gateway fills
 missing sampling fields only for models with a reviewed catalog policy, as
 described below. Messages, tools, and unknown fields retain their values.
+The [managed server](guides/applications.md#models-presets-and-request-settings)
+leaves automatic tool-choice hints off by default. An explicit
+`prompt_hints` value on Chat Completions passes through to llama.cpp.
+
 SSE responses stream without aggregation. After a successful upstream SSE
 response begins, the gateway adds a content-free comment every 15 seconds at
 an event boundary. These keepalives exceed one byte per second on average so

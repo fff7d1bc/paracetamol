@@ -490,6 +490,9 @@ fi
 printf '\n'
 
 if [[ "$mode" == server ]]; then
+    # A tool_choice change after a tool call must not rewrite the earlier
+    # user message and invalidate its reusable prompt prefix.
+    server_args=(--prompt-hints off --host "$listen" --port "$port")
     if [[ "$router" == 1 ]]; then
         verify_chat_templates
         router_preset=/tmp/paracetamol-models.ini
@@ -676,8 +679,7 @@ if [[ "$mode" == server ]]; then
                 '
         } | llama_server_slot_ini "$slots" > "$router_preset"
         exec llama-server \
-            --host "$listen" \
-            --port "$port" \
+            "${server_args[@]}" \
             --models-preset "$router_preset" \
             --models-max "$models_max" \
             "$@"
@@ -691,8 +693,7 @@ if [[ "$mode" == server ]]; then
     mapfile -t server_slot_args <<< "$slot_arguments"
     exec llama-server \
         --offline \
-        --host "$listen" \
-        --port "$port" \
+        "${server_args[@]}" \
         --model "$model" \
         "${profile_args[@]}" \
         "${model_policy_args[@]}" \

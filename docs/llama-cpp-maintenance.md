@@ -57,7 +57,7 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
-The `38eff130-r101` source candidate uses the same ROCm 10.2.0 runtime
+The `38eff130-r102` source candidate uses the same ROCm 10.2.0 runtime
 and model catalog. Compare both arms on the current boot before attributing
 any drift. Use the [early compile check](../tools/llama-acceptance/compile-check.md)
 for the split backend tests, both QSA kernels and the dispatch and private
@@ -67,6 +67,13 @@ The [PLE graph test](testing-and-release.md#fast-flash-next-state-screen)
 checks that the managed F32 path preserves the small-batch reduction order
 after the r100 Flash-Next coding failure. Keep the 2,048-token xhigh
 coding limit and the independent sandbox unchanged.
+
+Keep the server default `--prompt-hints off` on direct and routed launches.
+[Upstream #33394](https://github.com/ggml-org/llama.cpp/commit/2bd161d32aa96d469a4ed7d2ad096bde934d1765)
+can append tool-choice instructions to the last user message on a
+follow-up. Check the rendered prompt and cached prefix when changing
+that policy. Replay the full ordered Qwen4 MTP smoke on a fresh gateway.
+Sending the coding request first missed the r101 failure.
 
 The current bounded Strix Halo deployment is `0bc838c7-r98` on ROCm
 10.2.0. Use the [r98 refresh record](research/llama-cpp-refresh-2026-12-12.md)
