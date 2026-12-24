@@ -1813,7 +1813,7 @@ index 154625b1e..5cd2b9239 100644
          ggml_tensor * build_inp_ple(
    const llama_memory_hybrid_idx_context * mctx_hyb);
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index ff3f59f9e..2add75b28 100644
+index ff3f59f9e..b1f1d496f 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
 @@ -420,11 +420,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
@@ -1941,7 +1941,7 @@ index ff3f59f9e..2add75b28 100644
      }
      ggml_tensor * rows = it->second;
  
-@@ -1875,11 +1929,21 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
+@@ -1875,11 +1929,26 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
      ggml_tensor * padded = build_conv_state_at(inp, inp ? inp->mctx->get_p_l(il) : nullptr,
              ggml_reshape_3d(ctx0, normalized, hc_dim, n_seq_tokens, n_seqs),
              hist, hc_dim, il);
@@ -1949,18 +1949,23 @@ index ff3f59f9e..2add75b28 100644
  
      ggml_tensor * w = model.layers[il].ple_conv1d;
  
-+    // The gfx1151 managed pipeline fuses the im2col chain and its history tail.
-+    // Keep that exact F32 reference graph for its eligible single-sequence shape;
-+    // every other shape retains upstream's direct depthwise-convolution policy.
 +    const char * qsa_graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
 +    const char * ple_conv = getenv("PARACETAMOL_QWEN4EXP_PLE_CONV");
-+    const bool pipeline_ple = qsa_graph && strcmp(qsa_graph, "1") == 0 &&
-+        (!ple_conv || strcmp(ple_conv, "0") != 0) && n_seqs == 1 &&
-+        kern == 4 && dil == 3 && n_seq_tokens >= 256 && hc_dim % 256 == 0 &&
++    const bool managed_ple = qsa_graph && strcmp(qsa_graph, "1") == 0 &&
++        kern == 4 && dil == 3 && hc_dim % 256 == 0 &&
 +        padded->type == GGML_TYPE_F32 && w->type == GGML_TYPE_F32;
++
++    // On gfx1151, HIP MMVF sums two pairs of taps through eight columns
++    // per sequence. Serial depthwise accumulation changes greedy decoding.
++    // Keep this order even when the separate bulk PLE fusion is disabled.
++    // Leave the one-token device placement probe on its original path.
++    const bool preserve_decode_order = managed_ple && !cparams.auto_fcdw && n_seq_tokens <= 8;
++    const bool pipeline_ple = managed_ple && n_seqs == 1 && n_seq_tokens >= 256 &&
++        (!ple_conv || strcmp(ple_conv, "0") != 0);
++
      ggml_tensor * conv_out;
 -    if (cparams.fused_conv_2d_dw) {
-+    if (cparams.fused_conv_2d_dw && !pipeline_ple) {
++    if (cparams.fused_conv_2d_dw && !preserve_decode_order && !pipeline_ple) {
          // each channel is an image of one row, so the direct depthwise conv does the whole convolution in one op
          ggml_tensor * img = ggml_reshape_4d(ctx0, padded, padded->ne[0], 1, hc_dim, n_seqs);
          ggml_tensor * knl = ggml_reshape_4d(ctx0, w, kern, 1, 1, hc_dim);

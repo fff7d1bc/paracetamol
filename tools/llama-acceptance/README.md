@@ -118,6 +118,10 @@ Alongside the production builder's CPU gates, the diagnostic build runs
 the masked attention CPU reference, the six-case recurrent reset oracle
 and its required scale-by-zero rejection. Logs stay in `/opt/probe`.
 
+The [Flash-Next probes](../../docs/testing-and-release.md#fast-flash-next-state-screen)
+include `test-qwen4exp-state --ple-graph`. Check the 14 managed PLE graph
+shapes with the bulk fusion enabled and disabled before gateway testing.
+
 Optional `--upstream-tests` additionally compiles upstream `test-backend-ops`,
 `test-llama-context` and the tracked `test-native-backend-ops` diagnostic runner.
 Upstream now splits `tests/test-backend-ops/` across nine translation units.

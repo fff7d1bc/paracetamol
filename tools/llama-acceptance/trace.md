@@ -8,9 +8,9 @@ device, capability, security relaxation, profiler installation or host change.
 The [recurrent reset oracle](README.md#numerical-case-manifest) is independent of this trace.
 
 The reviewed source is upstream `38eff1303a14f3a2e8fd0f8a3258622b5d633299`,
-patched tree `21cb407b15afc8e70b5398781ca5b053b877eae7`. The owning host file
+patched tree `5ed6f1af594838bc8ddfe8a065133d105fef5313`. The owning host file
 `src/models/qwen4exp.cpp` must hash to
-`5ece3243abbfe5e0bf90e546d8595ede190bfe492427d0d3633f142f907968cc` before
+`c0440c4f9d6157b5c04044c3038d8a9126dac2e653c6335add32c60a71c20b07` before
 either change. Refreshing these guards requires reviewing the matcher,
 physical layout and dispatch names, not automatically replacing hashes.
 At this source, the local selected-ID path bypasses upstream's Qwen4 row lists
