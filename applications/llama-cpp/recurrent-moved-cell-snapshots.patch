@@ -14,10 +14,10 @@ tests/llama-context/cases-rs.cpp; it needs LLAMA_BUILD_TESTS and the models
 of test-llama-archs.
 
 diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
-index 05c54f868..bbd65ed19 100644
+index b0ee81016..aa7c3044f 100644
 --- a/src/llama-graph.cpp
 +++ b/src/llama-graph.cpp
-@@ -563,9 +563,30 @@ void llm_graph_input_cls::set_input(const llama_ubatch * ubatch) {
+@@ -569,9 +569,30 @@ void llm_graph_input_cls::set_input(const llama_ubatch * ubatch) {
      }
  }
  
@@ -48,7 +48,7 @@ index 05c54f868..bbd65ed19 100644
      if (s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(s_copy->buffer));
          int32_t * data = (int32_t *) s_copy->data;
-@@ -1316,6 +1337,8 @@ void llm_graph_input_mem_hybrid::set_input(const llama_ubatch * ubatch) {
+@@ -1322,6 +1343,8 @@ void llm_graph_input_mem_hybrid::set_input(const llama_ubatch * ubatch) {
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -57,7 +57,7 @@ index 05c54f868..bbd65ed19 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -1365,6 +1388,8 @@ void llm_graph_input_mem_hybrid_k::set_input(const llama_ubatch * ubatch) {
+@@ -1371,6 +1394,8 @@ void llm_graph_input_mem_hybrid_k::set_input(const llama_ubatch * ubatch) {
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -66,7 +66,7 @@ index 05c54f868..bbd65ed19 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -1425,6 +1450,8 @@ void llm_graph_input_mem_hybrid_iswa::set_input(const llama_ubatch * ubatch) {
+@@ -1431,6 +1456,8 @@ void llm_graph_input_mem_hybrid_iswa::set_input(const llama_ubatch * ubatch) {
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -75,7 +75,7 @@ index 05c54f868..bbd65ed19 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -1507,6 +1534,8 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
+@@ -1513,6 +1540,8 @@ void llm_graph_input_mem_hybrid_iswa_rel::set_input(const llama_ubatch * ubatch)
  
      const int64_t n_rs = mctx->get_recr()->get_n_rs();
  
@@ -84,7 +84,7 @@ index 05c54f868..bbd65ed19 100644
      if (inp_rs->s_copy) {
          GGML_ASSERT(ggml_backend_buffer_is_host(inp_rs->s_copy->buffer));
          int32_t * data = (int32_t *) inp_rs->s_copy->data;
-@@ -4272,6 +4301,13 @@ static std::unique_ptr<llm_graph_input_rs> build_rs_inp_impl(
+@@ -4486,6 +4515,13 @@ static std::unique_ptr<llm_graph_input_rs> build_rs_inp_impl(
      inp->s_copy_main = ggml_view_1d(ctx0, inp->s_copy, n_seqs, 0);
      inp->s_copy_tail = ggml_view_1d(ctx0, inp->s_copy, n_rs - 1, inp->s_copy->nb[0]);
  
@@ -98,7 +98,7 @@ index 05c54f868..bbd65ed19 100644
      inp->head = mctx_cur->get_head();
      inp->rs_z = mctx_cur->get_rs_z();
  
-@@ -4333,9 +4369,26 @@ ggml_tensor * llm_graph_context::build_rs(
+@@ -4548,9 +4584,26 @@ ggml_tensor * llm_graph_context::build_rs(
      // state: it still holds the n_rs - n_seqs extra states and copies no state of a single sequence ubatch
      ggml_tensor * state_copy = get_state_rows ? inp->s_copy_tail : from_cache ? inp->s_copy_rows : inp->s_copy;
  
@@ -127,10 +127,10 @@ index 05c54f868..bbd65ed19 100644
  
  void llm_graph_context::build_conv_state_store(
 diff --git a/src/llama-graph.h b/src/llama-graph.h
-index 9928a39d5..51fbbd6fa 100644
+index 00aa7909e..36ff27f58 100644
 --- a/src/llama-graph.h
 +++ b/src/llama-graph.h
-@@ -336,6 +336,13 @@ public:
+@@ -349,6 +349,13 @@ public:
      ggml_tensor * s_copy_main; // I32 [n_seqs]
      ggml_tensor * s_copy_tail; // I32 [n_rs - 1]
  
@@ -145,10 +145,10 @@ index 9928a39d5..51fbbd6fa 100644
      bool          has_rep  = false;
      int64_t       n_conv   = 0;       // conv window columns, the widest conv of the model
 diff --git a/src/llama-memory-recurrent.cpp b/src/llama-memory-recurrent.cpp
-index 0af05571c..1c2ebf243 100644
+index cb00a9f8a..6bd09eb03 100644
 --- a/src/llama-memory-recurrent.cpp
 +++ b/src/llama-memory-recurrent.cpp
-@@ -691,10 +691,7 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
+@@ -696,10 +696,7 @@ bool llama_memory_recurrent::find_slot(const llama_ubatch & ubatch) {
              std::swap(dst_cell.rs_max, src_cell.rs_max);
              std::swap(dst_cell.rs_pend, src_cell.rs_pend);
              std::swap(dst_cell.seq_id, src_cell.seq_id);
@@ -160,7 +160,7 @@ index 0af05571c..1c2ebf243 100644
  
              // swap tails
              for (uint32_t j = 0; j < size; ++j) {
-@@ -1518,6 +1515,14 @@ uint32_t llama_memory_recurrent_context::get_rs_rep(int i) const {
+@@ -1529,6 +1526,14 @@ uint32_t llama_memory_recurrent_context::get_rs_rep(int i) const {
      return is_full ? 0 : mem->cells[i + mem->head].rs_rep;
  }
  
@@ -191,10 +191,10 @@ index f444b9b8e..673a8d01c 100644
      bool     get_rs_snapshots() const; // rollback keeps per-seq snapshots: the states are never in place
      uint32_t get_rs_rep(int i) const; // pending tokens replayed by ubatch seq i
 diff --git a/tests/llama-context/cases-rs.cpp b/tests/llama-context/cases-rs.cpp
-index e5b20bab5..2f2428eb7 100644
+index 8947dba39..b49fe5330 100644
 --- a/tests/llama-context/cases-rs.cpp
 +++ b/tests/llama-context/cases-rs.cpp
-@@ -535,11 +535,138 @@ struct case_clear : ctx_test {
+@@ -575,11 +575,138 @@ struct case_clear : ctx_test {
      }
  };
  
@@ -331,5 +331,5 @@ index e5b20bab5..2f2428eb7 100644
      cases.push_back(std::make_unique<case_rollback_bound>());
 +    cases.push_back(std::make_unique<case_moved_cell>());
      cases.push_back(std::make_unique<case_multi_seq_split_replay>());
-     cases.push_back(std::make_unique<case_shared_seq_reserve>());
-     cases.push_back(std::make_unique<case_clear>());
+     cases.push_back(std::make_unique<case_shared_seq_reserve>(case_shared_seq_reserve::SHARE_CP));
+     cases.push_back(std::make_unique<case_shared_seq_reserve>(case_shared_seq_reserve::SHARE_CP_FULL));

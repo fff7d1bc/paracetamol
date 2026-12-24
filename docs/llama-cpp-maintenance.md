@@ -57,6 +57,13 @@ kernel or driver policy as incidental test preparation.
 
 ### Accepted baseline and open issues
 
+The `38eff130-r100` source candidate uses the same ROCm 10.2.0 runtime
+and model catalog. Compare both arms on the current boot before attributing
+any drift. Use the [early compile check](../tools/llama-acceptance/compile-check.md)
+for the split backend tests, both QSA kernels and the dispatch and private
+MMQ objects. Keep the matched 148-case GDN manifest separate from r98's
+140 cases. The additional eight cases cover upstream BF16 inputs.
+
 The current bounded Strix Halo deployment is `0bc838c7-r98` on ROCm
 10.2.0. Use the [r98 refresh record](research/llama-cpp-refresh-2026-12-12.md)
 for exact images, all 15 patch decisions, measured exceptions and pending

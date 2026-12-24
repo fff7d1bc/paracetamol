@@ -6,10 +6,10 @@ or fusion eligibility is widened. test-topk-moe-lifetime.cpp checks the
 reported lifetime endpoints without model inference.
 
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 8a535fab3..3a8337623 100644
+index 2ba534219..9623aa2c0 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
-@@ -781,7 +781,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+@@ -818,7 +818,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
  
          args.norm = true;
          for (const ggml_op op : norm_ops) {
@@ -18,7 +18,7 @@ index 8a535fab3..3a8337623 100644
                  node_idx++;
              } else {
                  args.norm = false;
-@@ -801,14 +801,14 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+@@ -838,14 +838,14 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
          node_idx++;
  
          // DIV <- CLAMP|SCALE, RESHAPE
@@ -35,7 +35,7 @@ index 8a535fab3..3a8337623 100644
              args.norm = false;
              return true;
          }
-@@ -816,7 +816,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
+@@ -853,7 +853,7 @@ static bool ggml_cuda_topk_moe_fusion(const struct ggml_cgraph * cgraph, int nod
          node_idx++;
      }
  
@@ -44,7 +44,7 @@ index 8a535fab3..3a8337623 100644
          args.scale = true;
      }
  
-@@ -2614,7 +2614,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+@@ -2984,7 +2984,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
      }
  #endif
      auto add_alloc_deps = [&](size_t start, size_t last_node) {
@@ -53,7 +53,7 @@ index 8a535fab3..3a8337623 100644
          for (size_t i = start; i < last_node; ++i) {
              params->add_alloc_dep(params->user_data, cgraph->nodes[i], cgraph->nodes[last_node]);
  
-@@ -2723,7 +2723,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
+@@ -3114,7 +3114,7 @@ void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_
                      if (ggml_can_fuse_subgraph(cgraph, i, ops.size(), ops.data(), out_nodes, 2) &&
                              ggml_cuda_should_use_topk_moe(node, logits, weights, ids)) {
  

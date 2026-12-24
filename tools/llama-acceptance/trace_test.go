@@ -58,7 +58,7 @@ func TestTraceRecipeSourceIdentityAndShell(t *testing.T) {
 		}
 		for _, required := range []string{
 			"--target llama --verbose", "#include <cstdio>",
-			`std::fprintf(stderr, "ACCEPTANCE_QSA_SPAN`, "cache_k->ne[2]",
+			`std::fprintf(stderr, "ACCEPTANCE_QSA_SPAN`, "cache_k->ne[2]", "if (qsa && inp)",
 			"unaffected-installed.sha256", "cmp /opt/trace/evidence/unaffected-installed.sha256",
 			"ARG ACCEPTANCE_TRACE_TREE", "test -x /opt/venv/bin/rocprofv3",
 			"diagnostic-overhead", "trace-%pid%",

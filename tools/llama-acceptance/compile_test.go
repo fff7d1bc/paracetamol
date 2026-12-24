@@ -28,7 +28,7 @@ func compileProduction(t *testing.T) (string, []byte) {
 
 func TestCompileRecipeStopsBeforeLibrariesAndPreservesConfiguration(t *testing.T) {
 	root, production := compileProduction(t)
-	for _, units := range [][]string{nil, {"gdn"}, {"ple-conv", "fixtures", "gdn-conv", "gdn"}} {
+	for _, units := range [][]string{nil, {"gdn"}, {"qsa-prefill", "qsa-decode", "mmq", "qwen4-mmq"}, {"ple-conv", "fixtures", "gdn-conv", "gdn"}} {
 		selected, err := compileUnits(units)
 		if err != nil {
 			t.Fatal(err)
@@ -54,7 +54,7 @@ func TestCompileRecipeStopsBeforeLibrariesAndPreservesConfiguration(t *testing.T
 		expectedObjects := 0
 		for _, unit := range selected {
 			if unit == "fixtures" {
-				for _, required := range []string{"exec c++ -fsyntax-only", "CXX=/opt/compile-check/syntax-cxx bash", "build-conv-rollback-test.sh", "build-chat-template-policy-test.sh", "no fixture was linked or executed"} {
+				for _, required := range []string{"tests/test-backend-ops/gemm.cpp", "tests/test-backend-ops/recurrent.cpp", "tests/test-backend-ops/fusion.cpp", "exec c++ -fsyntax-only", "CXX=/opt/compile-check/syntax-cxx bash", "build-conv-rollback-test.sh", "build-chat-template-policy-test.sh", "no fixture was linked or executed"} {
 					if !strings.Contains(text, required) {
 						t.Fatalf("missing fixture boundary: %s", required)
 					}

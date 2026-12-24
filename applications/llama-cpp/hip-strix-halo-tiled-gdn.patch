@@ -8,10 +8,10 @@ operator cases for tile tails, layouts, grouped heads and recurrent snapshots.
 No model, cache precision, allocation policy or single-token decode change.
 
 diff --git a/ggml/src/ggml-cuda/gated_delta_net.cu b/ggml/src/ggml-cuda/gated_delta_net.cu
-index 521834f..e362331 100644
+index 380f9a803..e4e2e9791 100644
 --- a/ggml/src/ggml-cuda/gated_delta_net.cu
 +++ b/ggml/src/ggml-cuda/gated_delta_net.cu
-@@ -4,6 +4,40 @@
+@@ -9,6 +9,40 @@
  
  #include <cstdint>
  
@@ -52,7 +52,7 @@ index 521834f..e362331 100644
  constexpr int gdn_cols_per_warp = 4;
  
  // replay: pending tokens to run before the new ones (see ggml_gated_delta_net_ext)
-@@ -313,6 +347,171 @@ gated_delta_net_cuda(const float * q,
+@@ -321,6 +355,171 @@ gated_delta_net_cuda(const T *     q,
      }
  }
  
@@ -221,15 +221,15 @@ index 521834f..e362331 100644
 +    }
 +}
 +
- template <bool KDA, bool keep_rs_t, bool replay = false>
+ template <typename T, bool KDA, bool keep_rs_t, bool replay = false>
  static void launch_gated_delta_net(
-         const float * q_d, const float * k_d, const float * v_d,
-@@ -340,6 +539,22 @@ static void launch_gated_delta_net(
+         const T *     q_d, const T *     k_d, const T *     v_d,
+@@ -348,6 +547,22 @@ static void launch_gated_delta_net(
  
      const uint3 neqk1_magic = init_fastdiv_values(neqk1);
      const uint3 rq3_magic   = init_fastdiv_values(rq3);
-+    if constexpr (!KDA && !replay) {
-+        // Keep untested architectures and the replay path on the existing kernel.
++    if constexpr (std::is_same_v<T, float> && !KDA && !replay) {
++        // Keep BF16, untested architectures and replay on the existing kernel.
 +        // The prologue launcher passes raw q/k/beta/g and upstream's kernel applies the
 +        // RMSNorm/softplus/sigmoid inside; the tiled kernel expects their processed form.
 +        if (!prologue && gdn_use_strix_halo_tiled(ggml_cuda_get_device(), KDA, S_v, H, n_seqs, n_tokens)) {
@@ -247,25 +247,39 @@ index 521834f..e362331 100644
  
      const ggml_cuda_kernel_launch_params launch_params = ggml_cuda_kernel_launch_params(grid_dims, block_dims, 0, stream);
      if constexpr (!KDA && !keep_rs_t) {
-@@ -574,6 +789,11 @@ static void ggml_cuda_op_gated_delta_net_impl(
+@@ -595,6 +810,13 @@ static void ggml_cuda_op_gated_delta_net_t(
      if (!src_pend) {
-         ggml_cuda_gdn_mma_args args = ggml_cuda_gdn_mma_args_from_tensor(dst);
+         ggml_cuda_gdn_mma_args<T> args = ggml_cuda_gdn_mma_args_from_tensor<T>(dst);
          args.state_out = state_d;
 +        // Keep the accepted F32 tile for its exact Strix Halo geometry.
 +        // Other shapes retain upstream's chunked MMA selection.
-+        if (gdn_use_strix_halo_tiled(ctx.device, kda, S_v, H, n_seqs, n_tokens)) {
-+            args.eligible = false;
++        if constexpr (std::is_same_v<T, float>) {
++            if (gdn_use_strix_halo_tiled(ctx.device, kda, S_v, H, n_seqs, n_tokens)) {
++                args.eligible = false;
++            }
 +        }
          if (ggml_cuda_gdn_mma_launch(ctx.device, args, stream)) {
              return;
          }
-diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 27c580d..b54239e 100644
---- a/tests/test-backend-ops.cpp
-+++ b/tests/test-backend-ops.cpp
-@@ -16524,6 +16524,13 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
-     test_cases.emplace_back(new test_moe_reduce(2048, 15, 40, false, true));
-     test_cases.emplace_back(new test_moe_reduce(2048, 16, 32, false, true));
+diff --git a/tests/test-backend-ops/fusion.cpp b/tests/test-backend-ops/fusion.cpp
+index 2234cd45e..419f5e16f 100644
+--- a/tests/test-backend-ops/fusion.cpp
++++ b/tests/test-backend-ops/fusion.cpp
+@@ -5174,6 +5174,7 @@ void add_eval_cases_fusion(std::vector<std::unique_ptr<test_case>> & test_cases)
+     test_cases.emplace_back(new test_gdn_prologue(16, 3,  1, 1, false, false, false, GGML_TYPE_BF16));
+ 
+     // gdn + cache cpy fusion
++    test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 48, 128, 32, 1));
+     test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 4, 32,   2, 1));
+     test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 4, 64,   4, 1));
+     test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 4, 32,   4, 1));
+diff --git a/tests/test-backend-ops/recurrent.cpp b/tests/test-backend-ops/recurrent.cpp
+index 5bee9020e..17f09cc3e 100644
+--- a/tests/test-backend-ops/recurrent.cpp
++++ b/tests/test-backend-ops/recurrent.cpp
+@@ -597,6 +597,12 @@ void add_eval_cases_recurrent(std::vector<std::unique_ptr<test_case>> & test_cas
+     test_cases.emplace_back(new test_gla(GGML_TYPE_F32, 32, 64, 32, 4));
+     test_cases.emplace_back(new test_gla(GGML_TYPE_F32, 32, 64, 128, 4));
  
 +    for (int nt : {15, 16, 17, 31, 32, 127, 512, 1024}) {
 +        for (bool permuted : {false, true}) {
@@ -273,7 +287,6 @@ index 27c580d..b54239e 100644
 +        }
 +    }
 +    test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 16, 128, 32, 1, 3));
-+    test_cases.emplace_back(new test_gated_delta_net_cache_fusion(GGML_TYPE_F32, 48, 128, 32, 1));
      test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 32, 128, 1, 1));
-     for (bool keep : { true, false }) {
-         test_cases.emplace_back(new test_gated_delta_net_replay(4, 32,  4, 1, 1, false, 4, keep));
+     // BF16 q, k, v: one token at a time and the chunked kernel (both with a strided v), KDA, replay (KDA too) with both
+     test_cases.emplace_back(new test_gated_delta_net(GGML_TYPE_F32, 4, 64, 4, 2, 2, true, false, false, false, false, false, -20.0f, GGML_TYPE_BF16));

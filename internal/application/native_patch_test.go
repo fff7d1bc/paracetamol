@@ -57,7 +57,7 @@ func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
 		t.Fatal("native patch provenance label omits or reorders the late correction")
 	}
 	spec, ok := ByID(string(LlamaCPP))
-	if !ok || !strings.HasSuffix(spec.Image, "-0bc838c7-r98") {
+	if !ok || !strings.HasSuffix(spec.Image, "-38eff130-r100") {
 		t.Fatalf("native patch packaging must use its current image identity: %q", spec.Image)
 	}
 }

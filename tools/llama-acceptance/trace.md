@@ -7,12 +7,18 @@ batch/microbatch 2048. It adds no normal engine option and requires no extra
 device, capability, security relaxation, profiler installation or host change.
 The [recurrent reset oracle](README.md#numerical-case-manifest) is independent of this trace.
 
-The reviewed source is upstream `0bc838c75ca2daedab8791077f954a0b8eff0c15`,
-patched tree `d4e49e5bb9b86716898e151705dc516362c325cc`. The owning host file
+The reviewed source is upstream `38eff1303a14f3a2e8fd0f8a3258622b5d633299`,
+patched tree `21cb407b15afc8e70b5398781ca5b053b877eae7`. The owning host file
 `src/models/qwen4exp.cpp` must hash to
-`c9bd849bbd30978b77e839ff4dcc6ca7dc65a8e507a56bdd7fe27a3d4ebb7e0d` before
+`5ece3243abbfe5e0bf90e546d8595ede190bfe492427d0d3633f142f907968cc` before
 either change. Refreshing these guards requires reviewing the matcher,
 physical layout and dispatch names, not automatically replacing hashes.
+At this source, the local selected-ID path bypasses upstream's Qwen4 row lists
+only for its reviewed F16 single-stream geometry. Unsupported shapes and the
+rejected host-span arm retain upstream row-list or dense attention. The log
+requires a memory-backed QSA input. Graphs without memory have no physical
+cache span to report.
+
 `prepare-trace.json` records the production recipe, fragment, wrapper and
 generated recipe hashes. Commit the tracked protocol with its code changes;
 retain source/dirty identity, tool hash, exact commands and outputs privately.

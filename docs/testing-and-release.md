@@ -1041,7 +1041,7 @@ source-guarded diagnostic recipe, profiler qualification, expected launch
 names, physical-span interpretation and rejected `qsa-host-span` control.
 Host graph-construction logs are not graph-replay execution evidence;
 profiling and source logging cannot supply normal-image timing acceptance.
-On the 0bc838c7 pin, run the [native manifests](../tools/llama-acceptance/README.md#numerical-case-manifest)
+On the 38eff130 pin, run the [native manifests](../tools/llama-acceptance/README.md#numerical-case-manifest)
 including the poisoned-output 512/10 MoE cases, upstream skipped-slot
 `MUL_MAT_ID` and maintained `QWEN_MOE_TILES`. The retired compact routing helper
 predated upstream's skipped-slot zeroing. Its extracted ID map alone cannot

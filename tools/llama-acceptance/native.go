@@ -260,20 +260,33 @@ func composeNativeRecipe(production, fragment []byte, inputs map[string]string, 
 	return recipe, manifest, nil
 }
 
-// Reviewed from the pinned source's tests/CMakeLists.txt: backend-ops has one
-// translation unit linked to ggml; context has the seven explicit files below
+// Reviewed from the pinned source's tests/CMakeLists.txt: backend-ops has nine
+// group translation units linked to ggml; context has the seven explicit files below
 // and links llama-common. Compile tests only, against installed production libs.
-const nativeUpstreamTests = `RUN test -f tests/test-backend-ops.cpp && test -f tests/test-llama-context.cpp && \
-    sha256sum tests/CMakeLists.txt tests/test-backend-ops.cpp tests/test-llama-context.cpp \
+const nativeUpstreamTests = `RUN test -f tests/test-backend-ops/main.cpp && test -f tests/test-llama-context.cpp && \
+    sha256sum tests/CMakeLists.txt tests/backend-feature.h tests/test-backend-ops/common.h \
+        tests/test-backend-ops/main.cpp tests/test-backend-ops/common.cpp \
+        tests/test-backend-ops/gemm.cpp tests/test-backend-ops/conv.cpp \
+        tests/test-backend-ops/attention.cpp tests/test-backend-ops/recurrent.cpp \
+        tests/test-backend-ops/fusion.cpp tests/test-backend-ops/other.cpp \
+        tests/test-backend-ops/example.cpp tests/test-llama-context.cpp \
         tests/llama-context/cases-kv.cpp tests/llama-context/cases-rs.cpp \
         tests/llama-context/test-case.cpp tests/llama-context/test-log.cpp \
         tests/llama-context/test-runner.cpp tests/llama-context/test-util.cpp \
         > /opt/native-probes/upstream-inputs.sha256 && \
     c++ -O2 -std=c++17 -DGGML_SHARED -DGGML_BACKEND_SHARED \
-        -Iggml/include -Iggml/src tests/test-backend-ops.cpp \
+        -Iggml/include -Iggml/src \
+        tests/test-backend-ops/main.cpp tests/test-backend-ops/common.cpp \
+        tests/test-backend-ops/gemm.cpp tests/test-backend-ops/conv.cpp \
+        tests/test-backend-ops/attention.cpp tests/test-backend-ops/recurrent.cpp \
+        tests/test-backend-ops/fusion.cpp tests/test-backend-ops/other.cpp \
+        tests/test-backend-ops/example.cpp \
         -L/opt/llama-install/lib -Wl,-rpath-link,/opt/llama-install/lib \
         -Wl,-rpath,/usr/local/lib -lggml -lggml-base -pthread -ldl \
         -o /opt/native-probes/test-backend-ops && \
+    (LD_LIBRARY_PATH=/opt/llama-install/lib /opt/native-probes/test-backend-ops \
+        --check-groups > /opt/native-probes/backend-groups.txt || \
+        { cat /opt/native-probes/backend-groups.txt >&2; exit 1; }) && \
     c++ -O2 -std=c++17 -DGGML_SHARED -DGGML_BACKEND_SHARED \
         -I. -Iggml/include -Iggml/src /opt/paracetamol/native-backend-ops.cpp \
         -L/opt/llama-install/lib -Wl,-rpath-link,/opt/llama-install/lib \

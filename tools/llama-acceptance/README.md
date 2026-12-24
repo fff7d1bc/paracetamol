@@ -120,8 +120,11 @@ and its required scale-by-zero rejection. Logs stay in `/opt/probe`.
 
 Optional `--upstream-tests` additionally compiles upstream `test-backend-ops`,
 `test-llama-context` and the tracked `test-native-backend-ops` diagnostic runner.
-That runner includes the exact unchanged production `tests/test-backend-ops.cpp`
-and reuses its graphs, thresholds, sentinels and CPU reference comparisons. Its
+Upstream now splits `tests/test-backend-ops/` across nine translation units.
+The build hashes the group sources and shared headers, builds the upstream
+executable separately and runs its CPU-only `--check-groups` registration check.
+The diagnostic runner includes those same sources together to reuse their
+graphs, thresholds, sentinels and CPU reference comparisons. Its
 additional MoE and GDN boundary cases exist only in the diagnostic translation
 unit. Neither path reconfigures or rebuilds production libraries. Preparing or
 building a native image does not execute its GPU gates or establish inference
@@ -248,7 +251,7 @@ additional reviewed `TOPK_MOE`, context and other operator gates. For the
 mount only the verified model inputs read-only and keep the working directory
 on tmpfs. The baseline writes a relative checkpoint consumed by `cp_d`.
 
-For upstream `0bc838c75ca2daedab8791077f954a0b8eff0c15`, the maintained
+For upstream `38eff1303a14f3a2e8fd0f8a3258622b5d633299`, the maintained
 construction loops define 563 cases: 560 numerical comparisons and three
 exactly identified unsupported layouts. The runner checks these group counts
 before execution:
@@ -275,7 +278,7 @@ Review the source and update the manifest deliberately when definitions or
 backend support change. Retain per-case logs and the `NATIVE_SUMMARY`, not
 just a successful process exit.
 
-`gdn-prologue` contains ten upstream prologue graphs plus six diagnostic
+`gdn-prologue` contains twelve upstream prologue graphs plus six diagnostic
 boundaries at T=15/16/17/32/2047/2048, with 16 q/k heads, 48 value heads,
 state dimension 128, one sequence and no replay. On `gfx1151`, the MMA
 selector declines fewer than 2048 tokens; therefore prologue eligibility
@@ -285,10 +288,12 @@ suite checks both sides of these boundaries, output and stored state against
 upstream's CPU oracle. Require the paired diagnostic control that removes
 the tiled launch's `!prologue` guard to fail inside the overlap.
 
-The broader `gdn` suite requires 98 ordinary GDN, 17 replay, nine cache-fusion
-and all 16 prologue cases. The pinned HIP backend requires identical Q/K
+The broader `gdn` suite requires 101 ordinary GDN, 20 replay, nine cache-fusion
+and all 18 prologue cases. This adds three BF16 input cases for each of
+ordinary GDN and replay, and two for prologue. Local tiled dispatch remains
+F32-only. The pinned HIP backend requires identical Q/K
 strides. The four upstream graphs with padded Q or permuted K at T=4 or 65
-must return `NOT_SUPPORTED`. Require 136 numerical passes and exactly those
+must return `NOT_SUPPORTED`. Require 144 numerical passes and exactly those
 four rejections. Neither suite permits a skipped case.
 
 `moe` contains 120 diagnostic-only hinted 512-expert/10-used cases across

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,10 +20,16 @@ import (
 // patches, their CPU tests and the final source-tree guard remain outstanding.
 const compileBoundary = "    cmake --build build --config Release && \\\n"
 
+const hipObjectDir = "ggml/src/ggml-hip/CMakeFiles/ggml-hip.dir/__/ggml-cuda/"
+
 var compileObjects = map[string]string{
-	"gdn":      "ggml/src/ggml-hip/CMakeFiles/ggml-hip.dir/__/ggml-cuda/gated_delta_net.cu.o",
-	"gdn-conv": "ggml/src/ggml-hip/CMakeFiles/ggml-hip.dir/__/ggml-cuda/gdn-conv.cu.o",
-	"ple-conv": "ggml/src/ggml-hip/CMakeFiles/ggml-hip.dir/__/ggml-cuda/ple-conv.cu.o",
+	"gdn":         hipObjectDir + "gated_delta_net.cu.o",
+	"gdn-conv":    hipObjectDir + "gdn-conv.cu.o",
+	"ple-conv":    hipObjectDir + "ple-conv.cu.o",
+	"qsa-prefill": hipObjectDir + "qsa-prefill.cu.o",
+	"qsa-decode":  hipObjectDir + "qsa-decode.cu.o",
+	"mmq":         hipObjectDir + "mmq.cu.o",
+	"qwen4-mmq":   hipObjectDir + "qwen4exp-mmq-prefetch.cu.o",
 }
 
 var compileFixturePaths = append(slices.Clone(nativeInputPaths),
@@ -50,7 +57,7 @@ func compileUnits(requested []string) ([]string, error) {
 	slices.Sort(units)
 	for i, unit := range units {
 		if unit != "fixtures" && compileObjects[unit] == "" {
-			return nil, fmt.Errorf("unsupported compile unit %q (use fixtures, gdn, gdn-conv or ple-conv)", unit)
+			return nil, fmt.Errorf("unsupported compile unit %q (use fixtures or one of %s)", unit, strings.Join(slices.Sorted(maps.Keys(compileObjects)), ", "))
 		}
 		if i > 0 && units[i-1] == unit {
 			return nil, fmt.Errorf("duplicate compile unit %q", unit)
@@ -245,12 +252,17 @@ func composeCompileRecipe(root string, production []byte, requested []string) ([
 		recipe.WriteString(" | sha256sum --check --strict -\n")
 		// Reuse the production helper's source guards and arguments, replacing
 		// only its compiler boundary. -fsyntax-only never links or emits a binary.
+		// Also compile the patched upstream groups separately. The diagnostic
+		// wrapper includes them together and can hide a missing declaration.
 		recipe.WriteString(`RUN printf '%s\n' '#!/bin/sh' 'exec c++ -fsyntax-only "$@"' > /opt/compile-check/syntax-cxx && \
     chmod 0755 /opt/compile-check/syntax-cxx && \
     CXX=/opt/compile-check/syntax-cxx bash /opt/compile-check/build-conv-rollback-test.sh \
         /opt/llama.cpp /opt/compile-check/empty-lib /opt/compile-check/conv && \
     CXX=/opt/compile-check/syntax-cxx bash /opt/compile-check/build-chat-template-policy-test.sh \
         /opt/llama.cpp /opt/compile-check/empty-lib /opt/compile-check/chat && \
+    c++ -std=c++17 -fsyntax-only -DGGML_SHARED -DGGML_BACKEND_SHARED \
+        -Iggml/include -Iggml/src tests/test-backend-ops/gemm.cpp \
+        tests/test-backend-ops/recurrent.cpp tests/test-backend-ops/fusion.cpp && \
     for source in test-native-policy.cpp test-qwen4exp-state.cpp test-topk-moe-lifetime.cpp \
         test-recurrent-state-clear.cpp native-backend-ops.cpp native-fattn-masked-zero.cpp; do \
         c++ -std=c++17 -fsyntax-only -DGGML_SHARED -DGGML_BACKEND_SHARED \
@@ -286,7 +298,7 @@ func runPrepareCompile(ctx context.Context, args []string, stdout, stderr io.Wri
 	set.SetOutput(stderr)
 	out := set.String("out", "", "fresh private recipe directory below checkout build/")
 	var units []string
-	set.Func("unit", "choose a repeatable `unit` from fixtures (default), gdn, gdn-conv, ple-conv", func(value string) error {
+	set.Func("unit", "choose a repeatable `unit` from fixtures (default), "+strings.Join(slices.Sorted(maps.Keys(compileObjects)), ", "), func(value string) error {
 		units = append(units, value)
 		return nil
 	})

@@ -249,7 +249,7 @@ mixed and all-skipped rows with poisoned destinations.
 The [numerical manifest](../tools/llama-acceptance/README.md#numerical-case-manifest)
 defines 563 maintained cases, including three precisely identified unsupported
 layouts. Run `test-native-backend-ops --suite maintained` and preserve every
-result. Separately require the 140 GDN cases, 120 hinted MoE cases, upstream
+result. Separately require the 148 GDN cases, 120 hinted MoE cases, upstream
 skipped-slot and top-k operations, and cache/state probes. Grouped parentheses
 with `-o` can silently select zero cases. Check the actual selection and the
 manifest's exact unsupported layouts.

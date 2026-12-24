@@ -19,11 +19,11 @@ import (
 //go:embed negative.Containerfile.fragment
 var negativeFragment []byte
 
-const controlCommit = "0bc838c75ca2daedab8791077f954a0b8eff0c15"
-const controlBaseTree = "d4e49e5bb9b86716898e151705dc516362c325cc"
+const controlCommit = "38eff1303a14f3a2e8fd0f8a3258622b5d633299"
+const controlBaseTree = "21cb407b15afc8e70b5398781ca5b053b877eae7"
 
 // Both diagnostics start from the same host matcher before either mutation.
-const qsaOwnerSHA256 = "c9bd849bbd30978b77e839ff4dcc6ca7dc65a8e507a56bdd7fe27a3d4ebb7e0d"
+const qsaOwnerSHA256 = "5ece3243abbfe5e0bf90e546d8595ede190bfe492427d0d3633f142f907968cc"
 
 type controlPreparation struct {
 	Schema           string            `json:"schema"`
@@ -157,8 +157,9 @@ func composeControlRecipe(production, fragment []byte, control string, inputs ma
 // backend. It is not a historical r62 reconstruction or a production proposal.
 const qsaControlMutation = `printf '%s\n' \
         'diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp' \
-        '--- a/src/models/qwen4exp.cpp' '+++ b/src/models/qwen4exp.cpp' \
-        '@@ -1108,7 +1108,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(' \
+        '--- a/src/models/qwen4exp.cpp' \
+        '+++ b/src/models/qwen4exp.cpp' \
+        '@@ -1418,7 +1418,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(' \
         '         cparams.flash_attn && n_embd_head == 256 && n_head_kv > 0 && n_head == 12*n_head_kv &&' \
         '         cache_k->type == GGML_TYPE_F16 && cache_v->type == GGML_TYPE_F16 &&' \
         '         cache_k->ne[3] == 1 && cache_v->ne[3] == 1 && cache_v->nb[1] < cache_v->nb[2] &&' \
@@ -166,7 +167,7 @@ const qsaControlMutation = `printf '%s\n' \
         '+        cache_k->ne[2] > 0 && cache_k->ne[2] <= 262140 &&' \
         '         (n_tokens <= 512 || cache_k->ne[2] % 4 == 0) &&' \
         '         inp_kpool->n_sel > 0 && inp_kpool->n_sel <= 2560 &&' \
-        '         causal && causal->ne[2] == 1 && causal->ne[3] == 1;' \
+        '         causal && !inp->self_attn_mask.rows && causal->ne[0] == cache_k->ne[2] &&' \
         > /opt/control/evidence/requested-mutation.patch; \
     git apply --check /opt/control/evidence/requested-mutation.patch; \
     git apply /opt/control/evidence/requested-mutation.patch;`

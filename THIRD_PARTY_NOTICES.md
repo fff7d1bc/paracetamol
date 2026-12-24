@@ -28,9 +28,17 @@ linked or distributed by the current checkout.
   notice distinguishes linked components from test and build-tool dependencies.
   Paracetamol does not import the optional vector-search or VFS extensions.
 - llama.cpp is built from the MIT-licensed `ggml-org/llama.cpp` repository at
-  commit `0bc838c75ca2daedab8791077f954a0b8eff0c15`. The license is installed
+  commit `38eff1303a14f3a2e8fd0f8a3258622b5d633299`. The license is installed
   at `/usr/local/share/licenses/paracetamol/llama-cpp/LICENSE`. Paracetamol builds
-  the server, CLI, and benchmark binaries locally. RPC, remote UI assets and
+  the server, CLI, and benchmark binaries locally. The same directory contains
+  `LICENSE-shaderc` from the pinned tree for the embedded Vulkan shader compiler
+  and `LICENSE-wuffs` for Wuffs image decoding. Shaderc, glslang, SPIRV-Tools
+  and SPIRV-Headers use the revisions and SHA-256 hashes in upstream's
+  [shader manifest](https://github.com/ggml-org/llama.cpp/blob/38eff1303a14f3a2e8fd0f8a3258622b5d633299/ggml/src/ggml-vulkan/cmake/shaderc/sources.json).
+  The remaining HIP quantized attention tile policy derives from Nathan
+  Wilson's `2a24abc6`. Upstream supplies the dequantization code at
+  `fe1563f36b91a9c99b99e1a347e43edde8e5f880`.
+  RPC, remote UI assets and
   optional prebuilt llama-connect helper downloads are disabled. It applies
   the narrowly scoped host-buffer correction from
   upstream PR 25863 at commit
