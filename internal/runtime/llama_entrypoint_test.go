@@ -540,13 +540,10 @@ func TestLlamaEntrypointPromptHints(t *testing.T) {
 			if err != nil {
 				t.Fatalf("entrypoint failed: %v\n%s", err, output)
 			}
-			const flag = "ARG=<--prompt-hints>\n"
-			if tc.mode == "server" {
-				if strings.Count(output, flag) != 1 || !strings.Contains(output, flag+"ARG=<off>\n") {
-					t.Fatalf("server should preserve the tool follow-up prefix: %s", output)
-				}
-			} else if strings.Contains(output, flag) {
-				t.Fatalf("server-only option reached the CLI: %s", output)
+			// The server owns this default. A version-specific flag changes
+			// worker arguments in a paired comparison with the previous pin.
+			if strings.Contains(output, "ARG=<--prompt-hints") {
+				t.Fatalf("entrypoint overrides the server prompt policy: %s", output)
 			}
 		})
 	}

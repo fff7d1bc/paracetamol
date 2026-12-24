@@ -20,7 +20,7 @@ import (
 var negativeFragment []byte
 
 const controlCommit = "38eff1303a14f3a2e8fd0f8a3258622b5d633299"
-const controlBaseTree = "5ed6f1af594838bc8ddfe8a065133d105fef5313"
+const controlBaseTree = "b9c7e8537bc41f2a2f2d8a46893554ebf4b1bcd5"
 
 // Both diagnostics start from the same host matcher before either mutation.
 const qsaOwnerSHA256 = "c0440c4f9d6157b5c04044c3038d8a9126dac2e653c6335add32c60a71c20b07"

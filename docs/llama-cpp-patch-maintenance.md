@@ -151,8 +151,9 @@ production stages in `Containerfile`:
 1. The first thirteen patches precede GPU compilation. MMQ extraction runs
    before that compilation. Native policy, chat template and rollback CPU checks
    follow installation.
-2. `server-speculative-metrics.patch` is server-only and follows that build.
-   Its matching-source serialization fixture runs after the server rebuild.
+2. Apply `server-tool-hints.patch` and `server-speculative-metrics.patch`
+   after the native checks. Both touch only the server and share one rebuild.
+   Run the matching-source serialization fixture after installing it.
 3. `dflash-mtmd-position-gap.patch` follows the metrics step. Keep its digest,
    private Git index and normal CMake/Ninja rebuild/install, then rerun policy
    and serialization checks. Do not use header shims, restored timestamps or
@@ -243,6 +244,7 @@ mixed and all-skipped rows with poisoned destinations.
 | `hip-qwen4exp-decode.patch` | `QWEN_GDN_DECODE` 380, HC positive/fallback cases; check shapes, consumers, aliases/lifetimes, actual decode activation, state restore, older-model controls and matched normal-image decode timing. |
 | `qwen4exp-mmq-scheduling.patch` | The convolution fixture, `QWEN_MOE_TILES`/`QWEN_MOE_REDUCE`/`QWEN_Q8_GROUP`/`QWEN_Q8_MMV` operator cases, observed tensor paths where the schedule changed, and the matched 32K prefill comparison. Remove only if the matched tolerance and quality gates still pass without it. |
 | `recurrent-moved-cell-snapshots.patch` | Build `test-llama-context` with tests enabled and run `--test '^(rollback|rollback_bound|moved_cell|replay|shared)$'` on generated `deepseek4`, `inkling2`, `lfm2`, `lfm3`, `nemotron_h`, `qwen35` and `qwen4exp` models: all pass. The baseline arm must fail `moved_cell` with a refused moved rollback, and removing the snapshot copy while keeping the bound must diverge. This is a graph/memory oracle; the production Qwen4Exp `rs_replay` path is unchanged, so it does not replace 128K or quality acceptance when the pin changes. |
+| `server-tool-hints.patch` | Compare direct and routed [tool follow-ups](llama-cpp-maintenance.md#accepted-baseline-and-open-issues) with r98 and explicit opt-in, then check prefix reuse and the full ordered Qwen4 plain and MTP screens. Keep the paired worker arguments identical. |
 | `server-speculative-metrics.patch` | Containerfile's `test-server-speculative-metrics.cpp` checks matching-source serialization. Recheck optional gateway `timings.draft_verif_steps` reporting; do not infer rounds from draft-token counts. |
 | `dflash-mtmd-position-gap.patch` | [Late native image checks](testing-and-release.md#tier-3-image-builds), policy/serializer reruns, image decode, identical/changed-image histories, actual prefix reuse and natural text recovery; distinguish MTMD tokens from M-RoPE positions. |
 
@@ -489,8 +491,8 @@ before/after source trees in the incoming and outgoing stacks, not commits.
 - Decision / evidence index: DETAILS / RELATIVE_LINK
 - Source dirty state, final incoming / outgoing patched trees: DETAILS / TREE / TREE
 
-Disposition: unchanged / rebased / replaced upstream / blocked.
-For every patch retain both digests even when unchanged; explain absent new values.
+Disposition: unchanged / added / rebased / replaced upstream / blocked.
+Record both digests for every patch and explain any missing old or new value.
 
 | Patch | Disposition | Old / new SHA-256 | Old before→after / new before→after trees | Validation commands / results / evidence | Removal-gate status |
 | --- | --- | --- | --- | --- | --- |
@@ -506,6 +508,8 @@ For every patch retain both digests even when unchanged; explain absent new valu
 | topk-moe-boundaries.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | hip-qwen4exp-decode.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | qwen4exp-mmq-scheduling.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
+| recurrent-moved-cell-snapshots.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
+| server-tool-hints.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | server-speculative-metrics.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 | dflash-mtmd-position-gap.patch | TODO | TODO / TODO | TODO→TODO / TODO→TODO | TODO | TODO |
 

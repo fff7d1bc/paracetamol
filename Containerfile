@@ -243,13 +243,20 @@ RUN bash /opt/paracetamol/build-conv-rollback-test.sh \
     LD_LIBRARY_PATH=/opt/llama-install/lib \
         /tmp/conv-rollback-test/test-qwen4exp-conv-rollback --cpu
 
-# Keep server-only telemetry after the native build so a reporting change does
-# not invalidate the accepted GPU kernel compilation or its numerical identity.
+# Both server changes share one rebuild after the native checks. Set the tool
+# hint default before argument parsing so explicit client choices still work.
+COPY applications/llama-cpp/server-tool-hints.patch \
+    /opt/paracetamol/llama-server-tool-hints.patch
 COPY applications/llama-cpp/server-speculative-metrics.patch \
     /opt/paracetamol/llama-server-speculative-metrics.patch
 COPY applications/llama-cpp/test-server-speculative-metrics.cpp \
     /opt/paracetamol/test-server-speculative-metrics.cpp
-RUN git apply --check /opt/paracetamol/llama-server-speculative-metrics.patch && \
+RUN printf '%s\n' \
+        '5a85cff415f6faec8f0ca2a82a12807365e0915e626099b2bdff3837f1694fde  /opt/paracetamol/llama-server-tool-hints.patch' \
+        | sha256sum --check --strict - && \
+    git apply --check /opt/paracetamol/llama-server-tool-hints.patch && \
+    git apply /opt/paracetamol/llama-server-tool-hints.patch && \
+    git apply --check /opt/paracetamol/llama-server-speculative-metrics.patch && \
     git apply /opt/paracetamol/llama-server-speculative-metrics.patch && \
     cmake --build build --config Release --target llama-server && \
     cmake --install build --config Release && \
@@ -295,7 +302,7 @@ RUN printf '%s\n' \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics && \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
-    test "$(git write-tree)" = 5ed6f1af594838bc8ddfe8a065133d105fef5313
+    test "$(git write-tree)" = b9c7e8537bc41f2a2f2d8a46893554ebf4b1bcd5
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp
@@ -344,8 +351,8 @@ LABEL org.opencontainers.image.title="Paracetamol llama.cpp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${LLAMA_CPP_COMMIT}" \
       io.github.fff7d1bc.paracetamol.rocm.version="${ROCM_VERSION}" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="5ed6f1af594838bc8ddfe8a065133d105fef5313" \
-      io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,recurrent-moved-cell-snapshots,server-speculative-metrics,dflash-mtmd-position-gap" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.source-tree="b9c7e8537bc41f2a2f2d8a46893554ebf4b1bcd5" \
+      io.github.fff7d1bc.paracetamol.llama-cpp.patches="hip-apu-host-buffer,quantized-kv-flash-attention,qwen4exp-direct-reader,process-allocation-policy,hip-strix-halo-graph-recapture,hip-strix-halo-tiled-gdn,hip-qwen4exp-qsa-kernels,hip-qwen4exp-pipeline,hip-qwen4exp-graph-optimizations,topk-moe-boundaries,hip-qwen4exp-decode,qwen4exp-mmq-scheduling,recurrent-moved-cell-snapshots,server-tool-hints,server-speculative-metrics,dflash-mtmd-position-gap" \
       io.github.fff7d1bc.paracetamol.gpu.targets="gfx1150,gfx1151,gfx1200,gfx1201"
 
 WORKDIR /data

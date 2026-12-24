@@ -1,0 +1,13 @@
+diff --git a/tools/server/server.cpp b/tools/server/server.cpp
+index 0a0c5ce4a..60f78b16c 100644
+--- a/tools/server/server.cpp
++++ b/tools/server/server.cpp
+@@ -1013,6 +1013,8 @@ int llama_server(int argc, char ** argv) {
+ 
+     // own arguments required by this example
+     common_params params;
++    // Keep the last user message stable across tool calls unless the client opts in.
++    params.prompt_hints = false;
+ 
+     common_init();
+ 
