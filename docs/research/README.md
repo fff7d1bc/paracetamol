@@ -13,6 +13,9 @@ without the relevant acceptance checks.
 
 ## Integration and acceptance journals
 
+- [llama.cpp r100 refresh](llama-cpp-refresh-2026-12-24.md) records the
+  38eff130 patch port, paired checks on Linux 7.3.10 and the early hold
+  on Flash-Next plain xhigh coding.
 - [Flash-Next and Qwen4 reliability on r98](llama-cpp-reliability-2026-12-14.md)
   records the attention and feature-capture probes, repeatability,
   xhigh coding and history, 128K timings and the decision to hold r99.

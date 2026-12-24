@@ -20,6 +20,11 @@ with experimental MTP. Other architectures remain deferred for r98.
 See [llama.cpp maintenance](llama-cpp-maintenance.md) before extending
 these results to a new source, model or runtime.
 
+The [r100 candidate](research/llama-cpp-refresh-2026-12-24.md) passed the
+tiny-model checks on ROCm and Vulkan on `gfx1151` under Linux 7.3.10.
+The paired Flash-Next plain coding check failed at xhigh. The deployment
+and the matrix below remain on r98.
+
 Keep raw logs, JSON, media and machine-specific details outside tracked source.
 Repository-local evidence may live under ignored `build/`. Public summaries
 must omit private identifiers, paths, prompts and logs. Record `PASS`, `FAIL`,

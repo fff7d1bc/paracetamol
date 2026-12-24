@@ -63,6 +63,12 @@ for exact images, all 15 patch decisions, measured exceptions and pending
 coverage. Keep `74e7f44-r97` as rollback and r83 as the historical 128K
 performance reference. Full acceptance remains open.
 
+The [r100 refresh](research/llama-cpp-refresh-2026-12-24.md) stopped on the
+first paired smoke group. Flash-Next plain returned passing Go code on r98
+and exhausted 2,048 tokens without code on `38eff130-r100` at xhigh. Keep
+the candidate isolated. For a separate investigation, compare the coding
+request alone with the full preceding sequence before expanding the matrix.
+
 1. Reconstruct the tree and run the changed native cases first. A tiled
    GDN launch must reject raw prologue inputs. Check the poisoned expert
    destinations and recurrent reset before testing a model.
