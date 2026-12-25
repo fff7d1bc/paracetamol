@@ -416,6 +416,15 @@ current receipts and their normal license agreements or explicit
 `NOASSERTION` acknowledgment. The checker neither downloads content nor
 acknowledges licenses. See [content guidance](../../docs/guides/content.md).
 
+The checker also accepts the exact Huihui v2 UD-Q4_K_XL and OrcaRouter
+Q4_K_M Flash-Next plain and DFlash2 presets. The [reviewed preset
+registry](internal/models/models.go) binds each target to its own shards,
+projector, sampling and native policy. Use each plain preset as its own
+control. The regular copy-first experiment remains a manual checker route.
+The [model guide](../../docs/guides/applications.md#flash-next) records
+the different quality and access limitations. Enabling measurement leaves
+admission, promotion and the regular performance anchor unchanged.
+
 The kit also qualifies the reviewed `qwen4-35b-a3b` MoE family:
 `unsloth-qwen4-35b-a3b-ud-q8-k-xl` and `...-q8-k-xl-mtp`. This is a
 family-scoped content profile,

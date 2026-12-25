@@ -16,6 +16,7 @@ import (
 	"paracetamol/internal/podman"
 	"paracetamol/tools/llama-acceptance/internal/contract"
 	"paracetamol/tools/llama-acceptance/internal/guard"
+	"paracetamol/tools/llama-acceptance/internal/models"
 	"paracetamol/tools/llama-acceptance/internal/transport"
 )
 
@@ -233,16 +234,16 @@ func TestCodingMissesKeepFirstRepairAndFreshSeeds(t *testing.T) {
 
 func validNativeArgs(model string) []string {
 	args := []string{"llama-server", "--ctx-size", "262144", "--parallel", "4", "--batch-size", "2048", "--ubatch-size", "2048", "--cache-type-k", "f16", "--cache-type-v", "f16", "--kv-unified", "--device", "ROCm0", "--model", "/models/target.gguf", "--mmproj", "/models/projector.gguf", "--chat-template-file", "/usr/local/share/paracetamol/llama-chat-templates/qwen3.8.jinja", "--reasoning-preserve", "--load-mode", "none", "--lazy-mode", "on-direct", "--cache-ram", "0", "--fit", "off", "--flash-attn", "on"}
-	if strings.HasSuffix(model, "-dflash2-copy") {
+	if routeForModel(model) == "dflash2-copy" {
 		args = append(args, "--spec-type", "ngram-simple,draft-dflash", "--spec-draft-n-max", "3", "--spec-draft-sampling", "greedy", "--model-draft", "/models/draft.gguf")
-	} else if strings.HasSuffix(model, "-dflash2") {
+	} else if routeForModel(model) == "dflash2" {
 		args = append(args, "--spec-type", "draft-dflash", "--spec-draft-n-max", "3", "--spec-draft-sampling", "greedy", "--model-draft", "/models/draft.gguf")
 	}
 	return args
 }
 
 func TestNativePolicyRejectsDriftAndAmbiguity(t *testing.T) {
-	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy"} {
+	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy", models.Huihui, models.Huihui + "-dflash2", models.OrcaRouter, models.OrcaRouter + "-dflash2"} {
 		args := validNativeArgs(model)
 		if _, err := nativePolicy(args, model); err != nil {
 			t.Fatal(err)
@@ -296,10 +297,11 @@ func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
 	if opts.model != regularModel+"-dflash2" {
 		t.Fatalf("default model changed to %s", opts.model)
 	}
-	for _, model := range []string{
-		regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy",
-		"unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp",
-	} {
+	accepted := []string{regularModel + "-dflash2-copy"}
+	for _, preset := range models.CampaignPresets() {
+		accepted = append(accepted, preset.Model)
+	}
+	for _, model := range accepted {
 		if !acceptedModel(model) {
 			t.Fatalf("refused reviewed model %s", model)
 		}
@@ -310,6 +312,7 @@ func TestAcceptedModelsKeepFlashNextDefaultAndScopeQwen4(t *testing.T) {
 	for _, model := range []string{
 		"unsloth-qwen4-27b", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-experimental",
 		"unsloth-qwen3.8-27b-ud-q8-k-xl", "other-model",
+		models.Huihui + "-dflash2-copy", models.OrcaRouter + "-mtp",
 	} {
 		if acceptedModel(model) {
 			t.Fatalf("accepted unrelated model %s", model)
@@ -349,7 +352,7 @@ func TestXHighSuiteIsExplicitAndIndependent(t *testing.T) {
 }
 
 func TestReviewedSpeculativeRoutesRemainDistinct(t *testing.T) {
-	for model, want := range map[string]string{regularModel: "off", regularModel + "-dflash2": "dflash2", regularModel + "-dflash2-copy": "dflash2-copy", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": "mtp"} {
+	for model, want := range map[string]string{regularModel: "off", regularModel + "-dflash2": "dflash2", regularModel + "-dflash2-copy": "dflash2-copy", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp": "mtp", models.Huihui: "off", models.Huihui + "-dflash2": "dflash2", models.OrcaRouter: "off", models.OrcaRouter + "-dflash2": "dflash2", "unknown-dflash2": ""} {
 		if got := routeForModel(model); got != want {
 			t.Fatalf("%s: %s != %s", model, got, want)
 		}

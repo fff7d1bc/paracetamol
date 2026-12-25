@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 
 	"paracetamol/internal/gateway"
+	"paracetamol/tools/llama-acceptance/internal/models"
 )
 
 // These fixtures describe effective OCI metadata only. The named device paths
@@ -271,9 +273,17 @@ func TestNativePolicyKeyGuardsAndNoSecretDisclosure(t *testing.T) {
 func validQwen4NativeArgs(model string) []string {
 	args := []string{"llama-server", "--ctx-size", "262144", "--parallel", "4", "--cache-type-k", "f16", "--cache-type-v", "f16", "--kv-unified", "--device", "ROCm0", "--model", "/models/target.gguf", "--mmproj", "/models/projector.gguf", "--chat-template-file", "/usr/local/share/paracetamol/llama-chat-templates/qwen4.jinja", "--reasoning-preserve", "--load-mode", "mmap", "--lazy-mode", "on", "--no-unified-memory", "--override-tensor", "per_layer_token_embd.weight=CPU", "--flash-attn", "on"}
 	if isMTPModel(model) {
-		args = append(args, "--spec-type", "draft-mtp", "--spec-draft-n-max", qwen4MTPDepth[model], "--device-draft", "ROCm0")
+		args = append(args, "--spec-type", "draft-mtp", "--spec-draft-n-max", strconv.FormatInt(models.DraftTokens(model), 10), "--device-draft", "ROCm0")
 	}
 	return args
+}
+
+func TestUnknownModelCannotUseAReviewedNativePolicy(t *testing.T) {
+	for _, model := range []string{"unknown", models.Huihui + "-dflash2-copy", models.OrcaRouter + "-mtp"} {
+		if _, err := nativePolicy(validNativeArgs(regularModel), model); err == nil {
+			t.Fatalf("unknown model %s inherited native policy", model)
+		}
+	}
 }
 
 func TestQwen4NativePolicyAcceptsOnlyTheLazyMmapTuple(t *testing.T) {

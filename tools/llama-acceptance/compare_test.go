@@ -14,6 +14,7 @@ import (
 
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
+	"paracetamol/tools/llama-acceptance/internal/models"
 	"paracetamol/tools/llama-acceptance/internal/report"
 )
 
@@ -767,7 +768,7 @@ func TestPerfComparisonRequiresExactRequestColdWorkAndRouteEvidence(t *testing.T
 }
 
 func TestXHighComparisonRequiresCompleteRouteSpecificExecution(t *testing.T) {
-	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy", "unsloth-qwen4-35b-a3b-ud-q8-k-xl-mtp"} {
+	for _, model := range []string{regularModel, regularModel + "-dflash2", regularModel + "-dflash2-copy", models.Qwen4 + "-mtp", models.Huihui, models.Huihui + "-dflash2", models.OrcaRouter, models.OrcaRouter + "-dflash2"} {
 		t.Run(model, func(t *testing.T) {
 			old, next := comparisonArms("xhigh")
 			for _, arms := range [][]summary{old, next} {
@@ -793,10 +794,20 @@ func TestXHighComparisonRequiresCompleteRouteSpecificExecution(t *testing.T) {
 }
 
 func TestDFlashShortRequiresItsOwnXHighGenerationCase(t *testing.T) {
-	for _, model := range []string{regularModel + "-dflash2", regularModel + "-dflash2-copy"} {
+	for _, model := range []string{regularModel + "-dflash2", regularModel + "-dflash2-copy", models.Huihui + "-dflash2", models.OrcaRouter + "-dflash2"} {
 		required, _, err := caseCoverage(summary{Model: model, Suite: "short"})
 		if err != nil || !required["xhigh-generation"] || required["mtp-speculation"] {
 			t.Fatalf("wrong DFlash coverage: %v %v", required, err)
+		}
+	}
+}
+
+func TestSharedFlashNextPolicyNeverMatchesDifferentWeights(t *testing.T) {
+	for _, model := range []string{models.Huihui, models.OrcaRouter} {
+		control, candidate := comparisonArms("xhigh")
+		candidate[0].Model = model
+		if status, _ := compareRuns(control, candidate); status != contract.Blocked {
+			t.Fatalf("reused regular model evidence for %s", model)
 		}
 	}
 }

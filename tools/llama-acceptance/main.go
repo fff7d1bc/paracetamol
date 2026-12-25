@@ -19,11 +19,12 @@ import (
 	"paracetamol/tools/llama-acceptance/internal/coding"
 	"paracetamol/tools/llama-acceptance/internal/contract"
 	"paracetamol/tools/llama-acceptance/internal/guard"
+	"paracetamol/tools/llama-acceptance/internal/models"
 	"paracetamol/tools/llama-acceptance/internal/report"
 	"paracetamol/tools/llama-acceptance/internal/scenarios"
 )
 
-const regularModel = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"
+const regularModel = models.FlashNext
 
 var errIncomplete = errors.New(report.IncompleteDetail)
 
@@ -46,13 +47,12 @@ Usage: llama-acceptance <preflight|check|compare|prepare-grader|prepare-compile|
 Use each operation with --help. A fresh output directory below checkout build/
 is required for writes. Results never overwrite an earlier attempt. Model
 installation, grading-image builds and gateway lifecycle remain explicit.
-Model profiles: Flash-Next keeps its low/medium/xhigh matrix and streamed
-native policy; Qwen4 35B-A3B uses low/high/xhigh, a lazy-mmap ROCm policy and an
-MTP speculation case for its -mtp presets. The xhigh suite independently screens
-xhigh completion, tool replay and substantial speculative execution. Short or
-xhigh cases alone do not qualify an
-upgrade. See the tool README for the full source-update sequence, native gates,
-long-context cases and comparison rules.
+Reviewed Flash-Next presets use low/medium/xhigh and streamed loading.
+Qwen4 35B-A3B uses low/high/xhigh, a lazy-mmap ROCm policy and an MTP case for
+its -mtp preset. The xhigh suite independently screens completion, tool replay
+and substantial speculative execution. Short or xhigh cases alone do not
+qualify an upgrade. See the tool README for the full source-update sequence,
+native gates, long-context cases and comparison rules.
 `)
 }
 
@@ -75,7 +75,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 	}
 	set.SetOutput(stderr)
 	set.StringVar(&opts.endpoint, "gateway-url", "", "explicit numeric-loopback gateway URL, optionally ending in /v1")
-	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "regular Flash-Next model, its -dflash2 control, or a reviewed Qwen4 35B-A3B preset")
+	set.StringVar(&opts.model, "model", regularModel+"-dflash2", "exact reviewed regular, Huihui or OrcaRouter Flash-Next preset, or Qwen4 35B-A3B preset")
 	set.StringVar(&opts.output, "out", "", "new private directory below checkout build/")
 	set.StringVar(&opts.keyFile, "gateway-api-key-file", "", "absolute private gateway Bearer-key file")
 	set.StringVar(&opts.suite, "suite", "short", "short, xhigh, lifecycle, coding, history, prefill, prefill-32k (diagnostic), perf, perf-smoke or all")
@@ -101,7 +101,7 @@ func parseRun(operation string, args []string, stderr io.Writer) (runOptions, bo
 		return opts, false, fmt.Errorf("require --gateway-url, --container-id, --image-id and --data-dir; start and warm the ordinary gateway explicitly first")
 	}
 	if !acceptedModel(opts.model) {
-		return opts, false, fmt.Errorf("this suite qualifies only the reviewed Flash-Next presets or the reviewed Qwen4 35B-A3B presets")
+		return opts, false, fmt.Errorf("this suite accepts only exact reviewed Flash-Next or Qwen4 35B-A3B presets")
 	}
 	if math.IsNaN(opts.prefillTolerance) || math.IsInf(opts.prefillTolerance, 0) {
 		return opts, false, fmt.Errorf("prefill tolerance must be finite")

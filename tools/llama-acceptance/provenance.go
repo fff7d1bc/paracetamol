@@ -25,6 +25,7 @@ import (
 	"paracetamol/internal/identity"
 	"paracetamol/internal/platform"
 	"paracetamol/internal/podman"
+	"paracetamol/tools/llama-acceptance/internal/models"
 	"paracetamol/tools/llama-acceptance/internal/report"
 )
 
@@ -87,6 +88,9 @@ func commandJSON(ctx context.Context, destination any, args ...string) error {
 
 func captureBackend(ctx context.Context, root string, opts runOptions, managed catalog.Catalog) (backendEvidence, error) {
 	evidence := backendEvidence{MemoryGuard: 8 << 30}
+	if err := models.ValidatePreset(managed, opts.model); err != nil {
+		return evidence, err
+	}
 	if !fullID.MatchString(opts.containerID) || !fullID.MatchString(opts.imageID) {
 		return evidence, fmt.Errorf("backend container and image must be full immutable IDs")
 	}
@@ -533,8 +537,12 @@ func nativePolicy(args []string, model string) (map[string]string, error) {
 		}
 		policy[name] = value
 	}
-	if isQwen4Model(model) {
+	switch models.NativePolicy(model) {
+	case models.Qwen4Policy:
 		return qwen4NativePolicy(policy, model)
+	case models.FlashNextPolicy:
+	default:
+		return nil, fmt.Errorf("model has no reviewed native policy")
 	}
 	for name, expected := range map[string]string{"ctx-size": "262144", "parallel": "4", "batch-size": "2048", "ubatch-size": "2048", "cache-type-k": "f16", "cache-type-v": "f16", "kv-unified": "true", "reasoning-preserve": "true", "load-mode": "none", "lazy-mode": "on-direct", "cache-ram": "0", "fit": "off"} {
 		if policy[name] != expected {
@@ -553,16 +561,21 @@ func nativePolicy(args []string, model string) (map[string]string, error) {
 	if policy["flash-attn"] != "on" {
 		return nil, fmt.Errorf("Flash Attention must remain explicitly on")
 	}
-	if strings.HasSuffix(model, "-dflash2-copy") {
-		if policy["spec-type"] != "ngram-simple,draft-dflash" || policy["spec-draft-n-max"] != "3" || policy["spec-draft-sampling"] != "greedy" || policy["model-draft"] == "" {
-			return nil, fmt.Errorf("native experimental copy-first DFlash2 differs from the reviewed depth-three policy")
+	switch route := routeForModel(model); route {
+	case "dflash2", "dflash2-copy":
+		want := "draft-dflash"
+		if route == "dflash2-copy" {
+			want = "ngram-simple,draft-dflash"
 		}
-	} else if strings.HasSuffix(model, "-dflash2") {
-		if policy["spec-type"] != "draft-dflash" || policy["spec-draft-n-max"] != "3" || policy["spec-draft-sampling"] != "greedy" || policy["model-draft"] == "" {
-			return nil, fmt.Errorf("native DFlash2 default differs from the reviewed greedy depth-three policy")
+		if policy["spec-type"] != want || policy["spec-draft-n-max"] != strconv.FormatInt(models.DraftTokens(model), 10) || policy["spec-draft-sampling"] != "greedy" || policy["model-draft"] == "" {
+			return nil, fmt.Errorf("native %s differs from the reviewed greedy depth-three policy", route)
 		}
-	} else if policy["spec-type"] != "" && policy["spec-type"] != "none" {
-		return nil, fmt.Errorf("plain control unexpectedly enables speculation")
+	case "off":
+		if policy["model-draft"] != "" || policy["spec-type"] != "" && policy["spec-type"] != "none" {
+			return nil, fmt.Errorf("plain control unexpectedly enables speculation")
+		}
+	default:
+		return nil, fmt.Errorf("unreviewed speculative route")
 	}
 	return policy, nil
 }
@@ -641,11 +654,11 @@ func qwen4NativePolicy(policy map[string]string, model string) (map[string]strin
 		return nil, fmt.Errorf("selected Qwen4 model/template/projector arguments are missing")
 	}
 	if isMTPModel(model) {
-		depth, ok := qwen4MTPDepth[model]
-		if !ok {
+		depth := models.DraftTokens(model)
+		if depth == 0 {
 			return nil, fmt.Errorf("Qwen4 MTP preset lacks a reviewed draft depth")
 		}
-		if policy["spec-type"] != "draft-mtp" || policy["spec-draft-n-max"] != depth {
+		if policy["spec-type"] != "draft-mtp" || policy["spec-draft-n-max"] != strconv.FormatInt(depth, 10) {
 			return nil, fmt.Errorf("Qwen4 MTP native policy differs from the reviewed embedded-head depth")
 		}
 		if policy["model-draft"] != "" {
