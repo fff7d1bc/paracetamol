@@ -43,8 +43,11 @@ task. It screens gross faults only and never qualifies a source update.
 
 For two prepared builds on an idle `gfx1151`, use the
 [paired runner](../tools/llama-acceptance/runner.md). Review upstream and
-patch changes together. Preserve the first actionable decision separately
-from later experiments.
+patch changes together. It records a [shadow decision](../tools/llama-acceptance/runner.md#read-the-shadow-decision)
+after Flash-Next smoke, xhigh, short, lifecycle and the full 128K timing
+gate. Let the selected checks finish. Record late findings even if both
+decisions are REVIEW. Track preparation and any subsequent investigation
+separately from inference time.
 
 Before runtime work, establish which host and render node are available,
 whether another workload is active, and who owns its gateway and containers.
@@ -70,9 +73,12 @@ Flash-Next or exposes a shared defect. Fix a clear, inexpensive cause.
 Otherwise record the 35B-only miss and move on. Defer extended profiling,
 repeated rebuilds and model-specific tuning unless requested.
 
-Use `shared` or `unknown` for a broader decision that includes 35B.
-A HOLD still stops that campaign. Preserve it and report any narrower
-result separately. An unresolved regression on Flash-Next or in shared
+Use `shared` or `unknown` for a broader decision that includes 35B. The
+runner records the Flash-Next result before starting those additional
+groups. A HOLD still stops the broader campaign. Preserve both results.
+To add coverage to an already completed selection on identical inputs,
+[expand the campaign](../tools/llama-acceptance/runner.md#expand-a-finished-campaign).
+An unresolved regression on Flash-Next or in shared
 correctness still holds the update. A future Qwen4 Flash or 27B model
 needs its own admission and reliability evidence.
 
@@ -85,7 +91,8 @@ fixes, matched Linux 7.3.10 comparisons and limits. Keep
 and [r83](research/llama-cpp-performance-baseline-2026-11-25.md) for
 historical 128K drift. Full source and hardware acceptance remains open.
 
-1. Reconstruct the tree and run the [early compile check](../tools/llama-acceptance/compile-check.md)
+1. [Replay the patches offline](llama-cpp-patch-maintenance.md#2-replay-in-a-disposable-source-checkout)
+   and run the [early compile check](../tools/llama-acceptance/compile-check.md)
    for the split tests, QSA kernels, dispatch and private MMQ objects.
    Keep the 148-case GDN manifest separate from r98's 140 cases.
    Reject raw prologue inputs on the tiled path. Check poisoned expert
@@ -118,8 +125,10 @@ in direct and router modes. The default must match r98 and explicit
 `prompt_hints: false`. Explicit `true` must still add the hint. This
 deliberately differs from the omitted-option case of upstream
 `tools/server/tests/unit/test_template.py::test_prompt_hints`. Check
-cached tokens and compare the tiny CPU router's worker arguments with
-the control, allowing only the ephemeral port to change, before GPU work.
+cached tokens and retain both tiny CPU router logs. Before GPU work, the
+[paired runner](../tools/llama-acceptance/runner.md#prepare-and-review)
+compares worker arguments with the control, allowing only the ephemeral
+port to change.
 
 Qwen4 35B-A3B is Q8-only. Its ordered plain and experimental MTP smoke
 checks passed on r103. The plain short checks failed on different cases

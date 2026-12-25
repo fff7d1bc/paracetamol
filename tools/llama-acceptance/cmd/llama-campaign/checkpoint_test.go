@@ -209,7 +209,13 @@ func TestUsageAndPlanFailureAreReadOnly(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "input.json")
 	put(t, path, `{"unexpected":true}`)
-	for _, args := range [][]string{{}, {"plan"}, {"run", "--spec", path}, {"status"}, {"resume", "unknown"}, {"plan", "--spec", path}, {"perform"}, {"run", "--spec", path, "--out", "build/never"}} {
+	for _, args := range [][]string{
+		{}, {"plan"}, {"run", "--spec", path}, {"status"}, {"resume", "unknown"},
+		{"plan", "--spec", path}, {"perform"}, {"run", "--spec", path, "--out", "build/never"},
+		{"plan", "--extend", "build/campaign"}, {"plan", "--spec", path, "--extend", ""},
+		{"run", "--spec", path, "--extend", "build/campaign"}, {"status", "--spec", path, "build/campaign"},
+		{"resume", "--spec", path}, {"resume", "--spec", "", "build/campaign"},
+	} {
 		if code, err := run(context.Background(), args, root, "missing", io.Discard, io.Discard); err == nil || code == 0 {
 			t.Fatal(args)
 		}

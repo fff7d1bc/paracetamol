@@ -53,6 +53,33 @@ type decision struct {
 	Done      int
 	Retained  []string
 	Discarded time.Duration
+	Findings  *assessment
+}
+
+// These are observations of the ordinary stopping rules. They never supply
+// a task or an exception to the scheduler. Through counts published attempts,
+// including any interrupted work and diagnostic follow-ups.
+type milestone struct {
+	Through  int      `json:"through_attempt"`
+	Status   string   `json:"status"`
+	Retained []string `json:"retained,omitempty"`
+}
+
+type assessment struct {
+	Shadow   milestone  `json:"shadow"`
+	Primary  *milestone `json:"flash_next,omitempty"`
+	Selected string     `json:"selected,omitempty"`
+	Later    []string   `json:"after_shadow,omitempty"`
+}
+
+func verdict(status string, retained []string) string {
+	if status != "" {
+		return status
+	}
+	if len(retained) > 0 {
+		return "REVIEW"
+	}
+	return "COMPLETE"
 }
 
 // A known defect is scoped to an exact symptom on a fresh baseline. A
@@ -100,8 +127,23 @@ func (p plan) next(attempts []attempt, epoch int) (decision, error) {
 			}
 		}
 	}
+	primary := slices.Clone(r.Retained)
 	for i, g := range p.Groups {
-		if !r.group(i, g, -1) {
+		before := len(r.Retained)
+		finished := r.group(i, g, -1)
+		if !g.secondary() {
+			primary = append(primary, r.Retained[before:]...)
+		}
+		if p.Schema == planSchema && (finished || r.Status == "HOLD" || r.Status == "BLOCKED") {
+			// Snapshot the prefix before any later observation can affect it.
+			if g.shadow() && (!finished || i+1 == len(p.Groups) || !p.Groups[i+1].shadow()) {
+				r.Findings = &assessment{Shadow: milestone{r.cursor, verdict(r.Status, r.Retained), slices.Clone(r.Retained)}}
+			}
+			if r.Findings != nil && !g.secondary() && (!finished || !slices.ContainsFunc(p.Groups[i+1:], func(g group) bool { return !g.secondary() })) {
+				r.Findings.Primary = &milestone{r.cursor, verdict(r.Status, primary), primary}
+			}
+		}
+		if !finished {
 			// A hold finishes the matched group that made the decision.
 			// Only the remaining groups are deferred.
 			if r.Status == "HOLD" {
@@ -118,11 +160,21 @@ func (p plan) next(attempts []attempt, epoch int) (decision, error) {
 		return decision{}, fmt.Errorf("unexpected attempts past the decision boundary")
 	}
 	if r.Status == "" {
-		r.Status = "COMPLETE"
+		r.Status = verdict("", r.Retained)
 		r.Reason = "selected gateway checks finished"
 		if len(r.Retained) > 0 {
-			r.Status = "REVIEW"
 			r.Reason = "selected checks finished with retained non-PASS evidence"
+		}
+	}
+	if f := r.Findings; f != nil {
+		f.Later = append(f.Later, r.Retained[len(f.Shadow.Retained):]...)
+		if r.Status == "HOLD" || r.Status == "BLOCKED" {
+			f.Selected = r.Status
+			if r.cursor > f.Shadow.Through {
+				f.Later = append(f.Later, r.Reason)
+			}
+		} else if r.Status == "COMPLETE" || r.Status == "REVIEW" {
+			f.Selected = r.Status
 		}
 	}
 	return r.decision, nil

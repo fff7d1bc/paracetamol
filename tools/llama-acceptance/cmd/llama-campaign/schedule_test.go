@@ -77,19 +77,22 @@ func TestGuidedPlan(t *testing.T) {
 		}
 		for _, preset := range []string{"plain", "dflash2"} {
 			last := 0
-			for _, suite := range []string{"smoke", "xhigh", "short", "perf-smoke", "lifecycle", "coding", "perf"} {
+			for _, suite := range []string{"smoke", "xhigh", "short", "lifecycle", "perf", "coding"} {
 				n := schedule[preset+"/"+suite]
 				if n <= last {
 					t.Fatalf("missing or misplaced %s: %v", suite, schedule)
 				}
 				last = n
 			}
+			if schedule[preset+"/perf-smoke"] > 0 {
+				t.Fatal("scheduled a second 128K screen", schedule)
+			}
 			if (schedule[preset+"/history"] > 0) != test.history || (schedule[preset+"/prefill"] > 0) != test.prefill || (schedule[preset+"/prefill-32k"] > 0) == test.prefill {
 				t.Fatal("wrong long-context coverage", schedule)
 			}
 		}
-		if (schedule["qwen4/smoke"] > 0) != test.qwen || (schedule["mtp/smoke"] > 0) != test.qwen || schedule["mtp/smoke"] >= schedule["plain/xhigh"] {
-			t.Fatal("late or missing Qwen4", schedule)
+		if (schedule["qwen4/smoke"] > 0) != test.qwen || (schedule["mtp/smoke"] > 0) != test.qwen || test.qwen && schedule["qwen4/smoke"] <= schedule["dflash2/coding"] {
+			t.Fatal("early or missing Qwen4", schedule)
 		}
 		d, _ := replayAll(t, p, success)
 		if d.Status != "COMPLETE" || d.Done != len(p.Groups) {
@@ -112,12 +115,12 @@ func TestR99HoldsAtFirstChangedCodingScreen(t *testing.T) {
 		}
 		return success(k)
 	})
-	if d.Status != "HOLD" || d.Done != 4 || !strings.Contains(d.Reason, "mtp/smoke") || len(history) != 8 || len(d.Retained) != 1 {
+	if d.Status != "HOLD" || d.Done != len(p.Groups)-6 || !strings.Contains(d.Reason, "mtp/smoke") || len(d.Retained) != 1 {
 		t.Fatal(d, len(history))
 	}
 	for _, a := range history {
-		if a.Task.Suite != "smoke" {
-			t.Fatal("ran unrelated check", a)
+		if p.Groups[a.Task.Group].secondary() && a.Task.Suite != "smoke" {
+			t.Fatal("ran additional Qwen4 checks after hold", a)
 		}
 	}
 	again, err := p.next(history, 2)

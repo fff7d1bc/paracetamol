@@ -63,10 +63,13 @@ normal fail-fast arms for the acceptance record.
 
 The accepted 128K performance baseline is the r83 image: plain 739.60 pp/s /
 20.25 tok/s decode, DFlash2 713.42 / 29.81, with a 5% relative gate and
-500 pp/s / 5 tok/s floors. A normal refresh uses the four cumulative tiers:
-Tier 0 `engine-smoke` + `perf-smoke` (<10 min), Tier 1 both presets' short
-suite and one 128K perf observation (<1 h), Tier 2 lifecycle/coding plus the
-ABBA perf comparison (<3 h), and Tier 3 the full campaign (<8 h). See
+500 pp/s / 5 tok/s floors. The manual workflow starts with Tier 0
+`engine-smoke` and `perf-smoke` (<10 min). Tier 1 adds both presets' short
+suite and one 128K perf observation (<1 h). Tier 2 adds lifecycle, coding
+and the ABBA perf comparison (<3 h). Tier 3 covers the full campaign (<8 h).
+The [paired runner](runner.md) covers the 128K floors with its full ABBA
+block, records a shadow decision and continues the selected checks. Skip
+the redundant manual timing screens when using it. See
 [testing and release](../../docs/testing-and-release.md#fast-development-loop-and-release-gate)
 and the [baseline record](../../docs/research/llama-cpp-performance-baseline-2026-11-25.md).
 
@@ -163,6 +166,8 @@ overwrite the normal binary with a customized controller. Record final image
 ID, source/dirty state, patched tree, controller hash and runtime closure.
 Complete [Tier 1 and image/CPU checks](../../docs/testing-and-release.md#validation-tiers)
 and the source-update `ldd`, offline and CPU startup checks before inference.
+Save a separate raw tiny CPU router log for the [paired worker argument
+check](runner.md#prepare-and-review) on both builds.
 No build or CPU startup establishes GPU acceptance.
 
 For **each** source closure, use

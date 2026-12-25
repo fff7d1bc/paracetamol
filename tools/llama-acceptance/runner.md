@@ -4,6 +4,9 @@ Use `llama-campaign` to decide whether to spend more time on a prepared
 llama.cpp update. A is the baseline. B is the candidate. A new failure
 puts B on hold after the matched control. The coordinator never builds
 images, installs content, promotes a pin or starts a research campaign.
+It records a provisional **shadow decision** during every new campaign and
+continues the selected checks. Use both decisions to measure what a shorter
+run would miss. Deployment still requires separate maintainer review.
 
 ## Prepare and review
 
@@ -35,6 +38,7 @@ Include every applicable build, startup and native result in the review.
     "checks": [
       {"gate":"build", "file":"/work/base/build/image.log", "status":"PASS"},
       {"gate":"cpu", "file":"/work/base/build/cpu.log", "status":"PASS"},
+      {"gate":"cpu-router", "file":"/work/base/build/router.log", "status":"PASS"},
       {"gate":"native", "file":"/work/base/build/native.log", "status":"PASS"}
     ]
   },
@@ -46,6 +50,7 @@ Include every applicable build, startup and native result in the review.
     "checks": [
       {"gate":"build", "file":"/work/next/build/image.log", "status":"PASS"},
       {"gate":"cpu", "file":"/work/next/build/cpu.log", "status":"PASS"},
+      {"gate":"cpu-router", "file":"/work/next/build/router.log", "status":"PASS"},
       {"gate":"native", "file":"/work/next/build/native.log", "status":"PASS"}
     ]
   },
@@ -61,13 +66,26 @@ Include every applicable build, startup and native result in the review.
 ```
 
 `checks` records **maintainer verdicts** on reviewed evidence. The runner
-requires all three gates for each build and hashes distinct nonempty files
+requires all four gates for each build and hashes distinct nonempty files
 below the relevant source or coordinator `build/`. It cannot determine
 numerical correctness or manifest coverage from arbitrary logs. Stop if
 required evidence is missing. A documented native negative control can use
 `"status":"FAIL"` with a precise `"known_issue"`. Any such candidate failure
 needs the same baseline issue. A retained failure keeps the final result
 open for review. The optional port defaults to 7455.
+
+For `cpu-router`, save exactly one raw log per arm from the same
+[tiny CPU router startup and template checks](../../docs/llama-cpp-maintenance.md#accepted-baseline-and-open-issues).
+Use the reviewed `qwen-qwen3-0.6b-q8-0` preset and make a render-only
+`/apply-template` request so the router starts its worker. Before stopping
+the inspected container, capture `podman logs "$CPU_ROUTER_ID" >build/router.log 2>&1`
+using its full ID and a fresh output path. Keep timestamps from llama.cpp
+and omit additional Podman timestamps. The runner requires one complete
+worker argument list followed by its child log, explicit offline CPU
+settings and identical argument order and values. Only the ephemeral
+`--port` value can differ. Missing, ambiguous or changed arguments stop
+preparation before GPU work. Review rendered prompts, startup, confinement
+and cleanup separately under `cpu`.
 
 ## Choose scope before timing
 
@@ -88,8 +106,8 @@ For the usual [bounded Flash-Next refresh](../../docs/llama-cpp-maintenance.md#s
 touching shared paths, use `"risks": ["history", "prefill"]` and describe
 the deferred 35B coverage in `review`. Run any best-effort Qwen4 35B-A3B
 [smoke](../engine-smoke/README.md) separately. Selecting `qwen4`, `shared`
-or `unknown` includes the 35B groups in the same decision and a new miss
-there will stop it.
+or `unknown` adds the full 35B groups after Flash-Next. A new 35B miss
+holds the broader campaign. The earlier Flash-Next result stays visible.
 
 For conditioned prefill only, include `"prefill_regression_percent": 10`
 with the percentage replaced by the predeclared baseline tolerance in
@@ -109,8 +127,9 @@ RUNNER=./build/linux-amd64/bin/llama-campaign
 `plan` probes local inputs, device, memory, journal, port and image labels.
 It checks both receipt-backed inventories and templates without starting
 workloads, downloading files or creating directories. Estimates cover both
-arms on the selected host class. Builds, native checks and conditional
-follow-ups are additional. There is no campaign timeout.
+arms at full length, including four observations per timed block. A matched
+known prefill miss stops its block after A and B. Builds, native checks and
+conditional follow-ups are additional. There is no campaign timeout.
 
 `run` repeats validation and freezes a new plan. Each observation uses a
 fresh authenticated loopback gateway, ordinary HOME and lifecycle reservation,
@@ -122,23 +141,48 @@ waits for shutdown and verifies removal of the captured backend, absence of
 owned instances and release of the listener. It removes the temporary key.
 Kernel and 8 GiB available-memory guards cover startup through shutdown.
 
-1. Run the existing smoke warm-up and seven greedy cases on every selected
-   preset. Retain the original case budgets and CPU-only coding sandbox.
-   Check the live image, backend, receipts, host, inventory and policy.
-2. Run independent xhigh before strict short replay and protocol checks.
-   Each further suite starts from a fresh gateway, a verified slot marker and
-   a matched live preflight. Compare eligible completed pairs automatically.
-3. Screen Flash-Next using 128K `perf-smoke`, then `prefill-32k` when selected.
-   Both are diagnostics. Run the selected history and conditioned prefill
-   gates, Flash-Next lifecycle, all selected coding arms with prescribed
-   repairs and fresh seeds, then the 128K `perf` gate.
-4. Collect timing per preset in uninterrupted ABBA blocks. The ordinary
-   comparator checks actual windows, work and order. The 128K gate retains
-   500 pp/s and 5 tok/s floors, 64 generated tokens and a 5% time/token
-   limit. Set `quiet_repeat` only when a further quiet block is available.
-   A noisy 128K timing REVIEW then schedules one additional ABBA. Retain
-   both individual comparisons and the pooled comparison. A FAIL cannot
-   trigger a repeat or be erased by one.
+1. Pair Flash-Next plain and DFlash2 separately. Run the smoke warm-up and
+   seven greedy cases with the original budgets and CPU-only coding sandbox,
+   independent xhigh, strict short replay and protocol checks, then lifecycle.
+   Each suite starts from a fresh gateway with a verified slot marker and
+   matched live preflight. Compare eligible pairs automatically.
+2. Run the full 128K `perf` comparison for each preset in uninterrupted
+   ABBA order. Every observation checks the cold prompt, 64 generated tokens,
+   speculative evidence and the 500 pp/s and 5 tok/s floors. The paired gate
+   retains the 5% time/token limit. These observations cover the floors
+   directly. Use the eight-token `perf-smoke` only for standalone diagnosis.
+3. Record the shadow decision. Continue with `prefill-32k` if conditioned
+   prefill is deferred, selected history and conditioned prefill, then both
+   full coding suites including first attempts, prescribed repairs and fresh
+   seeds. Record the Flash-Next decision.
+4. If selected, run the 35B plain and MTP smoke, xhigh, short and coding
+   pairs. The ordinary stopping rules apply throughout.
+
+Set `quiet_repeat` only when a second quiet 128K block is available. The
+[comparator](README.md#evidence-comparison-and-decisions) allows a repeat
+on a timing REVIEW when the noisy metric's observed range reaches the
+regression limit or its within-arm spread exceeds that limit. A small
+equivocal change stays REVIEW without a repeat. At most one extra ABBA
+runs per preset. Keep both standalone comparisons and the pooled result.
+A FAIL cannot trigger a repeat or be erased by one.
+
+## Read the shadow decision
+
+The prefix uses the same evidence and stopping rules as the selected
+campaign. It adds no requests. The runner publishes `decisions.shadow`
+in `progress.json` with the last attempt in the prefix, before launching
+longer checks. COMPLETE means the prefix alone would have cleared its
+checks. REVIEW still requires a person to assess retained evidence. An
+early HOLD stops work, and BLOCKED provides no quality conclusion.
+
+`status` verifies and reconstructs the decisions offline. Compare the
+shadow result with `flash_next`, the full `selected` outcome and
+`after_shadow`. The latter lists later findings even when both verdicts
+are REVIEW. Record the changed paths, scope, active times and every late
+failure across refreshes. An interrupted or blocked comparison cannot
+establish agreement. The [r103 projection](../../docs/research/llama-cpp-campaign-efficiency-2026-12-25.md)
+illustrates why equal verdicts alone are insufficient. Keep the existing
+coverage until the evidence supports a separate policy change.
 
 ## Known failures and stopping
 
@@ -190,6 +234,37 @@ restarts interrupted stateful suites or incomplete timing blocks from the
 beginning. It cannot undo a hold, replace scored coding work, adopt an
 unverified process after a crash or splice timings. Preserve ambiguous
 attempts for manual review. Use a fresh campaign if inputs change.
+
+## Expand a finished campaign
+
+Copy the reviewed specification and add the needed risks. For example,
+replace `["normal"]` with `["history","prefill"]`, update `review` and
+declare the prefill tolerance before measuring that suite. Preview the
+additional work, then resume with the expanded file.
+
+```bash
+"$RUNNER" plan --spec build/expanded.json --extend build/update-01
+"$RUNNER" resume --spec build/expanded.json build/update-01
+"$RUNNER" status build/update-01
+```
+
+A campaign can grow only after COMPLETE or REVIEW. Keep existing
+exceptions in order. Only newly selected groups can gain exceptions.
+The runner checks the original plan, all published attempts, frozen
+checker copies, host boot, controller and checkout identities, images,
+prerequisite hashes, receipts, inventories, templates, graders, runtime
+settings and existing timing policy. Adding models requires their verified
+content to be available without changing the prior inventory fingerprints.
+
+The preview writes nothing. The resume records each expansion in
+`progress.json` and appends only the new groups. Previously finished
+checks stay in their original order, including any earlier 35B work.
+The original `plan.json`, attempts and shadow decision stay intact.
+A previous 32K diagnostic remains evidence. The full prefill block must
+start cold and run its own 32K prefix.
+After interruption, use ordinary `resume` without `--spec`. A HOLD or BLOCKED
+campaign cannot be widened. Use `status` to read v1 campaigns offline and
+their original binaries to resume unfinished work.
 
 No runner result approves an update. Record the separate
 [full source-update gates](../../docs/testing-and-release.md#llamacpp-source-update-acceptance),

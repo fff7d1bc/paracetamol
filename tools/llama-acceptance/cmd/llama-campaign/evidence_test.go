@@ -138,13 +138,21 @@ func TestEvidenceChecksBeforeAdditionalWork(t *testing.T) {
 		t.Fatal("accepted changed checker")
 	}
 	b := build{Checkout: c.root}
-	for _, gate := range []string{"build", "cpu", "native"} {
+	for _, gate := range []string{"build", "cpu", "native", "cpu-router"} {
 		file := filepath.Join(work, gate+"-log")
 		put(t, file, gate)
 		b.Checks = append(b.Checks, prerequisite{Gate: gate, File: file, Status: contract.Pass})
 	}
 	if _, err := b.prerequisites(c.root); err != nil {
 		t.Fatal(err)
+	}
+	if b.routerLog() != b.Checks[3].File {
+		t.Fatal("wrong CPU router evidence")
+	}
+	for _, checks := range [][]prerequisite{b.Checks[:3], append(b.Checks, prerequisite{Gate: "cpu-router", Status: contract.Pass, File: filepath.Join(work, checker)})} {
+		if _, err := (build{Checkout: c.root, Checks: checks}).prerequisites(c.root); err == nil {
+			t.Fatal("accepted missing or duplicate CPU router evidence")
+		}
 	}
 	b.Checks[2].Status = contract.Fail
 	if _, err := b.prerequisites(c.root); err == nil {

@@ -13,18 +13,19 @@ import (
 	"reflect"
 	"syscall"
 
+	"paracetamol/internal/atomicfile"
 	"paracetamol/internal/project"
 )
 
-const usage = `Usage: llama-campaign plan --spec FILE
+const usage = `Usage: llama-campaign plan --spec FILE [--extend build/CAMPAIGN]
        llama-campaign run --spec FILE --out build/NEW
        llama-campaign status build/CAMPAIGN
-       llama-campaign resume build/CAMPAIGN
+       llama-campaign resume [--spec EXPANDED_FILE] build/CAMPAIGN
 
-plan    Validate a trusted local specification and preview costs without starting workloads.
+plan    Preview a new or expanded specification without starting workloads.
 run     Freeze inputs and run the paired checks on the selected idle gfx1151 device.
 status  Inspect progress and verify recorded evidence offline.
-resume  Revalidate the frozen inputs and continue an interrupted campaign.
+resume  Revalidate and continue, or add checks to a completed campaign with --spec.
 
 Only run and resume start gateways and perform inference. See tools/llama-acceptance/runner.md.
 `
@@ -45,9 +46,12 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 	set := flag.NewFlagSet(op, flag.ContinueOnError)
 	set.SetOutput(stderr)
 	set.Usage = func() { fmt.Fprint(stderr, usage) }
-	var file, out string
-	if op == "plan" || op == "run" {
+	var file, out, from string
+	if op != "status" {
 		set.StringVar(&file, "spec", "", "reviewed private JSON specification")
+	}
+	if op == "plan" {
+		set.StringVar(&from, "extend", "", "preview additional checks for a finished campaign")
 	}
 	if op == "run" {
 		set.StringVar(&out, "out", "", "fresh private output directory under build/")
@@ -58,29 +62,41 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 		}
 		return 1, err
 	}
+	empty := false
+	set.Visit(func(f *flag.Flag) { empty = empty || f.Value.String() == "" })
+	if empty {
+		return 1, errors.New(usage)
+	}
 	c := campaign{root: root}
 	var err error
 	if op == "plan" || op == "run" {
 		if file == "" || set.NArg() != 0 || op == "run" && out == "" {
 			return 1, errors.New(usage)
 		}
-		var s spec
-		if err := readRecord(file, &s); err != nil {
-			return 1, err
-		}
-		c.plan, err = prepare(ctx, root, exe, s)
-		if err != nil {
-			return 1, err
-		}
-		c.plan.print(stdout)
-		if op == "plan" {
-			return 0, nil
+		if from != "" {
+			out = from
 		}
 	} else {
 		if set.NArg() != 1 {
 			return 1, errors.New(usage)
 		}
 		out = set.Arg(0)
+	}
+	var review spec
+	if file != "" {
+		if err := readRecord(file, &review); err != nil {
+			return 1, err
+		}
+	}
+	if op == "run" || op == "plan" && from == "" {
+		c.plan, err = prepare(ctx, root, exe, review)
+		if err != nil {
+			return 1, err
+		}
+		c.plan.print(stdout, 0)
+		if op == "plan" {
+			return 0, nil
+		}
 	}
 	c.dir, err = campaignDir(root, out, op == "run")
 	if err != nil {
@@ -119,26 +135,45 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 			c.printStatus(stdout, d, true)
 			return 0, nil
 		}
-		c.book.Epoch++
-		d, err := c.next(c.book.Attempts, c.book.Epoch)
+		if file == "" {
+			c.book.Epoch++
+			d, err := c.next(c.book.Attempts, c.book.Epoch)
+			if err != nil {
+				return 1, err
+			}
+			if d.Next == nil {
+				c.printStatus(stdout, d, false)
+				return decisionCode(d), nil
+			}
+			review = c.Spec
+		}
+		if c.Schema != planSchema {
+			return 1, fmt.Errorf("legacy campaign is read-only. Use the original tools to resume it")
+		}
+		current, err := prepare(ctx, root, exe, review)
 		if err != nil {
 			return 1, err
-		}
-		if d.Next == nil {
-			c.printStatus(stdout, d, false)
-			return decisionCode(d), nil
-		}
-		current, err := prepare(ctx, root, exe, c.Spec)
-		if err != nil {
-			return 1, err
-		}
-		if !reflect.DeepEqual(current, c.plan) {
-			return 1, fmt.Errorf("campaign inputs, tools, host or boot changed. Start a new campaign")
 		}
 		for _, letter := range []string{"A", "B"} {
 			if err := c.checkCopies(letter); err != nil {
 				return 1, err
 			}
+		}
+		if file != "" {
+			completed := len(c.Groups)
+			if err := c.extend(current); err != nil {
+				return 1, err
+			}
+			c.plan.print(stdout, completed)
+			if op == "plan" {
+				return 0, nil
+			}
+			c.book.Epoch++
+			if err := c.save(atomicfile.ReplaceRegular); err != nil {
+				return 1, err
+			}
+		} else if !reflect.DeepEqual(current, c.latest()) {
+			return 1, fmt.Errorf("campaign inputs, tools, host or boot changed. Start a new campaign")
 		}
 	}
 	fmt.Fprintln(stdout, "Campaign", c.dir)

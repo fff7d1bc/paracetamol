@@ -13,6 +13,9 @@ without the relevant acceptance checks.
 
 ## Integration and acceptance journals
 
+- [Paired campaign time projection](llama-cpp-campaign-efficiency-2026-12-25.md)
+  replays the saved r103 results and identifies three retrieval failures
+  outside the proposed early decision.
 - [Flash-Next on llama.cpp r103](llama-cpp-flash-next-2026-12-24.md) follows
   the 125B coding failure to short-batch convolution rounding and records
   the server default, the Qwen4 35B-A3B hold and the separate bounded

@@ -19,11 +19,13 @@ import (
 )
 
 type journal struct {
-	ID       string    `json:"id"`
-	PlanSHA  string    `json:"plan_sha256"`
-	Started  time.Time `json:"started"`
-	Epoch    int       `json:"epoch"`
-	Attempts []attempt `json:"attempts"`
+	Extensions []extension `json:"extensions,omitempty"`
+	ID         string      `json:"id"`
+	PlanSHA    string      `json:"plan_sha256"`
+	Started    time.Time   `json:"started"`
+	Epoch      int         `json:"epoch"`
+	Attempts   []attempt   `json:"attempts"`
+	Findings   *assessment `json:"decisions,omitempty"`
 }
 
 type campaign struct {
@@ -87,7 +89,7 @@ func (c *campaign) attemptDigest(i int) (string, error) {
 		PlanSHA string
 		Attempt attempt
 		Files   map[string]string
-	}{c.book.PlanSHA, a, files})
+	}{c.book.planAt(i), a, files})
 	if err != nil {
 		return "", err
 	}
@@ -109,6 +111,9 @@ func (c *campaign) verifyAttempt(i int) error {
 // Status never needs Podman, Git, the data directory or a live device.
 // Resume also reconstructs every input before allowing additional work.
 func (c *campaign) load() error {
+	// Decode the original plan into empty values. Optional fields from a
+	// broader review must never leak back into the original specification.
+	c.plan, c.book = plan{}, journal{}
 	path := filepath.Join(c.dir, "plan.json")
 	if err := readRecord(path, &c.plan); err != nil {
 		return err
@@ -117,12 +122,23 @@ func (c *campaign) load() error {
 		return err
 	}
 	actual, err := digest(path)
-	if err != nil || c.Schema != planSchema || actual != c.book.PlanSHA || !hexID(c.book.ID, 32) || c.book.Epoch < 1 || c.book.Started.IsZero() {
+	if err != nil || actual != c.book.PlanSHA || !hexID(c.book.ID, 32) || c.book.Epoch < 1 || c.book.Started.IsZero() {
 		return fmt.Errorf("invalid campaign checkpoint or changed frozen plan")
 	}
-	groups, err := c.Spec.groups()
+	groups, err := c.Spec.schedule(c.Schema)
 	if err != nil || !reflect.DeepEqual(groups, c.Groups) {
 		return fmt.Errorf("campaign schedule differs from the frozen review")
+	}
+	parent := c.book.PlanSHA
+	for _, e := range c.book.Extensions {
+		hash, err := e.digest(parent)
+		if err != nil || hash != e.SHA {
+			return fmt.Errorf("changed scope extension")
+		}
+		if err := c.applyExtension(e); err != nil {
+			return err
+		}
+		parent = hash
 	}
 	for i, a := range c.book.Attempts {
 		if a.Finished.IsZero() && i == len(c.book.Attempts)-1 {
@@ -132,8 +148,14 @@ func (c *campaign) load() error {
 			return err
 		}
 	}
-	_, err = c.next(c.book.Attempts, c.book.Epoch)
-	return err
+	d, err := c.next(c.book.Attempts, c.book.Epoch)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(d.Findings, c.book.Findings) {
+		return fmt.Errorf("recorded decisions differ from verified attempts")
+	}
+	return nil
 }
 
 func campaignDir(root, dir string, create bool) (string, error) {
@@ -209,10 +231,26 @@ func (c *campaign) advance(ctx context.Context, d driver, w io.Writer) (decision
 		if err != nil {
 			return current, err
 		}
+		// Publish a checkpoint with the attempt completing it. A crash or
+		// interruption before the next group cannot lose the early decision.
+		updated, err := c.next(c.book.Attempts, c.book.Epoch)
+		if err != nil {
+			return current, err
+		}
+		c.book.Findings = updated.Findings
 		if err := c.save(atomicfile.ReplaceRegular); err != nil {
 			return current, err
 		}
 		a.print(w)
+		if f := updated.Findings; f != nil && updated.Next != nil {
+			if f.Shadow.Through == i+1 {
+				c.printMilestone(w, "Shadow", f.Shadow)
+				fmt.Fprintln(w, "Continuing all selected checks. The shadow decision is advisory.")
+			}
+			if f.Primary != nil && f.Primary.Through == i+1 {
+				c.printMilestone(w, "Flash-Next", *f.Primary)
+			}
+		}
 	}
 }
 
@@ -233,6 +271,39 @@ func (a attempt) print(out io.Writer) {
 	}
 	if result.Error != "" {
 		fmt.Fprintln(out, "   ", result.Error)
+	}
+}
+
+func (c *campaign) printMilestone(out io.Writer, name string, m milestone) {
+	var active time.Duration
+	for _, a := range c.book.Attempts[:m.Through] {
+		active += a.Finished.Sub(a.Started)
+	}
+	elapsed := c.book.Attempts[m.Through-1].Finished.Sub(c.book.Started)
+	fmt.Fprintf(out, "%s %s after %s active, %s elapsed (attempt %d).\n", name, m.Status, active.Round(time.Second), elapsed.Round(time.Second), m.Through)
+}
+
+func (c *campaign) printDecisions(out io.Writer, f *assessment) {
+	c.printMilestone(out, "Shadow", f.Shadow)
+	if f.Primary != nil {
+		c.printMilestone(out, "Flash-Next", *f.Primary)
+	}
+	switch {
+	case f.Selected == "":
+		fmt.Fprintln(out, "Shadow comparison pending until the selected checks finish.")
+	case f.Selected == "BLOCKED":
+		fmt.Fprintln(out, "Shadow comparison incomplete. A blocked campaign cannot establish agreement.")
+	case f.Shadow.Status == "HOLD":
+		fmt.Fprintln(out, "The campaign stopped during the shadow checks. Later checks remain deferred.")
+	case f.Shadow.Status != f.Selected:
+		fmt.Fprintf(out, "Decision changed after the shadow checks from %s to %s.\n", f.Shadow.Status, f.Selected)
+	case len(f.Later) != 0:
+		fmt.Fprintf(out, "Both decisions were %s with additional non-PASS evidence.\n", f.Selected)
+	default:
+		fmt.Fprintf(out, "Shadow and selected decisions agree at %s.\n", f.Selected)
+	}
+	for _, reason := range f.Later {
+		fmt.Fprintln(out, "  After shadow checks  ", reason)
 	}
 }
 
@@ -269,7 +340,9 @@ func (c *campaign) printStatus(out io.Writer, d decision, verbose bool) {
 	fmt.Fprintf(out, "%s   %d/%d groups finished. Active %s, diagnostic follow-ups %s, interrupted work %s.\n", d.Status, d.Done, len(c.Groups), active.Round(time.Second), followups.Round(time.Second), discarded.Round(time.Second))
 	if !finish.IsZero() {
 		fmt.Fprintf(out, "Elapsed %s\n", finish.Sub(c.book.Started).Round(time.Second))
-		if d.Status == "HOLD" || d.Status == "BLOCKED" || d.Status == "REVIEW" || d.Status == "COMPLETE" {
+		if d.Findings != nil {
+			c.printDecisions(out, d.Findings)
+		} else if c.Schema == legacySchema && (d.Status == "HOLD" || d.Status == "BLOCKED" || d.Status == "REVIEW" || d.Status == "COMPLETE") {
 			fmt.Fprintf(out, "First decision after %s of active checks. No further research scheduled.\n", active.Round(time.Second))
 		}
 	}

@@ -134,7 +134,9 @@ repeat that screen after a fix. Use diagnostic enumeration only to measure the
 scope of an identified problem. A previously documented exception carries
 only for the same failure, route and conditions. Retain its failing status.
 
-The four cumulative tiers budget the remaining work.
+The four cumulative tiers budget the remaining manual work. When running
+the paired campaign, the full 128K block covers the earlier timing screens
+as described below.
 
 - **Tier 0 fail-fast (under 10 minutes):** Tier 1 static/unit checks, the
   source-only self-test, image label/startup checks, `engine-smoke`, and a
@@ -162,14 +164,20 @@ Image and source builds are tracked separately from the tier budgets. A tier
 boundary is a scheduling choice, not permission to drop required evidence or
 relabel a FAIL.
 
-The [paired runner](../tools/llama-acceptance/runner.md) orders a bounded
-decision on prepared builds by the likelihood of an early stop. It runs
-independent xhigh before the strict short suite. It uses the diagnostic
-`prefill-32k` prefix only when full conditioned prefill is deferred and
-collects the full 128K timings in uninterrupted ABBA blocks. Its estimates
-cover both arms and exclude prior build/native work. A completed selection
-leaves the full source-update matrix, numerical probes, integration and
-applicable hardware gates open until separately evidenced.
+The [paired runner](../tools/llama-acceptance/runner.md) compares the tiny
+CPU router worker arguments before GPU work. It runs Flash-Next smoke,
+independent xhigh, strict short, lifecycle and the full 128K timings in
+uninterrupted ABBA blocks per preset. Each 64-token observation checks the
+same cold prompt and absolute floors as `perf-smoke`, so no separate
+eight-token diagnostic or extra single observation is needed. The runner
+then records an advisory [shadow decision](../tools/llama-acceptance/runner.md#read-the-shadow-decision).
+It continues the selected history, prefill and coding work, using the
+diagnostic `prefill-32k` only when full conditioned prefill is deferred.
+Selected Qwen4 35B checks follow the Flash-Next decision. Retain all later
+misses. Compare the decisions across updates before considering a shorter
+gate. Estimates cover both arms and exclude prior build/native work. The
+full source-update matrix, numerical probes, integration and applicable
+hardware gates stay open until separately evidenced.
 
 ### Acting on a measured regression
 

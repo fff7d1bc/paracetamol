@@ -76,8 +76,12 @@ type group struct {
 	Minutes int    `json:"estimated_minutes"`
 }
 
-func (g group) String() string { return g.Preset + "/" + g.Suite }
-func (g group) timed() bool    { return g.Order == "ABBA" }
+func (g group) String() string  { return g.Preset + "/" + g.Suite }
+func (g group) timed() bool     { return g.Order == "ABBA" }
+func (g group) secondary() bool { return g.Preset == "qwen4" || g.Preset == "mtp" }
+func (g group) shadow() bool {
+	return !g.secondary() && slices.Contains([]string{"smoke", "xhigh", "short", "lifecycle", "perf"}, g.Suite)
+}
 func (g group) diagnostic() bool {
 	return g.Suite == "perf-smoke" || g.Suite == "prefill-32k" || g.Suite == "enumerate"
 }
@@ -90,6 +94,13 @@ func (s spec) arm(letter string) build {
 }
 
 func (s spec) groups() ([]group, error) {
+	return s.schedule(planSchema)
+}
+
+func (s spec) schedule(schema string) ([]group, error) {
+	if schema != planSchema && schema != legacySchema {
+		return nil, fmt.Errorf("unknown campaign plan schema %q", schema)
+	}
 	if strings.TrimSpace(s.Review) == "" || len(s.Risks) == 0 {
 		return nil, fmt.Errorf("require change review and explicit risks (normal, history, prefill, qwen4, shared or unknown)")
 	}
@@ -115,10 +126,7 @@ func (s spec) groups() ([]group, error) {
 		return nil, fmt.Errorf("set prefill_regression_percent in 0..100 exactly when selecting conditioned prefill")
 	}
 	primary := []string{"plain", "dflash2"}
-	models := slices.Clone(primary)
-	if includeQwen {
-		models = append(models, "qwen4", "mtp")
-	}
+	secondary := []string{"qwen4", "mtp"}
 	var groups []group
 	// Pair estimates are rounded planning aids for gfx1151. Nothing here
 	// imposes a timeout, changes a fixture budget or substitutes for evidence.
@@ -129,16 +137,32 @@ func (s spec) groups() ([]group, error) {
 		}
 		for _, key := range keys {
 			g := group{key, suite, order, why, minutes}
-			if key == "qwen4" || key == "mtp" {
+			if g.secondary() {
 				g.Why += " (Qwen4 or shared path)"
 			}
 			groups = append(groups, g)
 		}
 	}
-	add(models, "smoke", "warm-up, slot marker and seven greedy cases", 4)
-	add(models, "xhigh", "independent xhigh tool and generation checks", 3)
-	add(models, "short", "strict replay, controls and protocol", 2)
-	add(primary, "perf-smoke", "128K absolute floors, eight-token diagnostic", 7)
+	screen := func(keys []string) {
+		add(keys, "smoke", "warm-up, slot marker and seven greedy cases", 4)
+		add(keys, "xhigh", "independent xhigh tool and generation checks", 3)
+		add(keys, "short", "strict replay, controls and protocol", 2)
+	}
+	models, prefillMinutes := primary, 46
+	if schema == legacySchema {
+		// Reconstruct v1 exactly for offline verification of published attempts.
+		if includeQwen {
+			models = slices.Concat(primary, secondary)
+		}
+		screen(models)
+		add(primary, "perf-smoke", "128K absolute floors, eight-token diagnostic", 7)
+		prefillMinutes = 24
+	} else {
+		screen(primary)
+		add(primary, "lifecycle", "cancellation, slot reuse and media", 4)
+		// This already enforces both absolute floors on each cold observation.
+		add(primary, "perf", "cold 128K, fixed 64-token decode, 5% gate", 15)
+	}
 	if !prefill {
 		add(primary, "prefill-32k", "cold prefill continuity, diagnostic only", 2)
 	}
@@ -146,11 +170,18 @@ func (s spec) groups() ([]group, error) {
 		add(primary, "history", "near-limit cold and cached histories", 20)
 	}
 	if prefill {
-		add(primary, "prefill", "32K continuity and conditioned retrieval", 24)
+		add(primary, "prefill", "32K continuity and conditioned retrieval", prefillMinutes)
 	}
-	add(primary, "lifecycle", "cancellation, slot reuse and media", 3)
+	if schema == legacySchema {
+		add(primary, "lifecycle", "cancellation, slot reuse and media", 3)
+	}
 	add(models, "coding", "first attempts and prescribed follow-ups", 30)
-	add(primary, "perf", "cold 128K, fixed 64-token decode, 5% gate", 14)
+	if schema == legacySchema {
+		add(primary, "perf", "cold 128K, fixed 64-token decode, 5% gate", 14)
+	} else if includeQwen {
+		screen(secondary)
+		add(secondary, "coding", "first attempts and prescribed follow-ups", 30)
+	}
 	seen := map[[3]string]bool{}
 	for _, e := range s.Known {
 		key := [3]string{e.Preset, e.Suite, e.Case}
@@ -180,7 +211,7 @@ func (e exception) valid() bool {
 	return false
 }
 
-func (p plan) print(out io.Writer) {
+func (p plan) print(out io.Writer, completed int) {
 	fmt.Fprintf(out, "Bounded gateway campaign on gfx1151     A baseline   B candidate\n%s\n", p.Spec.Review)
 	for _, letter := range []string{"A", "B"} {
 		b := p.Spec.arm(letter)
@@ -191,17 +222,28 @@ func (p plan) print(out io.Writer) {
 			}
 		}
 	}
-	total := 0
-	for i, g := range p.Groups {
+	if completed > 0 {
+		fmt.Fprintf(out, "Reusing %d verified groups. Only the added groups run.\n", completed)
+	}
+	var total time.Duration
+	for i := completed; i < len(p.Groups); i++ {
+		g := p.Groups[i]
+		if g.secondary() && (i == 0 || !p.Groups[i-1].secondary()) {
+			fmt.Fprintln(out, "Additional Qwen4 35B checks for the broader decision")
+		}
 		fmt.Fprintf(out, "%2d  %-22s  %-4s  ~%2dm   %s\n", i+1, g, g.Order, g.Minutes, g.Why)
-		total += g.Minutes
+		total += time.Duration(g.Minutes) * time.Minute
+		if g.shadow() && (i == len(p.Groups)-1 || !p.Groups[i+1].shadow()) {
+			fmt.Fprintf(out, "    Record the shadow decision after ~%s and continue.\n", strings.TrimSuffix(total.String(), "0s"))
+		}
 	}
-	fmt.Fprintf(out, "Estimated active time ~%s before early stops or follow-ups. No campaign deadline.\n", time.Duration(total)*time.Minute)
-	if p.Spec.QuietRepeat {
-		fmt.Fprintln(out, "One additional quiet ABBA block per noisy perf REVIEW is predeclared.")
+	fmt.Fprintf(out, "Estimated active time ~%s at full length, excluding follow-ups. No campaign deadline.\n", strings.TrimSuffix(total.String(), "0s"))
+	pending := p.Groups[completed:]
+	if p.Spec.QuietRepeat && slices.ContainsFunc(pending, func(g group) bool { return g.Suite == "perf" }) {
+		fmt.Fprintln(out, "One quiet ABBA repeat is predeclared for each perf REVIEW with variability reaching the regression limit.")
 	}
-	if p.Spec.PrefillPercent != nil {
-		fmt.Fprintf(out, "Conditioned prefill tolerance %.2f%%.\n", *p.Spec.PrefillPercent)
+	if slices.ContainsFunc(pending, func(g group) bool { return g.Suite == "prefill" }) {
+		fmt.Fprintf(out, "Conditioned prefill tolerance %.2f%%. Estimates count all four observations. A matched known failure stops the block after A and B.\n", *p.Spec.PrefillPercent)
 	}
 	for _, e := range p.Spec.Known {
 		fmt.Fprintf(out, "Known FAIL only on fresh match   %s/%s/%s  %s\n", e.Preset, e.Suite, e.Case, e.Symptom)

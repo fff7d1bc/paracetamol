@@ -318,7 +318,10 @@ Every source refresh runs the four cumulative tiers in
 Tier 0 is the fail-fast screen: host static/unit checks, `engine-smoke` and a
 128K `perf-smoke`. Tiers 1-3 add the short suite, one 128K observation per
 preset, lifecycle/coding, the ABBA performance comparison and finally the full
-campaign.
+campaign. In the [paired runner](../tools/llama-acceptance/runner.md), use
+the full 64-token ABBA block for the absolute floors and the relative gate.
+It covers the earlier timing screens directly. Continue the selected
+checks after the runner records its shadow decision.
 
 Freeze the deployed image as the 128K control. For plain and DFlash2
 separately, use ABBA or BAAB with at least two observations per arm.

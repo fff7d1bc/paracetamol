@@ -31,7 +31,8 @@ import (
 	"paracetamol/tools/llama-acceptance/internal/session"
 )
 
-const planSchema = "paracetamol.llama-campaign.v1"
+const legacySchema = "paracetamol.llama-campaign.v1"
+const planSchema = "paracetamol.llama-campaign.v2"
 const checker = "llama-acceptance"
 const smoke = "engine-smoke"
 
@@ -210,8 +211,11 @@ func (b build) prerequisites(root string) (map[string]string, error) {
 	hashes := map[string]string{}
 	gates := map[string]bool{}
 	for _, c := range b.Checks {
-		if c.Gate != "build" && c.Gate != "cpu" && c.Gate != "native" {
+		if c.Gate != "build" && c.Gate != "cpu" && c.Gate != "native" && c.Gate != "cpu-router" {
 			return nil, fmt.Errorf("unknown prerequisite %q", c.Gate)
+		}
+		if c.Gate == "cpu-router" && gates[c.Gate] {
+			return nil, fmt.Errorf("require exactly one tiny CPU router log for %s", b.Image)
 		}
 		if !(c.Status == contract.Pass && c.KnownIssue == "") && !(c.Gate == "native" && c.Status == contract.Fail && strings.TrimSpace(c.KnownIssue) != "") {
 			return nil, fmt.Errorf("%s blocked. Require reviewed PASS or a documented native negative control", c.Gate)
@@ -226,10 +230,19 @@ func (b build) prerequisites(root string) (map[string]string, error) {
 		hashes[c.File] = sum
 		gates[c.Gate] = true
 	}
-	if len(gates) != 3 {
-		return nil, fmt.Errorf("require reviewed build, cpu and native evidence for %s", b.Image)
+	if len(gates) != 4 {
+		return nil, fmt.Errorf("require reviewed build, cpu, cpu-router and native evidence for %s", b.Image)
 	}
 	return hashes, nil
+}
+
+func (b build) routerLog() string {
+	for _, c := range b.Checks {
+		if c.Gate == "cpu-router" {
+			return c.File
+		}
+	}
+	return ""
 }
 
 // Each prerequisite is an assessment of one build. A candidate may repair
@@ -361,6 +374,16 @@ func prepare(ctx context.Context, root, exe string, s spec) (plan, error) {
 		return plan{}, err
 	}
 	p := plan{Schema: planSchema, Spec: s, Groups: groups, Prepared: map[string]prepared{}, Tools: map[string]string{}}
+	for _, letter := range []string{"A", "B"} {
+		evidence, err := s.arm(letter).prerequisites(root)
+		if err != nil {
+			return p, err
+		}
+		p.Prepared[letter] = prepared{Evidence: evidence}
+	}
+	if err := compareRouterLogs(s.Baseline.routerLog(), s.Candidate.routerLog()); err != nil {
+		return p, fmt.Errorf("tiny CPU router worker comparison: %w", err)
+	}
 	for _, name := range []string{"llama-campaign", checker, smoke} {
 		path, main := filepath.Join(filepath.Dir(exe), name), "paracetamol/tools/"+name
 		if name == "llama-campaign" {
@@ -384,15 +407,11 @@ func prepare(ctx context.Context, root, exe string, s spec) (plan, error) {
 	}
 	for _, letter := range []string{"A", "B"} {
 		arm := s.arm(letter)
-		evidence, err := arm.prerequisites(root)
-		if err != nil {
-			return p, err
-		}
 		a, err := arm.checkSource(ctx)
 		if err != nil {
 			return p, err
 		}
-		a.Evidence = evidence
+		a.Evidence = p.Prepared[letter].Evidence
 		if err := a.inventory(arm, s, groups); err != nil {
 			return p, err
 		}
