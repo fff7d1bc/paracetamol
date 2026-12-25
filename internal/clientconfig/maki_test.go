@@ -209,6 +209,29 @@ func TestMakiLiteralEscapingAndToggle(t *testing.T) {
 	}
 }
 
+func TestNemoChonkRequiresNativeReasoning(t *testing.T) {
+	for _, model := range catalogModels(t) {
+		if model.ID != "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl" {
+			continue
+		}
+		want := map[string]any{
+			"adaptive": map[string]any{"reasoning_effort": "high"},
+			"low":      map[string]any{"reasoning_effort": "low"},
+			"high":     map[string]any{"reasoning_effort": "high"},
+			"max":      map[string]any{"reasoning_effort": "max"},
+		}
+		if got := MakiThinkingFields(model); !reflect.DeepEqual(got, want) {
+			t.Fatalf("unexpected native effort ladder: %v", got)
+		}
+		files, err := Maki([]textmodel.Model{model}, "http://127.0.0.1:7455/v1", false)
+		if err != nil || !bytes.Contains(files.Providers, []byte("requires_thinking = true")) {
+			t.Fatalf("missing required reasoning declaration: %v\n%s", err, files.Providers)
+		}
+		return
+	}
+	t.Fatal("missing NemoChonk model")
+}
+
 func TestQwen4MakiModesUseOnlyNativeLevels(t *testing.T) {
 	var qwen4 textmodel.Model
 	for _, model := range catalogModels(t) {

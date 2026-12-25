@@ -44,6 +44,10 @@ func TestSamplingPoliciesPreserveReviewedModelDifferences(t *testing.T) {
 			if thinking && id == "qwen3.8-flash-next" {
 				expected["min_p"] = .05
 			}
+			if id == "nemochonk-nano" {
+				// The catalog requires both maps. This family always reasons.
+				expected = map[string]float64{"temperature": 1, "top_p": 1, "top_k": 0, "min_p": .005, "presence_penalty": 0, "repeat_penalty": 1}
+			}
 			actual := policy.Defaults(thinking)
 			if len(actual) != len(expected) {
 				t.Fatalf("%s: incomplete tuple %v", id, actual)

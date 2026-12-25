@@ -73,6 +73,8 @@ func TestInstalledMaki(t *testing.T) {
 		{RecommendedModel, "xhigh", "reasoning_effort", "xhigh", true},
 		{"unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl", "adaptive", "reasoning_effort", "xhigh", true},
 		{"unsloth-qwen3.8-27b-ud-q8-k-xl", "adaptive", "reasoning_effort", "medium", true},
+		{"unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl", "adaptive", "reasoning_effort", "high", true},
+		{"unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl", "max", "reasoning_effort", "max", true},
 		{"huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl", "adaptive", "reasoning_effort", "medium", true},
 		{"huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl", "off", "reasoning_effort", "none", true},
 		{"huihui-ai-qwen3.8-27b-abliterated-ud-q8-k-xl", "xhigh", "reasoning_effort", "xhigh", true},

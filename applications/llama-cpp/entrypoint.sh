@@ -90,7 +90,7 @@ case "$qsa_graph_requested" in
 esac
 # This mirrors the host catalog allowlist so neither boundary accepts paths.
 case "$chat_template" in
-    ""|qwen3-0.6b|qwen3.8|qwen4|gemma4) ;;
+    ""|qwen3-0.6b|qwen3.8|qwen4|gemma4|nemochonk) ;;
     *) die "unknown managed llama.cpp chat template '$chat_template'" ;;
 esac
 case "$speculative_type" in
@@ -517,7 +517,7 @@ if [[ "$mode" == server ]]; then
                 [[ "$template_path" == "$template_dir/$template_name.jinja" ]] ||
                     die "router chat template path is not canonical: $template_path"
                 case "$template_name" in
-                    qwen3-0.6b|qwen3.8|qwen4|gemma4) ;;
+                    qwen3-0.6b|qwen3.8|qwen4|gemma4|nemochonk) ;;
                     *) die "router chat template is not allowlisted: $template_name" ;;
                 esac
                 [[ -f "$template_path" && -r "$template_path" ]] ||

@@ -523,10 +523,9 @@ dense model's policy.
 
 ## Model-aware sampling defaults
 
-The gateway is the shared sampling-policy boundary for Maki, curl, and
-other HTTP clients. Each reviewed Qwen preset references a catalog policy.
-There is no model-name guessing and no universal Qwen tuple applied to other
-families. Models without a policy keep their original request bytes.
+The gateway applies the same catalog sampling policy for Maki, curl, and
+other HTTP clients. Each preset names its policy explicitly. Models
+without a policy keep their original request bytes.
 
 For a policy-bearing model, the gateway resolves thinking from the request,
 or from the model's managed default when no control is sent. It then fills
@@ -535,18 +534,22 @@ only missing or JSON-null `temperature`, `top_p`, `top_k`, `min_p`,
 Explicit values win independently, including zero. Invalid explicit sampler
 values are left for the engine to reject, not repaired by the gateway.
 
-Use top-level `"reasoning_effort":"none"` for off, or a native level listed
-by the model. Qwen3.8 also accepts the
-`chat_template_kwargs.enable_thinking`
-boolean and supported nested `reasoning_effort` values.
-No client-specific workaround is involved.
+Choose a native level listed by the model. To disable reasoning on a
+model that supports it, use top-level `"reasoning_effort":"none"`.
+Qwen3.8 also accepts the `chat_template_kwargs.enable_thinking` boolean
+and supported nested `reasoning_effort` values.
+
+[NemoChonk Nano Preview](guides/applications.md#trying-nemochonk-nano-preview)
+accepts `low`, `high` (default) and `max`. Disabling reasoning returns
+HTTP 400. Its gateway defaults are temperature 1, top-p 1, top-k 0,
+min-p 0.005, presence penalty 0 and repeat penalty 1.
 
 The exported Maki startup snippet selects explicit `xhigh` for new sessions,
 including Huihui. Choosing adaptive instead still maps regular Flash-Next to
 xhigh and Huihui or dense Qwen to medium. These are client preferences, not
-gateway overrides. The catalog and shared template still use medium when a
-raw HTTP request omits reasoning. All four Flash-Next presets share one
-sampling policy and template.
+gateway overrides. The Qwen3.8 catalog and shared template use medium when
+a raw HTTP request omits reasoning. Flash-Next presets share one sampling
+policy and template.
 
 Malformed or conflicting thinking controls return HTTP 400 before a backend
 starts. For example, `reasoning_effort: medium` combined with

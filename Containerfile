@@ -223,17 +223,6 @@ RUN c++ -O2 -std=c++17 -Icommon -Isrc -Iinclude -Iggml/include -Ivendor \
         -o /tmp/test-llama-native-policy && \
     LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-llama-native-policy
 
-# Render the reviewed templates through the pinned Jinja engine. The fixture
-# also proves a hostile template's hidden directive is reviewable text, not
-# executable code.
-COPY applications/llama-cpp/chat-templates/ /opt/paracetamol/chat-templates/
-COPY applications/llama-cpp/test-chat-template-policy.cpp \
-    applications/llama-cpp/build-chat-template-policy-test.sh /opt/paracetamol/
-RUN bash /opt/paracetamol/build-chat-template-policy-test.sh \
-        /opt/llama.cpp /opt/llama-install/lib /tmp/chat-template-policy-test && \
-    LD_LIBRARY_PATH=/opt/llama-install/lib \
-        /tmp/chat-template-policy-test/test-chat-template-policy /opt/paracetamol/chat-templates
-
 # CPU checks the rollback-state oracle. Hardware acceptance also requires the
 # allocated ROCm matcher and observed kernels, not numerical fallback alone.
 COPY applications/llama-cpp/test-qwen4exp-conv-rollback.cpp \
@@ -303,6 +292,16 @@ RUN printf '%s\n' \
     git add --update -- . && \
     git add -- common include src ggml tools tests && \
     test "$(git write-tree)" = b9c7e8537bc41f2a2f2d8a46893554ebf4b1bcd5
+
+# Render against the final patched library. Keeping templates after all
+# native builds lets a new model reuse the compiled server and kernel layers.
+COPY applications/llama-cpp/chat-templates/ /opt/paracetamol/chat-templates/
+COPY applications/llama-cpp/test-chat-template-policy.cpp \
+    applications/llama-cpp/build-chat-template-policy-test.sh /opt/paracetamol/
+RUN bash /opt/paracetamol/build-chat-template-policy-test.sh \
+        /opt/llama.cpp /opt/llama-install/lib /tmp/chat-template-policy-test && \
+    LD_LIBRARY_PATH=/opt/llama-install/lib \
+        /tmp/chat-template-policy-test/test-chat-template-policy /opt/paracetamol/chat-templates
 
 
 FROM ${ROCM_RUNTIME_IMAGE} AS llama-cpp

@@ -91,6 +91,10 @@ The exported `init.lua` starts new sessions at explicit xhigh with
 existing setup to adopt it. It is a Maki startup preference, not a gateway
 default or a mandatory minimum for compaction and subagents.
 
+For [NemoChonk Nano Preview](applications.md#trying-nemochonk-nano-preview),
+Maki 0.8.0 maps that startup preference to `high`. Choose `max` explicitly
+with `/thinking` for the highest effort. This model always reasons.
+
 Adaptive remains selectable. Choosing it sends xhigh for regular Flash-Next,
 with or without DFlash2, and medium for Huihui and dense Qwen. The example
 limits concurrent task subagents to two per Maki process, independently of the

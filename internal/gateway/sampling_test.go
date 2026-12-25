@@ -83,6 +83,12 @@ func TestSamplingDefaultsEveryManagedModelAndMode(t *testing.T) {
 					body = `{"model":"fixture","reasoning_effort":"` + selection + `"}`
 				}
 				result, controls, err := normalizedSampling(t, body, model)
+				if selection == "none" && !model.ReasoningOff {
+					if err == nil || !strings.Contains(err.Error(), "does not support disabling reasoning") {
+						t.Fatalf("model requiring thinking accepted off or failed unexpectedly: %v", err)
+					}
+					continue
+				}
 				if err != nil {
 					t.Fatalf("%s: %v", selection, err)
 				}
@@ -107,8 +113,25 @@ func TestSamplingDefaultsEveryManagedModelAndMode(t *testing.T) {
 			}
 		})
 	}
-	if !reflect.DeepEqual(policies, map[string]bool{"qwen3.8-27b": true, "qwen3.8-flash-next": true, "qwen4-35b-a3b": true}) {
+	if !reflect.DeepEqual(policies, map[string]bool{"qwen3.8-27b": true, "qwen3.8-flash-next": true, "qwen4-35b-a3b": true, "nemochonk-nano": true}) {
 		t.Fatalf("tested policies=%v", policies)
+	}
+}
+
+func TestRequiredEffortRejectsUnsupportedModes(t *testing.T) {
+	model := Model{ReasoningControl: "effort", ReasoningLevels: []string{"low", "high", "max"}, ReasoningDefault: "high"}
+	for _, control := range []string{
+		`"reasoning_effort":"medium"`,
+		`"chat_template_kwargs":{"reasoning_effort":"xhigh"}`,
+		`"chat_template_kwargs":{"enable_thinking":false}`,
+	} {
+		object, err := decodeJSONObject([]byte("{" + control + "}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := requestThinking(object, model); err == nil || strings.Contains(err.Error(), "use none") {
+			t.Fatalf("unexpected advice for a reasoning-required model with %s: %v", control, err)
+		}
 	}
 }
 

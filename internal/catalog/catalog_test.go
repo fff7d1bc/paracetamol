@@ -22,7 +22,7 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.Artifacts) != 24 || len(loaded.Bundles) != 12 || len(loaded.SamplingPolicies) != 3 || len(loaded.LlamaPresets) != 14 {
+	if len(loaded.Artifacts) != 27 || len(loaded.Bundles) != 13 || len(loaded.SamplingPolicies) != 4 || len(loaded.LlamaPresets) != 15 {
 		t.Fatalf("unexpected catalog counts: artifacts=%d bundles=%d policies=%d llama_presets=%d", len(loaded.Artifacts), len(loaded.Bundles), len(loaded.SamplingPolicies), len(loaded.LlamaPresets))
 	}
 	preset := loaded.LlamaPresets["unsloth-qwen3.8-27b-ud-q8-k-xl"]
@@ -56,10 +56,10 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 		t.Fatal("filtered catalog dropped installable content")
 	}
 	for id, preset := range loaded.LlamaPresets {
-		// Qwen3.8 Flash-Next and Qwen4 35B-A3B are the reviewed presets
-		// allowed to carry an exceptional loading/profile policy.
-		if preset.SamplingPolicy != "qwen3.8-flash-next" && preset.SamplingPolicy != "qwen4-35b-a3b" &&
-			(len(preset.BackendProfiles) != 0 || len(preset.ModelLoad) != 0) {
+		// NemoChonk limits the preview to the screened GPU, with normal loading.
+		specialLoad := preset.SamplingPolicy == "qwen3.8-flash-next" || preset.SamplingPolicy == "qwen4-35b-a3b"
+		restricted := specialLoad || preset.SamplingPolicy == "nemochonk-nano"
+		if (!restricted && len(preset.BackendProfiles) != 0) || (!specialLoad && len(preset.ModelLoad) != 0) {
 			t.Fatalf("unrelated preset %s acquired an exceptional runtime policy", id)
 		}
 		for profile, cacheType := range preset.KVCache {
@@ -67,6 +67,43 @@ func TestLoadRepositoryCatalog(t *testing.T) {
 				t.Fatalf("llama.cpp preset %s quantizes the %s target K/V cache as %s", id, profile, cacheType)
 			}
 		}
+	}
+}
+
+func TestNemoChonkPreview(t *testing.T) {
+	loaded, err := Load(filepath.Join("..", "..", "catalog", "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl"
+	p := loaded.LlamaPresets[id]
+	if _, visible := loaded.WithoutExperimentalLlamaPresets().LlamaPresets[id]; visible ||
+		!p.Experimental || !p.SupportsRuntime("rocm", "strix-halo") || p.SupportsBackend("vulkan") ||
+		!reflect.DeepEqual(p.BackendProfiles["rocm"], []string{"strix-halo"}) ||
+		p.DefaultContext != 65536 || p.FlashAttention["strix-halo"] != "on" || p.KVCache["strix-halo"] != "f16" ||
+		p.SpeculativeType != "" || p.DraftArtifact != "" || p.MMProjArtifact != "" {
+		t.Fatalf("unexpected preview runtime: %#v", p)
+	}
+	if p.ChatTemplate != "nemochonk" || !p.AgentTools || p.ReasoningControl != "effort" ||
+		strings.Join(p.ReasoningLevels, ",") != "low,high,max" || p.ReasoningDefault != "high" ||
+		p.ReasoningOff || !p.ReasoningPreserve {
+		t.Fatalf("unexpected preview chat policy: %#v", p)
+	}
+	const license = "mistralai-nemochonk-nano-95b-a7b-preview-license"
+	b := loaded.Bundles[p.Bundle]
+	if p.Bundle != "llama-"+id || p.Artifact != id+"-1" ||
+		!reflect.DeepEqual(b.Artifacts, []string{license, id + "-1", id + "-2"}) ||
+		loaded.BundleSize(b) != 58024759744+3010 {
+		t.Fatalf("expected license and both target shards: %#v", b)
+	}
+	for _, name := range b.Artifacts {
+		a := loaded.Artifacts[name]
+		if a.License.Status != "verified" || a.License.SPDX != "LicenseRef-Mistral-5-Ecosystem-Open-Weight" {
+			t.Fatalf("unexpected license for %s: %#v", name, a.License)
+		}
+	}
+	if p.SamplingPolicy != "nemochonk-nano" {
+		t.Fatalf("unexpected sampling policy: %s", p.SamplingPolicy)
 	}
 }
 

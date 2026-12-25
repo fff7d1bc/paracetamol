@@ -124,6 +124,9 @@ func requestThinking(object map[string]json.RawMessage, model Model) (bool, erro
 			levels = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 		}
 		if !slices.Contains(levels, value) {
+			if !model.ReasoningOff {
+				return fmt.Errorf("Unsupported reasoning_effort for this model. Supported levels are %v", levels)
+			}
 			return fmt.Errorf("Unsupported reasoning_effort for this model; use none at the top level to disable thinking")
 		}
 		if effort != "" && effort != value && model.ReasoningControl != "toggle" {

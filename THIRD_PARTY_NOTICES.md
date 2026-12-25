@@ -134,6 +134,18 @@ linked or distributed by the current checkout.
   from base-model revision
   `1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0`; it changes the omitted-effort
   fallback from native xhigh to native medium.
+- The two NemoChonk Nano Preview UD-Q8_K_XL shards are from
+  [Unsloth's pinned conversion](https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/blob/230bd63684ec5070de38c6feecec8ce2767de429/README.md).
+  Its card names the Mistral 5 Ecosystem Open-Weight License. The relative
+  license link on that card is missing its file. The GGUF itself names
+  the license and explicitly links the Mistral repository's license text
+  in `general.license.link`. The bundle installs that
+  [pinned license and attribution](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/001e8a39c5a0559a4da5683056bcc5547f0a2a18/LICENSE.md)
+  (2026 - Mistral) alongside the model. Keep the notice with copies.
+  Review the commercial licensing conditions and evaluation exception.
+  The managed `nemochonk.jinja` is the unmodified
+  [llama.cpp template](https://github.com/ggml-org/llama.cpp/blob/38eff1303a14f3a2e8fd0f8a3258622b5d633299/models/templates/mistralai-NemoChonk.jinja).
+  Its [MIT notice](licenses/llama-cpp/LICENSE) also ships in the image.
 - Qwen4 35B-A3B Dynamic Q8_K_XL is downloaded in two target shards
   with a matching BF16 vision projector from
   `unsloth/Qwen4-35B-A3B-GGUF` at

@@ -40,6 +40,11 @@ The `qwen4-35b-a3b-q8` recipe installs the plain Q8 preset. Its `-mtp` preset
 uses the embedded head and remains experimental; it is not a recipe default.
 The Q4 tuple was retired on 2026-12-12.
 
+For [NemoChonk Nano Preview](applications.md#trying-nemochonk-nano-preview),
+use the exact bundle. Its 54.04 GiB of weights and separate license
+notice are included in `content install all`. Serving it requires an
+experimental launch on Strix Halo with ROCm.
+
 Before a large install, choose the [data location](operations.md#persistent-data)
 and inspect the same selection with `--dry-run`. The plan includes all required
 companions, sizes and license gates, not only the main weight file.

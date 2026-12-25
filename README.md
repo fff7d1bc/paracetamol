@@ -117,6 +117,9 @@ Dense Q4 and other optional variants remain available. See
 [choosing a managed model](docs/guides/applications.md#choosing-a-managed-qwen-preset)
 for commands, memory limits and measured tradeoffs.
 
+On Strix Halo with ROCm, [NemoChonk Nano Preview](docs/guides/applications.md#trying-nemochonk-nano-preview)
+is an experimental text and tool option with 54.04 GiB of weights.
+
 For an isolated direct server or interactive terminal instead of the gateway:
 
 ```bash

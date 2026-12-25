@@ -94,7 +94,10 @@ needs its own admission and reliability evidence.
 
 ### Accepted baseline and open issues
 
-The bounded Strix Halo deployment is `38eff130-r103` on ROCm 10.2.0.
+The current image is `38eff130-r104` on ROCm 10.2.0. It adds the
+[experimental NemoChonk template](research/nemochonk-nano-2026-12-25.md)
+without changing llama.cpp source, kernels or the recurring model roster.
+The last bounded Flash-Next campaign used `38eff130-r103`.
 The [r103 investigation](research/llama-cpp-flash-next-2026-12-24.md) records the
 fixes, matched Linux 7.3.10 comparisons and limits. Keep
 [`0bc838c7-r98`](research/llama-cpp-refresh-2026-12-24.md) for rollback

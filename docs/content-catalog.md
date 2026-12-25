@@ -408,13 +408,14 @@ Review it alongside `agent_tools`; the loader does not enforce that dependency.
 `toggle` represents a native off/on model and must default to `on`, enable
 `reasoning_off` and omit named levels. `effort` and `strength` represent distinct
 native parameters. Review their `reasoning_levels` as an ordered subset of
-the model's real low, medium, high and xhigh controls, with a matching
+the model's real effort controls, with a matching
 `reasoning_default`. The loader checks nonempty unique identifiers and permits
 `off`, `on` or a declared default, not whether the model implements those
-labels. `reasoning_off`
-records whether clients may advertise off/instant. Do not insert a generic
-level that the template merely aliases to another value: Qwen3.8, for example,
-has no native high effort. Keep catalog policy, generated client metadata,
+labels. `reasoning_off` records whether clients may advertise off/instant.
+Use only distinct levels. Qwen3.8 has no native high effort. NemoChonk
+accepts low, high and max and always reasons. Both sampler maps are required
+by the schema, so its two maps match. The gateway rejects off before
+selecting defaults. Keep catalog policy, generated client metadata,
 the server compatibility bridge, and target-hardware tests in sync.
 
 `reasoning_preserve` is a separate optional boolean and also requires

@@ -279,6 +279,57 @@
         "upstream_license_url": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/de4b8e4d43b917e7706784d8bb445c9af86a3540/LICENSE"
       }
     },
+    "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl-1": {
+      "description": "Mistral 5 Nano Preview (NemoChonk 95B-A7B) Unsloth UD-Q8_K_XL GGUF shard 1 of 2",
+      "source": {
+        "repository": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+        "revision": "230bd63684ec5070de38c6feecec8ce2767de429",
+        "path": "UD-Q8_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q8_K_XL-00001-of-00002.gguf"
+      },
+      "destination": "unsloth-nemochonk-nano-95b-a7b-preview/unsloth-NemoChonk-Nano-95B-A7B-Preview-UD-Q8_K_XL-00001-of-00002.gguf",
+      "target": "llama-models",
+      "size": 49963182176,
+      "sha256": "6ec65a7884ab65aa334d30bdfd8f918a779ee9d35745221f1950abf883701392",
+      "license": {
+        "spdx": "LicenseRef-Mistral-5-Ecosystem-Open-Weight",
+        "status": "verified",
+        "url": "https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/blob/230bd63684ec5070de38c6feecec8ce2767de429/README.md"
+      }
+    },
+    "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl-2": {
+      "description": "Mistral 5 Nano Preview (NemoChonk 95B-A7B) Unsloth UD-Q8_K_XL GGUF shard 2 of 2",
+      "source": {
+        "repository": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+        "revision": "230bd63684ec5070de38c6feecec8ce2767de429",
+        "path": "UD-Q8_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q8_K_XL-00002-of-00002.gguf"
+      },
+      "destination": "unsloth-nemochonk-nano-95b-a7b-preview/unsloth-NemoChonk-Nano-95B-A7B-Preview-UD-Q8_K_XL-00002-of-00002.gguf",
+      "target": "llama-models",
+      "size": 8061577568,
+      "sha256": "9186494fce5b6b12c1dd8a3dfc8ce05d28cc10bd8b6d5e82c95be21d1b286c26",
+      "license": {
+        "spdx": "LicenseRef-Mistral-5-Ecosystem-Open-Weight",
+        "status": "verified",
+        "url": "https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF/blob/230bd63684ec5070de38c6feecec8ce2767de429/README.md"
+      }
+    },
+    "mistralai-nemochonk-nano-95b-a7b-preview-license": {
+      "description": "Mistral 5 Ecosystem Open-Weight License and attribution for NemoChonk Nano Preview",
+      "source": {
+        "repository": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+        "revision": "001e8a39c5a0559a4da5683056bcc5547f0a2a18",
+        "path": "LICENSE.md"
+      },
+      "destination": "mistralai-nemochonk-nano-95b-a7b-preview/mistralai-NemoChonk-Nano-95B-A7B-Preview-LICENSE.md",
+      "target": "llama-models",
+      "size": 3010,
+      "sha256": "6fe2ba6703c7530629e338d7e6cbb5e31a3bce8140872798fd75f21f2f70d38b",
+      "license": {
+        "spdx": "LicenseRef-Mistral-5-Ecosystem-Open-Weight",
+        "status": "verified",
+        "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/001e8a39c5a0559a4da5683056bcc5547f0a2a18/LICENSE.md"
+      }
+    },
     "unsloth-qwen4-35b-a3b-mmproj-bf16": {
       "description": "Matching BF16 vision projector for Unsloth Qwen4 35B-A3B",
       "source": {
@@ -562,6 +613,19 @@
         "llama"
       ]
     },
+    "llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl": {
+      "description": "Mistral 5 Nano Preview (NemoChonk 95B-A7B) Unsloth UD-Q8_K_XL text model, experimental",
+      "application": "llama-cpp",
+      "artifacts": [
+        "mistralai-nemochonk-nano-95b-a7b-preview-license",
+        "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl-1",
+        "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl-2"
+      ],
+      "groups": [
+        "all",
+        "llama"
+      ]
+    },
     "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl": {
       "description": "Qwen4 35B-A3B Unsloth Dynamic Q8_K_XL llama.cpp model with vision projector",
       "application": "llama-cpp",
@@ -662,6 +726,24 @@
         "top_k": 20,
         "min_p": 0.0,
         "presence_penalty": 1.5,
+        "repeat_penalty": 1.0
+      }
+    },
+    "nemochonk-nano": {
+      "thinking": {
+        "temperature": 1.0,
+        "top_p": 1.0,
+        "top_k": 0,
+        "min_p": 0.005,
+        "presence_penalty": 0.0,
+        "repeat_penalty": 1.0
+      },
+      "non_thinking": {
+        "temperature": 1.0,
+        "top_p": 1.0,
+        "top_k": 0,
+        "min_p": 0.005,
+        "presence_penalty": 0.0,
         "repeat_penalty": 1.0
       }
     },
@@ -1018,6 +1100,38 @@
       },
       "model_load": {
         "strix-halo": "stream-token-embedding"
+      },
+      "kv_cache": {
+        "strix-halo": "f16"
+      }
+    },
+    "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl": {
+      "bundle": "llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl",
+      "artifact": "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl-1",
+      "experimental": true,
+      "backends": [
+        "rocm"
+      ],
+      "backend_profiles": {
+        "rocm": [
+          "strix-halo"
+        ]
+      },
+      "default_context": 65536,
+      "chat_template": "nemochonk",
+      "sampling_policy": "nemochonk-nano",
+      "agent_tools": true,
+      "reasoning_control": "effort",
+      "reasoning_levels": [
+        "low",
+        "high",
+        "max"
+      ],
+      "reasoning_default": "high",
+      "reasoning_off": false,
+      "reasoning_preserve": true,
+      "flash_attention": {
+        "strix-halo": "on"
       },
       "kv_cache": {
         "strix-halo": "f16"

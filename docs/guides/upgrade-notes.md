@@ -65,6 +65,15 @@ assuming that an older checkout migrates them backward. See
 [source and image identity](operations.md#source-and-image-identity) when
 recording a reproducible report.
 
+## llama.cpp r104 (2026-12-25)
+
+Run `./paracetamol build llama-cpp` before restarting the gateway or a
+direct server. This packages the reviewed [NemoChonk Nano Preview
+template](applications.md#trying-nemochonk-nano-preview) on the same
+llama.cpp revision and ROCm version as r103. Existing Qwen installations
+keep their files and settings. The new bundle is optional and its preset
+requires `PARACETAMOL_EXPERIMENTAL=1`.
+
 ## llama.cpp r103 (2026-12-25)
 
 Stop the old gateway or direct server, update the checkout, then run

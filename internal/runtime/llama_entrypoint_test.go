@@ -53,7 +53,7 @@ func runLlamaPolicyEntrypointWithTemplates(t *testing.T, backend, arch string, e
 	if err := os.Mkdir(templateDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"qwen3-0.6b.jinja", "qwen3.8.jinja", "qwen4.jinja", "gemma4.jinja", "SHA256SUMS"} {
+	for _, name := range []string{"qwen3-0.6b.jinja", "qwen3.8.jinja", "qwen4.jinja", "gemma4.jinja", "nemochonk.jinja", "SHA256SUMS"} {
 		contents, err := os.ReadFile(filepath.Join(root, "applications/llama-cpp/chat-templates", name))
 		if err != nil {
 			t.Fatal(err)
@@ -550,14 +550,24 @@ func TestLlamaEntrypointPromptHints(t *testing.T) {
 }
 
 func TestLlamaEntrypointReviewedChatTemplatePolicy(t *testing.T) {
-	output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", []string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=qwen3.8"}, nil)
-	if err != nil {
-		t.Fatalf("direct reviewed template: %v\n%s", err, output)
-	}
-	for _, required := range []string{"ARG=<--jinja>", "ARG=<--chat-template-file>", "qwen3.8.jinja"} {
-		if !strings.Contains(output, required) {
-			t.Fatalf("direct template policy missing %q:\n%s", required, output)
-		}
+	for _, name := range []string{"qwen3.8", "nemochonk"} {
+		t.Run(name, func(t *testing.T) {
+			output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", []string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=" + name}, nil)
+			if err != nil {
+				t.Fatalf("direct reviewed template: %v\n%s", err, output)
+			}
+			for _, required := range []string{"ARG=<--jinja>", "ARG=<--chat-template-file>", name + ".jinja"} {
+				if !strings.Contains(output, required) {
+					t.Fatalf("direct template policy missing %q:\n%s", required, output)
+				}
+			}
+			output, err = runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", nil, func(model string) string {
+				return fmt.Sprintf("version = 1\n\n[fixture]\nmodel = %s\nc = 4096\nchat-template-file = /usr/local/share/paracetamol/llama-chat-templates/%s.jinja\n", model, name)
+			})
+			if err != nil || !strings.Contains(output, "/"+name+".jinja") {
+				t.Fatalf("router reviewed template: %v\n%s", err, output)
+			}
+		})
 	}
 
 	for name, tc := range map[string]struct {

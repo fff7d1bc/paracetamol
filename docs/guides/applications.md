@@ -126,6 +126,40 @@ names the artifact source, not necessarily the base-model developer. Old
 unprefixed API model IDs and exact bundle selectors no longer work. Installed
 artifacts and verification receipts keep their original paths and IDs.
 
+### Trying NemoChonk Nano Preview
+
+The experimental **Mistral 5 Nano Preview** preset serves text and
+function tools on Strix Halo with ROCm. Its two Unsloth `UD-Q8_K_XL`
+shards total 58.02 GB (54.04 GiB). They keep the native MXFP4 experts
+and use BF16 and F32 for the other tensors. Allow additional working
+memory for the server and cache. The bundle includes the
+[Mistral 5 Ecosystem Open-Weight License](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/001e8a39c5a0559a4da5683056bcc5547f0a2a18/LICENSE.md).
+Review its terms before use.
+
+With the current application and content-tools images built, install the
+exact bundle and start a fresh gateway. The environment flag exposes
+**all** compatible installed experimental presets for that launch.
+
+```bash
+./paracetamol content install llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl
+PARACETAMOL_EXPERIMENTAL=1 ./paracetamol run gateway --backend rocm
+```
+
+Select `unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl` in your
+client. The preset shares 65,536 tokens across four slots by default.
+It uses F16 K/V, Flash Attention and plain decoding. Vision and MTP are
+outside this preview.
+
+Reasoning is always on. Use `low` for quick replies, `high` (the default)
+or `max`. Allow room for reasoning in the output budget. When returning a
+tool result, replay the complete assistant message including
+`reasoning_content` and `tool_calls`. For Maki, refresh the
+[provider export](remote-maki.md) after starting the experimental gateway.
+Choose `max` explicitly when you want the highest level.
+
+See the [initial screen](../research/nemochonk-nano-2026-12-25.md) for
+tested tasks and limits.
+
 ### Choosing a managed Qwen preset
 
 Regular Unsloth Flash-Next DFlash2 at `xhigh` is the exported Maki default
@@ -635,6 +669,7 @@ does not force compaction or subagents to use xhigh.
 | OrcaRouter Flash-Next Q4_K_M | reasoning effort | off, low, medium, xhigh | medium |
 | OrcaRouter Flash-Next Q4_K_M DFlash2 | reasoning effort | off, low, medium, xhigh | medium |
 | Qwen4 35B-A3B | reasoning effort | off, low, high, xhigh | xhigh |
+| NemoChonk Nano Preview | reasoning effort | low, high, max | high |
 
 Qwen3.8 has no native high level. The reviewed template uses medium when HTTP
 reasoning is omitted. Maki maps unsupported high to medium. `qwen4-35b-a3b` is
@@ -642,10 +677,10 @@ the inverse: high exists, medium does not, and the reviewed template defaults
 to xhigh. Adaptive remains an explicit choice with the mappings above, not the
 startup default.
 
-The provider sends Qwen's `reasoning_effort`, not a numeric thinking budget.
-Qwen off is `reasoning_effort: none`.
-The exported configuration adds no sampler overrides. For Qwen, the gateway
-fills missing or null sampler fields according to the requested thinking mode.
+The provider sends `reasoning_effort`. Qwen off is `reasoning_effort: none`.
+NemoChonk requires reasoning. The exported configuration adds no sampler
+overrides. The gateway fills missing or null sampler fields according to
+the requested thinking mode.
 
 | Model family / condition | Temperature | Top-p | Top-k | Min-p | Presence penalty | Repeat penalty |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -653,6 +688,7 @@ fills missing or null sampler fields according to the requested thinking mode.
 | Qwen3.8 27B, off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1 |
 | Flash-Next, regular, Huihui, and OrcaRouter, thinking | 1.0 | 0.95 | 20 | 0.05 | 0 | 1 |
 | Flash-Next, regular, Huihui, and OrcaRouter, off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1 |
+| NemoChonk Nano Preview | 1.0 | 1.0 | 0 | 0.005 | 0 | 1 |
 
 Explicit request values take precedence field by field. Models without a catalog
 sampling policy retain backend defaults. Direct engine endpoints also use
