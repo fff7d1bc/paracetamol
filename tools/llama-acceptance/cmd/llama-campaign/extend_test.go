@@ -241,3 +241,122 @@ func TestExtensionRequiresCompletionAndPreservesEarlierEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestSupplementaryExtensionKeepsVerifiedArmsAndCheckpoints(t *testing.T) {
+	c := fixture(t)
+	makePlan := func(depth string) plan {
+		s := c.Spec
+		r := activeRoster()
+		for i := 2; i < len(r.Targets); i++ {
+			r.Targets[i].Role, r.Targets[i].Last = "experimental", nil
+		}
+		if depth != "" {
+			s.Extra = []extra{{hui, depth}}
+		}
+		if depth == "full" {
+			s.PrefillPercent = new(8.)
+		}
+		p := scheduleFor(t, s, r)
+		p.Prepared = map[string]prepared{}
+		for _, letter := range []string{"A", "B"} {
+			b := prepared{Inventory: map[string]string{}, Templates: map[string]string{}}
+			for _, g := range p.Groups {
+				b.Inventory[g.Preset] = "verified"
+				b.Templates[g.Preset] = "template"
+			}
+			p.Prepared[letter] = b
+		}
+		return p
+	}
+	replacePlan(t, c, makePlan(""))
+	publishAttempts(t, c, success)
+	initial := c.book.Findings
+	for _, depth := range []string{"smoke", "routine", "full"} {
+		before := slices.Clone(c.Groups)
+		previous := slices.Clone(c.book.Attempts)
+		if depth != "smoke" {
+			for label, drift := range map[string]func(*plan){
+				"template":  func(p *plan) { p.Prepared["A"].Templates["huihui-plain"] += "!" },
+				"inventory": func(p *plan) { delete(p.Prepared["B"].Inventory, "huihui-dflash2") },
+				"tuple":     func(p *plan) { p.Tuples[hui] = strings.Repeat("1", 64) },
+				"roster":    func(p *plan) { p.Maintenance.Completed++ },
+				"late exception": func(p *plan) {
+					p.Spec.Known = []exception{{"huihui-plain", "smoke", "coding-short", "empty-code-at-limit"}}
+				},
+			} {
+				next := makePlan(depth)
+				drift(&next)
+				if _, err := c.widen(next); err == nil {
+					t.Fatal("accepted drift in", label)
+				}
+			}
+		}
+		if err := c.extend(makePlan(depth)); err != nil {
+			t.Fatal(depth, err)
+		}
+		c.book.Epoch++
+		if err := c.save(atomicfile.ReplaceRegular); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.load(); err != nil {
+			t.Fatal(err)
+		}
+		d, err := c.advance(context.Background(), fakeDriver(t, func(k task) outcome {
+			if k.Group < len(before) || !strings.HasPrefix(k.Preset, "huihui-") || slices.Contains(before, c.Groups[k.Group]) {
+				t.Fatal("repeated previously verified check", k)
+			}
+			return success(k)
+		}), io.Discard)
+		if err != nil || d.Status != "COMPLETE" {
+			t.Fatal(d, err)
+		}
+		if err := c.load(); err != nil {
+			t.Fatal(err)
+		}
+		f := c.book.Findings
+		x := f.Targets[hui]
+		if !reflect.DeepEqual(previous, c.book.Attempts[:len(previous)]) || !reflect.DeepEqual(f.Shadow, initial.Shadow) ||
+			!reflect.DeepEqual(f.Primary, initial.Primary) || x.Selected != "COMPLETE" || (x.Routine != nil) != (depth != "smoke") || x.Full != (depth == "full") {
+			t.Fatal(depth, f)
+		}
+	}
+}
+
+func TestPreviousShadowCampaignReplaysExtensionsOffline(t *testing.T) {
+	c := fixture(t)
+	legacy := func(risk string) plan {
+		p := plan{Schema: shadowSchema, Spec: c.Spec}
+		p.Spec.Risks = []string{risk}
+		var err error
+		p.Groups, err = p.schedule(requireLimits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	replacePlan(t, c, legacy("normal"))
+	publishAttempts(t, c, success)
+	if err := c.extend(legacy("history")); err != nil {
+		t.Fatal(err)
+	}
+	c.book.Epoch++
+	if _, err := c.advance(context.Background(), fakeDriver(t, success), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.load(); err != nil || c.book.Findings.Targets != nil || c.book.Findings.Selected != "COMPLETE" {
+		t.Fatal("changed v2 decisions", err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	var out bytes.Buffer
+	if code, err := run(context.Background(), []string{"status", c.dir}, c.root, "absent", &out, io.Discard); code != 0 || err != nil || !strings.Contains(out.String(), "agree at COMPLETE") {
+		t.Fatal(code, err, out.String())
+	}
+	file := filepath.Join(c.root, "expanded.json")
+	put(t, file, "{}")
+	if _, err := run(context.Background(), []string{"resume", "--spec", file, c.dir}, c.root, "absent", io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "read-only") {
+		t.Fatal("attempted live v2 extension", err)
+	}
+	if _, err := handoff(c.root, c.dir, "build/again", io.Discard); err == nil {
+		t.Fatal("credited old schedule")
+	}
+}

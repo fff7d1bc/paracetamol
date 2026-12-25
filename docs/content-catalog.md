@@ -689,6 +689,11 @@ catalog identifiers remain stable and globally unique.
 
 ## Validate a catalog change
 
+Follow [model admission](model-admission.md) for new or changed GGUFs.
+If the change affects a reviewed campaign target, [revisit its baseline
+and rotation record](../tools/llama-acceptance/model-coverage.md#enroll-a-model)
+before using it for an engine comparison.
+
 Run the cheap validation first:
 
 ```bash

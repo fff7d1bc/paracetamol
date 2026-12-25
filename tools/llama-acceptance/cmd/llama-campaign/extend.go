@@ -46,16 +46,27 @@ func (c *campaign) latest() plan {
 }
 
 func (p plan) widen(next plan) (plan, error) {
-	if p.Schema != planSchema || next.Schema != planSchema {
+	// Preserve offline replay of v2 extensions. Only the current schema can
+	// reach a live extension after resume has revalidated both builds.
+	if p.Schema != next.Schema || p.Schema != planSchema && p.Schema != shadowSchema {
 		return plan{}, fmt.Errorf("only current campaigns can be extended")
 	}
-	groups, err := next.Spec.groups()
-	if err != nil || !slices.Equal(groups, next.Groups) {
+	groups, err := next.schedule(requireLimits)
+	if err != nil || !slices.Equal(groups, next.Groups) || !next.validTuples() {
 		return plan{}, fmt.Errorf("invalid schedule for expanded review")
+	}
+	if !reflect.DeepEqual(p.Maintenance, next.Maintenance) {
+		return plan{}, fmt.Errorf("maintenance record changed")
+	}
+	for name, hash := range p.Tuples {
+		if next.Tuples[name] != hash {
+			return plan{}, fmt.Errorf("model inputs changed for %s", name)
+		}
 	}
 	for _, g := range p.Groups {
 		// Full conditioned prefill starts fresh even after a diagnostic.
-		if !slices.Contains(groups, g) && !(g.Suite == "prefill-32k" && next.Spec.PrefillPercent != nil) {
+		replaced := g.Suite == "prefill-32k" && slices.ContainsFunc(groups, func(n group) bool { return n.Preset == g.Preset && n.Suite == "prefill" })
+		if !slices.Contains(groups, g) && !replaced {
 			return plan{}, fmt.Errorf("cannot remove %s from an existing campaign", g)
 		}
 	}
@@ -71,7 +82,7 @@ func (p plan) widen(next plan) (plan, error) {
 
 	// Only new groups may acquire exceptions or a first prefill tolerance.
 	s := next.Spec
-	s.Risks, s.Review = p.Spec.Risks, p.Spec.Review
+	s.Risks, s.Review, s.Extra = p.Spec.Risks, p.Spec.Review, p.Spec.Extra
 	if p.Spec.PrefillPercent == nil {
 		s.PrefillPercent = nil
 	}
@@ -93,7 +104,7 @@ func (p plan) widen(next plan) (plan, error) {
 			fresh.Inventory = maps.Clone(fresh.Inventory)
 			fresh.Templates = maps.Clone(fresh.Templates)
 			for _, g := range added {
-				if g.secondary() {
+				if !slices.ContainsFunc(p.Groups, func(old group) bool { return old.Preset == g.Preset }) {
 					delete(fresh.Inventory, g.Preset)
 					delete(fresh.Templates, g.Preset)
 				}

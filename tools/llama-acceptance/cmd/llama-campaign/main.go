@@ -17,15 +17,19 @@ import (
 	"paracetamol/internal/project"
 )
 
-const usage = `Usage: llama-campaign plan --spec FILE [--extend build/CAMPAIGN]
+const usage = `Usage: llama-campaign scope --spec FILE
+       llama-campaign plan --spec FILE [--extend build/CAMPAIGN]
        llama-campaign run --spec FILE --out build/NEW
        llama-campaign status build/CAMPAIGN
        llama-campaign resume [--spec EXPANDED_FILE] build/CAMPAIGN
+       llama-campaign handoff --out build/NEW build/CAMPAIGN
 
+scope   Estimate model coverage and rotation offline, without images or installed weights.
 plan    Preview a new or expanded specification without starting workloads.
 run     Freeze inputs and run the paired checks on the selected idle gfx1151 device.
 status  Inspect progress and verify recorded evidence offline.
 resume  Revalidate and continue, or add checks to a completed campaign with --spec.
+handoff Save a private outcome record and propose rotation only for COMPLETE or REVIEW.
 
 Only run and resume start gateways and perform inference. See tools/llama-acceptance/runner.md.
 `
@@ -39,7 +43,7 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 		return 0, nil
-	case "plan", "run", "status", "resume":
+	case "scope", "plan", "run", "status", "resume", "handoff":
 	default:
 		return 1, fmt.Errorf("unknown operation %q\n%s", op, usage)
 	}
@@ -47,13 +51,13 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 	set.SetOutput(stderr)
 	set.Usage = func() { fmt.Fprint(stderr, usage) }
 	var file, out, from string
-	if op != "status" {
+	if op != "status" && op != "handoff" {
 		set.StringVar(&file, "spec", "", "reviewed private JSON specification")
 	}
 	if op == "plan" {
 		set.StringVar(&from, "extend", "", "preview additional checks for a finished campaign")
 	}
-	if op == "run" {
+	if op == "run" || op == "handoff" {
 		set.StringVar(&out, "out", "", "fresh private output directory under build/")
 	}
 	if err := set.Parse(args[1:]); err != nil {
@@ -69,7 +73,7 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 	}
 	c := campaign{root: root}
 	var err error
-	if op == "plan" || op == "run" {
+	if op == "scope" || op == "plan" || op == "run" {
 		if file == "" || set.NArg() != 0 || op == "run" && out == "" {
 			return 1, errors.New(usage)
 		}
@@ -80,6 +84,12 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 		if set.NArg() != 1 {
 			return 1, errors.New(usage)
 		}
+		if op == "handoff" {
+			if out == "" {
+				return 1, errors.New(usage)
+			}
+			return handoff(root, set.Arg(0), out, stdout)
+		}
 		out = set.Arg(0)
 	}
 	var review spec
@@ -87,6 +97,16 @@ func run(ctx context.Context, args []string, root, exe string, stdout, stderr io
 		if err := readRecord(file, &review); err != nil {
 			return 1, err
 		}
+	}
+	if op == "scope" {
+		p, err := scope(root, review, estimateOnly)
+		if err != nil {
+			return 1, err
+		}
+		fmt.Fprintln(stdout, "Offline estimate on gfx1151. No build, device or installation checks.")
+		fmt.Fprintln(stdout, review.Review)
+		p.printGroups(stdout, 0)
+		return 0, nil
 	}
 	if op == "run" || op == "plan" && from == "" {
 		c.plan, err = prepare(ctx, root, exe, review)

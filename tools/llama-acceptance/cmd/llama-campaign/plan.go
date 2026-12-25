@@ -26,6 +26,7 @@ type spec struct {
 	PrefillPercent *float64    `json:"prefill_regression_percent,omitempty"`
 	QuietRepeat    bool        `json:"quiet_repeat,omitempty"`
 	Known          []exception `json:"known,omitempty"`
+	Extra          []extra     `json:"extra,omitempty"`
 }
 
 type build struct {
@@ -53,21 +54,6 @@ type exception struct {
 	Symptom string `json:"symptom"`
 }
 
-type preset struct {
-	Model string
-	Route string
-}
-
-const flash = "unsloth-qwen3.8-flash-next-125b-a6b-ud-q4-k-xl"
-const qwen = "unsloth-qwen4-35b-a3b-ud-q8-k-xl"
-
-var presets = map[string]preset{
-	"plain":   {flash, "off"},
-	"dflash2": {flash + "-dflash2", "dflash2"},
-	"qwen4":   {qwen, "off"},
-	"mtp":     {qwen + "-mtp", "mtp"},
-}
-
 type group struct {
 	Preset  string `json:"preset"`
 	Suite   string `json:"suite"`
@@ -76,11 +62,13 @@ type group struct {
 	Minutes int    `json:"estimated_minutes"`
 }
 
-func (g group) String() string  { return g.Preset + "/" + g.Suite }
-func (g group) timed() bool     { return g.Order == "ABBA" }
-func (g group) secondary() bool { return g.Preset == "qwen4" || g.Preset == "mtp" }
+func (g group) String() string { return g.Preset + "/" + g.Suite }
+func (g group) timed() bool    { return g.Order == "ABBA" }
+
+// Only the two original controls belong to the Flash-Next decision.
+func (g group) secondary() bool { return g.Preset != "plain" && g.Preset != "dflash2" }
 func (g group) shadow() bool {
-	return !g.secondary() && slices.Contains([]string{"smoke", "xhigh", "short", "lifecycle", "perf"}, g.Suite)
+	return !g.secondary() && (routine(g.Suite) || g.Suite == "perf")
 }
 func (g group) diagnostic() bool {
 	return g.Suite == "perf-smoke" || g.Suite == "prefill-32k" || g.Suite == "enumerate"
@@ -93,38 +81,44 @@ func (s spec) arm(letter string) build {
 	return s.Candidate
 }
 
-func (s spec) groups() ([]group, error) {
-	return s.schedule(planSchema)
-}
+// A rotation can select conditioned prefill even for a narrow update.
+// Show its cost before the operator chooses a defensible tolerance.
+type scopeMode int
 
-func (s spec) schedule(schema string) ([]group, error) {
-	if schema != planSchema && schema != legacySchema {
+const (
+	requireLimits scopeMode = iota
+	estimateOnly
+)
+
+func (p plan) schedule(mode scopeMode) ([]group, error) {
+	s, schema := p.Spec, p.Schema
+	selected, err := p.risks()
+	if err != nil {
+		return nil, err
+	}
+	var extras []selection
+	switch schema {
+	case legacySchema, shadowSchema:
+		if p.Maintenance != nil || p.Tuples != nil || len(s.Extra) != 0 {
+			return nil, fmt.Errorf("legacy campaign cannot select additional targets")
+		}
+	case planSchema:
+		if p.Maintenance == nil {
+			return nil, fmt.Errorf("missing maintenance record")
+		}
+		if err := p.Maintenance.validate(); err != nil {
+			return nil, err
+		}
+		extras, err = p.Maintenance.selectTargets(s)
+		if err != nil {
+			return nil, err
+		}
+	default:
 		return nil, fmt.Errorf("unknown campaign plan schema %q", schema)
 	}
-	if strings.TrimSpace(s.Review) == "" || len(s.Risks) == 0 {
-		return nil, fmt.Errorf("require change review and explicit risks (normal, history, prefill, qwen4, shared or unknown)")
-	}
-	selected := map[string]bool{}
-	for _, risk := range s.Risks {
-		if selected[risk] {
-			return nil, fmt.Errorf("duplicate risk %q", risk)
-		}
-		switch risk {
-		case "normal", "unknown", "shared":
-			if len(s.Risks) != 1 {
-				return nil, fmt.Errorf("use %q alone", risk)
-			}
-		case "history", "prefill", "qwen4":
-		default:
-			return nil, fmt.Errorf("unknown risk %q", risk)
-		}
-		selected[risk] = true
-	}
-	broad := selected["unknown"] || selected["shared"]
-	history, prefill, includeQwen := broad || selected["history"], broad || selected["prefill"], broad || selected["qwen4"]
-	if prefill != (s.PrefillPercent != nil) || (prefill && (*s.PrefillPercent < 0 || *s.PrefillPercent > 100 || math.IsNaN(*s.PrefillPercent))) {
-		return nil, fmt.Errorf("set prefill_regression_percent in 0..100 exactly when selecting conditioned prefill")
-	}
+	long := s.broad() || selected["attention"] || selected["kv"] || selected["speculation"]
+	history, prefill := long || selected["history"], long || selected["prefill"]
+	includeQwen := selected["unknown"] || selected["shared"] || selected["qwen4"]
 	primary := []string{"plain", "dflash2"}
 	secondary := []string{"qwen4", "mtp"}
 	var groups []group
@@ -137,7 +131,7 @@ func (s spec) schedule(schema string) ([]group, error) {
 		}
 		for _, key := range keys {
 			g := group{key, suite, order, why, minutes}
-			if g.secondary() {
+			if key == "qwen4" || key == "mtp" {
 				g.Why += " (Qwen4 or shared path)"
 			}
 			groups = append(groups, g)
@@ -163,24 +157,66 @@ func (s spec) schedule(schema string) ([]group, error) {
 		// This already enforces both absolute floors on each cold observation.
 		add(primary, "perf", "cold 128K, fixed 64-token decode, 5% gate", 15)
 	}
-	if !prefill {
-		add(primary, "prefill-32k", "cold prefill continuity, diagnostic only", 2)
+	contextChecks := func(keys []string, history, prefill bool) {
+		if !prefill {
+			add(keys, "prefill-32k", "cold prefill continuity, diagnostic only", 2)
+		}
+		if history {
+			add(keys, "history", "near-limit cold and cached histories", 20)
+		}
+		if prefill {
+			add(keys, "prefill", "32K continuity and conditioned retrieval", prefillMinutes)
+		}
 	}
-	if history {
-		add(primary, "history", "near-limit cold and cached histories", 20)
-	}
-	if prefill {
-		add(primary, "prefill", "32K continuity and conditioned retrieval", prefillMinutes)
-	}
+	contextChecks(primary, history, prefill)
 	if schema == legacySchema {
 		add(primary, "lifecycle", "cancellation, slot reuse and media", 3)
 	}
-	add(models, "coding", "first attempts and prescribed follow-ups", 30)
+	const codingWhy = "first attempts and prescribed follow-ups"
+	add(models, "coding", codingWhy, 30)
 	if schema == legacySchema {
 		add(primary, "perf", "cold 128K, fixed 64-token decode, 5% gate", 14)
-	} else if includeQwen {
+	}
+	// All routine screens precede long secondary work. The runner retains
+	// their individual decisions even if a later comparison holds the update.
+	for _, x := range extras {
+		if x.depth == "smoke" {
+			continue
+		}
+		screen(x.Presets)
+		add(x.Presets, "lifecycle", "cancellation, slot reuse and media", 4)
+	}
+	for _, x := range extras {
+		switch x.depth {
+		case "smoke":
+			add(x.Presets, "smoke", "warm-up, slot marker and seven greedy cases", 4)
+		case "path", "full":
+			add(x.Presets, "perf", "cold 128K, fixed 64-token decode, 5% gate", 15)
+			full := x.depth == "full"
+			contextChecks(x.Presets, full || history, full || prefill)
+			if full {
+				add(x.Presets, "coding", codingWhy, 30)
+			}
+		}
+	}
+	if schema != legacySchema && includeQwen {
 		screen(secondary)
-		add(secondary, "coding", "first attempts and prescribed follow-ups", 30)
+		add(secondary, "coding", codingWhy, 30)
+	}
+	var conditioned []string
+	for _, g := range groups {
+		if g.Suite == "prefill" {
+			conditioned = append(conditioned, g.Preset)
+		}
+	}
+	if len(conditioned) == 0 && s.PrefillPercent != nil {
+		return nil, fmt.Errorf("omit prefill_regression_percent when no conditioned prefill is selected")
+	}
+	if s.PrefillPercent != nil && (*s.PrefillPercent < 0 || *s.PrefillPercent > 100 || math.IsNaN(*s.PrefillPercent)) {
+		return nil, fmt.Errorf("require prefill_regression_percent in 0..100")
+	}
+	if mode != estimateOnly && len(conditioned) > 0 && s.PrefillPercent == nil {
+		return nil, fmt.Errorf("predeclare prefill_regression_percent in 0..100 for conditioned prefill on %s", strings.Join(conditioned, ", "))
 	}
 	seen := map[[3]string]bool{}
 	for _, e := range s.Known {
@@ -222,13 +258,20 @@ func (p plan) print(out io.Writer, completed int) {
 			}
 		}
 	}
+	p.printGroups(out, completed)
+}
+
+func (p plan) printGroups(out io.Writer, completed int) {
+	if p.Maintenance != nil {
+		p.printCoverage(out, completed)
+	}
 	if completed > 0 {
 		fmt.Fprintf(out, "Reusing %d verified groups. Only the added groups run.\n", completed)
 	}
 	var total time.Duration
 	for i := completed; i < len(p.Groups); i++ {
 		g := p.Groups[i]
-		if g.secondary() && (i == 0 || !p.Groups[i-1].secondary()) {
+		if g.Preset == "qwen4" && g.Suite == "smoke" {
 			fmt.Fprintln(out, "Additional Qwen4 35B checks for the broader decision")
 		}
 		fmt.Fprintf(out, "%2d  %-22s  %-4s  ~%2dm   %s\n", i+1, g, g.Order, g.Minutes, g.Why)
@@ -243,7 +286,11 @@ func (p plan) print(out io.Writer, completed int) {
 		fmt.Fprintln(out, "One quiet ABBA repeat is predeclared for each perf REVIEW with variability reaching the regression limit.")
 	}
 	if slices.ContainsFunc(pending, func(g group) bool { return g.Suite == "prefill" }) {
-		fmt.Fprintf(out, "Conditioned prefill tolerance %.2f%%. Estimates count all four observations. A matched known failure stops the block after A and B.\n", *p.Spec.PrefillPercent)
+		if p.Spec.PrefillPercent == nil {
+			fmt.Fprintln(out, "Conditioned prefill needs a predeclared prefill_regression_percent in 0..100 before plan or run.")
+		} else {
+			fmt.Fprintf(out, "Conditioned prefill tolerance %.2f%%. Estimates count all four observations. A matched known failure stops the block after A and B.\n", *p.Spec.PrefillPercent)
+		}
 	}
 	for _, e := range p.Spec.Known {
 		fmt.Fprintf(out, "Known FAIL only on fresh match   %s/%s/%s  %s\n", e.Preset, e.Suite, e.Case, e.Symptom)
@@ -251,10 +298,53 @@ func (p plan) print(out io.Writer, completed int) {
 	if slices.ContainsFunc(p.Spec.Known, func(e exception) bool { return e.Suite == "short" }) {
 		fmt.Fprintln(out, "Matched short failures trigger a separate diagnostic enumeration.")
 	}
-	for _, extra := range []string{"history", "prefill", "qwen4"} {
-		if !slices.ContainsFunc(p.Groups, func(g group) bool { return g.Suite == extra || g.Preset == extra }) {
-			fmt.Fprintf(out, "Deferred %s per reviewed scope.\n", extra)
+	for _, extra := range []string{"history", "prefill"} {
+		if !slices.ContainsFunc(p.Groups, func(g group) bool { return !g.secondary() && g.Suite == extra }) {
+			fmt.Fprintf(out, "Deferred regular Flash-Next %s per reviewed scope.\n", extra)
 		}
 	}
+	if !slices.ContainsFunc(p.Groups, func(g group) bool { return g.Preset == "qwen4" }) {
+		fmt.Fprintln(out, "Deferred qwen4 per reviewed scope.")
+	}
 	fmt.Fprintln(out, "Full source acceptance remains open. Separate all, native, integration and hardware gates still apply.")
+}
+
+func (p plan) printCoverage(out io.Writer, completed int) {
+	r := p.Maintenance
+	fmt.Fprintf(out, "Maintenance update %d    Risks %s\n", r.Completed+1, strings.Join(p.Spec.Risks, ", "))
+	selections, _ := r.selectTargets(p.Spec)
+	for _, t := range r.Targets {
+		var minutes int
+		for _, g := range p.Groups[completed:] {
+			if slices.Contains(t.Presets, g.Preset) {
+				minutes += g.Minutes
+			}
+		}
+		reason := "deferred"
+		switch {
+		case t.Name == anchor:
+			reason = "regular comparison and shadow decision"
+		case t.Name == bestEffort35B && minutes > 0:
+			reason = "explicit broader selection"
+		}
+		for _, x := range selections {
+			if x.Name == t.Name {
+				reason = x.depth + " — " + x.reason
+			}
+		}
+		if minutes == 0 && slices.ContainsFunc(p.Groups[:completed], func(g group) bool { return slices.Contains(t.Presets, g.Preset) }) {
+			reason = "already verified, no added checks"
+		}
+		last := "none recorded"
+		if t.Last != nil {
+			last = fmt.Sprintf("update %d %s", t.Last.Update, t.Last.Status)
+		}
+		if t.Incomplete != 0 {
+			last += fmt.Sprintf(". Incomplete on update %d", t.Incomplete)
+		}
+		fmt.Fprintf(out, "  %-25s %-14s %-28s ~%3dm  %s. Last full comparison %s.\n", t.Name, t.Role, t.Path, minutes, reason, last)
+	}
+	if slices.Contains(p.Spec.Risks, "template") {
+		fmt.Fprintln(out, "Also check hostile renders, exact prompts and direct and router tool follow-ups. Changed template bytes require a separate admission review.")
+	}
 }

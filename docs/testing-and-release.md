@@ -908,6 +908,10 @@ operational gateway, checker and baseline/candidate arm sequence; the
 [patch-refresh companion](llama-cpp-patch-maintenance.md) supplies source replay,
 guard review and patch add/drop mechanics. This section still owns the complete
 acceptance requirements.
+Use [model coverage across updates](../tools/llama-acceptance/model-coverage.md)
+to select additional models, rotate full paired comparisons and record
+deferred checks. A representative cannot qualify another model. The
+bounded selection leaves all required gates below in force.
 
 1. **Host-independent checks:** run Tier 1, perform the final no-cache
    `llama-cpp` build, inspect image labels and history, check the native

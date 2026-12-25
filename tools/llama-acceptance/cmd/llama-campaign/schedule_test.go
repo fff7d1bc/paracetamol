@@ -13,11 +13,31 @@ import (
 
 func testPlan(t *testing.T, s spec) plan {
 	t.Helper()
-	groups, err := s.groups()
+	r := testRoster()
+	return scheduleFor(t, s, r)
+}
+
+func testRoster() *roster {
+	return &roster{Targets: []target{
+		{Name: anchor, Presets: []string{"plain", "dflash2"}, Role: "primary", Path: "flash", Record: "docs/base.md"},
+		{Name: bestEffort35B, Presets: []string{"qwen4", "mtp"}, Role: "experimental", Path: "qwen4", Record: "docs/optional.md"},
+	}}
+}
+
+func scheduleFor(t *testing.T, s spec, r *roster) plan {
+	t.Helper()
+	p := plan{Schema: planSchema, Spec: s, Maintenance: r, Tuples: map[string]string{}}
+	groups, err := p.schedule(requireLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return plan{Schema: planSchema, Spec: s, Groups: groups}
+	p.Groups = groups
+	for _, entry := range r.Targets {
+		if slices.ContainsFunc(groups, func(g group) bool { return slices.Contains(entry.Presets, g.Preset) }) {
+			p.Tuples[entry.Name] = strings.Repeat("f", 64)
+		}
+	}
+	return p
 }
 
 func success(t task) outcome {
@@ -33,7 +53,7 @@ func fail(m miss) outcome { return outcome{Status: contract.Fail, Misses: []miss
 func replayAll(t *testing.T, p plan, fn func(task) outcome) (decision, []attempt) {
 	t.Helper()
 	var history []attempt
-	for i := 0; i < 200; i++ {
+	for i := 0; i < len(p.Groups)*14; i++ {
 		d, err := p.next(history, 1)
 		if err != nil {
 			t.Fatal(err)
@@ -100,7 +120,7 @@ func TestGuidedPlan(t *testing.T) {
 		}
 	}
 	for _, risks := range [][]string{nil, {"unkown"}, {"normal", "qwen4"}, {"unknown", "prefill"}, {"prefill"}, {"history", "history"}} {
-		if _, err := (spec{Risks: risks, Review: "test"}).groups(); err == nil {
+		if _, err := (plan{Schema: planSchema, Maintenance: testRoster(), Spec: spec{Risks: risks, Review: "test"}}).schedule(requireLimits); err == nil {
 			t.Fatal("accepted", risks)
 		}
 	}

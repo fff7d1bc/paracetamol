@@ -32,17 +32,20 @@ import (
 )
 
 const legacySchema = "paracetamol.llama-campaign.v1"
-const planSchema = "paracetamol.llama-campaign.v2"
+const shadowSchema = "paracetamol.llama-campaign.v2"
+const planSchema = "paracetamol.llama-campaign.v3"
 const checker = "llama-acceptance"
 const smoke = "engine-smoke"
 
 type plan struct {
-	Schema   string              `json:"schema"`
-	Spec     spec                `json:"spec"`
-	Groups   []group             `json:"groups"`
-	Boot     string              `json:"boot_sha256"`
-	Tools    map[string]string   `json:"tools_sha256"`
-	Prepared map[string]prepared `json:"prepared"`
+	Schema      string              `json:"schema"`
+	Spec        spec                `json:"spec"`
+	Maintenance *roster             `json:"maintenance,omitempty"`
+	Tuples      map[string]string   `json:"tuples_sha256,omitempty"`
+	Groups      []group             `json:"groups"`
+	Boot        string              `json:"boot_sha256"`
+	Tools       map[string]string   `json:"tools_sha256"`
+	Prepared    map[string]prepared `json:"prepared"`
 }
 
 type prepared struct {
@@ -318,18 +321,26 @@ func (b build) checkSource(ctx context.Context) (prepared, error) {
 	return p, nil
 }
 
-func (p *prepared) inventory(b build, s spec, groups []group) error {
+func (p *prepared) inventory(b build, selection plan) error {
 	catalogAll, err := catalog.Load(filepath.Join(b.Checkout, "catalog", "catalog.json"))
 	if err != nil {
 		return err
 	}
+	tuples, err := selection.Maintenance.fingerprints(b.Checkout, catalogAll, selection.Groups)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(tuples, selection.Tuples) {
+		return fmt.Errorf("selected model inputs differ from coordinator checkout")
+	}
+	s := selection.Spec
 	registries := map[bool]gateway.Registry{}
 	p.Inventory, p.Templates = map[string]string{}, map[string]string{}
-	for _, g := range groups {
+	for _, g := range selection.Groups {
 		if p.Inventory[g.Preset] != "" {
 			continue
 		}
-		experimental := g.Preset == "mtp"
+		experimental := presets[g.Preset].Experimental
 		registry, ok := registries[experimental]
 		if !ok {
 			visible := catalogAll
@@ -347,8 +358,7 @@ func (p *prepared) inventory(b build, s spec, groups []group) error {
 			return fmt.Errorf("require verified and schedulable %s", model)
 		}
 		p.Inventory[g.Preset] = registry.Fingerprint
-		template := strings.TrimSuffix(catalogAll.LlamaPresets[model].ChatTemplate, ".jinja") + ".jinja"
-		p.Templates[g.Preset], err = digest(filepath.Join(b.Checkout, "applications", "llama-cpp", "chat-templates", template))
+		p.Templates[g.Preset], err = templateDigest(b.Checkout, catalogAll.LlamaPresets[model])
 		if err != nil {
 			return err
 		}
@@ -366,24 +376,25 @@ func prepare(ctx context.Context, root, exe string, s spec) (plan, error) {
 	if rawID(s.Baseline.ImageID) == rawID(s.Candidate.ImageID) {
 		return plan{}, fmt.Errorf("a campaign requires distinct baseline and candidate images")
 	}
-	groups, err := s.groups()
-	if err != nil {
-		return plan{}, err
-	}
 	if err := s.matchPrerequisites(); err != nil {
 		return plan{}, err
 	}
-	p := plan{Schema: planSchema, Spec: s, Groups: groups, Prepared: map[string]prepared{}, Tools: map[string]string{}}
+	preparedArms := map[string]prepared{}
 	for _, letter := range []string{"A", "B"} {
 		evidence, err := s.arm(letter).prerequisites(root)
 		if err != nil {
-			return p, err
+			return plan{}, err
 		}
-		p.Prepared[letter] = prepared{Evidence: evidence}
+		preparedArms[letter] = prepared{Evidence: evidence}
 	}
 	if err := compareRouterLogs(s.Baseline.routerLog(), s.Candidate.routerLog()); err != nil {
-		return p, fmt.Errorf("tiny CPU router worker comparison: %w", err)
+		return plan{}, fmt.Errorf("tiny CPU router worker comparison: %w", err)
 	}
+	p, err := scope(root, s, requireLimits)
+	if err != nil {
+		return plan{}, err
+	}
+	p.Prepared, p.Tools = preparedArms, map[string]string{}
 	for _, name := range []string{"llama-campaign", checker, smoke} {
 		path, main := filepath.Join(filepath.Dir(exe), name), "paracetamol/tools/"+name
 		if name == "llama-campaign" {
@@ -412,12 +423,15 @@ func prepare(ctx context.Context, root, exe string, s spec) (plan, error) {
 			return p, err
 		}
 		a.Evidence = p.Prepared[letter].Evidence
-		if err := a.inventory(arm, s, groups); err != nil {
+		if err := a.inventory(arm, p); err != nil {
 			return p, err
 		}
 		p.Prepared[letter] = a
 	}
 	a, b := p.Prepared["A"], p.Prepared["B"]
+	if a.ROCm != b.ROCm && !s.broad() {
+		return p, fmt.Errorf("ROCm version changed. Require rocm, shared or unknown coverage")
+	}
 	if !reflect.DeepEqual(a.Inventory, b.Inventory) || !reflect.DeepEqual(a.Templates, b.Templates) {
 		return p, fmt.Errorf("gateway inventory or selected templates differ across checkouts")
 	}

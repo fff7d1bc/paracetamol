@@ -17,6 +17,8 @@ For the ordered clean-checkout-to-handoff workflow, use the
 [inference-update campaign](campaign.md). The separate
 [`llama-campaign` coordinator](runner.md) can operate a bounded selection on
 two prepared builds. Only that executable supervises foreground gateways.
+Use [model coverage across updates](model-coverage.md) to enroll a target,
+estimate the work offline and record the results for the next update.
 
 The kit's executable test logic, generators, prompts, independent oracles and
 grading inputs live in this directory, not in a previous experiment's

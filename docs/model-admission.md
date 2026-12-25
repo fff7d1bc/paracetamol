@@ -75,6 +75,9 @@ Record the evidence in the audit ledger below or in a dated research record.
    - Confirm the preset's `agent_tools`, reasoning and sampling policy and the
      maintained client tool round trip on target hardware.
    - Record which client supplied the evidence and which remain provisional.
+   - For a potential recurring workload, [establish its own baseline](../tools/llama-acceptance/model-coverage.md#enroll-a-model)
+     and justify a maintenance role separately. Catalog admission alone
+     adds no recurring inference checks.
 7. **Re-audit triggers**
    - Any revision, hash, size, template, tokenizer metadata, uploader or tool
      schema change. An upstream change is a new candidate, even when the
@@ -123,6 +126,7 @@ Embedded template: length / SHA-256 / diff against canonical
 Reviewed template: name / SHA-256 / provenance
 Hostile-render result:
 Client/tool round trip:
+Recurring coverage if proposed (baseline record, execution path, role, limitations):
 Reviewer and date:
 Decision and residual risk:
 ```

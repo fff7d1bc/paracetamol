@@ -8,6 +8,14 @@ It records a provisional **shadow decision** during every new campaign and
 continues the selected checks. Use both decisions to measure what a shorter
 run would miss. Deployment still requires separate maintainer review.
 
+For the first estimate, use the [model coverage procedure](model-coverage.md).
+`scope --spec FILE` takes just the review and risk fields below plus any
+selected options. It also accepts a complete specification. It uses the
+tracked roster, catalog and templates without checking images, receipts,
+devices or installed weights. A missing conditioned prefill tolerance
+produces a reminder with the estimate. Both `plan` and `run` require the
+limit before any such comparison.
+
 ## Prepare and review
 
 Follow [campaign steps 1–3](campaign.md) in separate clean source checkouts.
@@ -91,33 +99,60 @@ and cleanup separately under `cpu`.
 
 Record the changed paths and reasons for including or deferring checks in
 `review`. The runner always pairs regular Flash-Next plain and DFlash2.
-Use `normal`, `shared` or `unknown` alone, or combine the specific extra
-risks. Review both upstream changes and carried patches.
+Use `normal`, `rocm`, `shared` or `unknown` alone. The other risks can be
+combined. Review upstream changes and carried patches together. Each
+enrolled model has a [standing selection and rotation](model-coverage.md#rotate-and-record-the-result).
+The table gives additional work beyond that selection.
 
 | Risk | Selection |
 | --- | --- |
-| `normal` | Default Flash-Next matrix after ruling out broader impact |
-| `history` | Add near-limit cold retrieval, population, repeat, edit and appends for cache, state or long-history changes |
-| `prefill` | Add conditioned prefill for attention, scheduling, cache pressure or prompt-processing changes |
+| `normal` | Use the narrow selection after ruling out broader impact |
+| `history` | Near-limit cold retrieval, population, repeat, edit and appends on regular Flash-Next and path representatives |
+| `prefill` | Conditioned prefill on regular Flash-Next and path representatives for scheduling or prompt-processing changes |
+| `attention` or `kv` | Both history and conditioned prefill on regular Flash-Next and path representatives |
+| `template` | Keep routine effort and tool checks. Also verify hostile renders, exact prompts and direct and router tool follow-ups separately |
+| `speculation` | Both long suites on regular Flash-Next and full coverage for selected additional targets with a speculative route and its plain control |
+| `rocm` | Full coverage of regular Flash-Next and all enrolled targets. Verify affected native and hardware gates separately |
 | `qwen4` | Add Qwen4 Q8_K_XL plain and experimental MTP smoke, xhigh, short and coding checks |
-| `shared` or `unknown` | Include all extras for common kernels, speculative paths or uncertain impact |
+| `shared` or `unknown` | Full coverage of enrolled targets plus the broader 35B selection for common or uncertain changes |
 
-For the usual [bounded Flash-Next refresh](../../docs/llama-cpp-maintenance.md#scope-of-a-bounded-refresh)
-touching shared paths, use `"risks": ["history", "prefill"]` and describe
-the deferred 35B coverage in `review`. Run any best-effort Qwen4 35B-A3B
-[smoke](../engine-smoke/README.md) separately. Selecting `qwen4`, `shared`
-or `unknown` adds the full 35B groups after Flash-Next. A new 35B miss
-holds the broader campaign. The earlier Flash-Next result stays visible.
+A change in the two images' ROCm versions requires `rocm`, `shared` or
+`unknown`. For a [bounded Flash-Next refresh](../../docs/llama-cpp-maintenance.md#scope-of-a-bounded-refresh)
+with known context risks, `["history","prefill"]` retains both long suites
+and leaves 35B deferred. Explain that choice in `review`.
 
-For conditioned prefill only, include `"prefill_regression_percent": 10`
-with the percentage replaced by the predeclared baseline tolerance in
-0..100. The complete sequence includes cold 32K continuity, so the shorter
-screen is omitted. Broad scope still leaves the separate release matrix open.
+Use the optional top-level `extra` array for minimum coverage by target.
+These entries use the exact names in [maintenance.json](maintenance.json).
+
+```json
+{
+  "extra": [
+    {"target": "huihui-flash-next", "scope": "routine"},
+    {"target": "orcarouter-flash-next", "scope": "full"},
+    {"target": "qwen4-35b-a3b", "scope": "smoke"}
+  ]
+}
+```
+
+Select each additional target at most once. `full` can escalate one model
+without expanding the others. `routine` cannot waive mandatory full checks.
+`smoke` is an explicit best-effort screen for experimental targets only,
+including on a broad review. Qwen4 35B accepts only `smoke` here. Omit
+its entry when selecting `qwen4`, `shared` or `unknown`. A new 35B miss
+holds the broader selection. The earlier Flash-Next result stays visible.
+
+When any selected preset needs conditioned prefill, include
+`"prefill_regression_percent": 10` with the percentage replaced by the
+predeclared baseline tolerance in 0..100. Omit the field otherwise. One
+limit must be justified for every selected comparison. Stop if that is
+inappropriate. The complete sequence includes cold 32K continuity, so it
+replaces the shorter screen for that preset. The release matrix stays open.
 
 ## Run and inspect
 
 ```bash
 RUNNER=./build/linux-amd64/bin/llama-campaign
+"$RUNNER" scope --spec build/review.json
 "$RUNNER" plan --spec build/review.json
 "$RUNNER" run --spec build/review.json --out build/update-01
 "$RUNNER" status build/update-01
@@ -155,8 +190,9 @@ Kernel and 8 GiB available-memory guards cover startup through shutdown.
    prefill is deferred, selected history and conditioned prefill, then both
    full coding suites including first attempts, prescribed repairs and fresh
    seeds. Record the Flash-Next decision.
-4. If selected, run the 35B plain and MTP smoke, xhigh, short and coding
-   pairs. The ordinary stopping rules apply throughout.
+4. Run all additional routine screens, then any additional timing, context
+   and coding checks. Optional smoke and the broader 35B selection come
+   last. The ordinary stopping rules apply throughout.
 
 Set `quiet_repeat` only when a second quiet 128K block is available. The
 [comparator](README.md#evidence-comparison-and-decisions) allows a repeat
@@ -183,6 +219,12 @@ failure across refreshes. An interrupted or blocked comparison cannot
 establish agreement. The [r103 projection](../../docs/research/llama-cpp-campaign-efficiency-2026-12-25.md)
 illustrates why equal verdicts alone are insufficient. Keep the existing
 coverage until the evidence supports a separate policy change.
+
+`decisions.targets` keeps the routine cutoff for each selected target,
+its later non-PASS attempts and selected result. Routine ends with
+lifecycle, before performance. Smoke alone and the 35B investigation
+have no routine cutoff. A model's own results exclude other models and
+shared native prerequisites. Always check the campaign verdict too.
 
 ## Known failures and stopping
 
@@ -237,7 +279,8 @@ attempts for manual review. Use a fresh campaign if inputs change.
 
 ## Expand a finished campaign
 
-Copy the reviewed specification and add the needed risks. For example,
+Copy the reviewed specification and add risks or increase `extra` coverage.
+For example,
 replace `["normal"]` with `["history","prefill"]`, update `review` and
 declare the prefill tolerance before measuring that suite. Preview the
 additional work, then resume with the expanded file.
@@ -255,6 +298,8 @@ checker copies, host boot, controller and checkout identities, images,
 prerequisite hashes, receipts, inventories, templates, graders, runtime
 settings and existing timing policy. Adding models requires their verified
 content to be available without changing the prior inventory fingerprints.
+Keep the roster and every previously selected model input digest fixed.
+An extra model can go from smoke to routine to full on identical inputs.
 
 The preview writes nothing. The resume records each expansion in
 `progress.json` and appends only the new groups. Previously finished
@@ -263,8 +308,24 @@ The original `plan.json`, attempts and shadow decision stay intact.
 A previous 32K diagnostic remains evidence. The full prefill block must
 start cold and run its own 32K prefix.
 After interruption, use ordinary `resume` without `--spec`. A HOLD or BLOCKED
-campaign cannot be widened. Use `status` to read v1 campaigns offline and
-their original binaries to resume unfinished work.
+campaign cannot be widened. Use `status` to read v1 and v2 campaigns
+offline and their original binaries to resume unfinished work. New plans
+use v3 and freeze the roster and model inputs.
+
+## Save the outcome
+
+```bash
+"$RUNNER" handoff --out build/update-01-review build/update-01
+```
+
+Use a new private directory outside the campaign and its evidence. This
+offline command verifies a terminal v3 record and writes `outcome.md`.
+For COMPLETE or REVIEW it also checks the current roster and selected
+inputs and writes a proposed `maintenance.json`. HOLD and BLOCKED leave
+only the outcome. A zero exit means the handoff succeeded. Follow the
+[adoption procedure](model-coverage.md#rotate-and-record-the-result)
+before updating any tracked record. Use only the final handoff after all
+expansions.
 
 No runner result approves an update. Record the separate
 [full source-update gates](../../docs/testing-and-release.md#llamacpp-source-update-acceptance),

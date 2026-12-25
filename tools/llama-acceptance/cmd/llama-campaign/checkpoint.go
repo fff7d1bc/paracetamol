@@ -125,8 +125,8 @@ func (c *campaign) load() error {
 	if err != nil || actual != c.book.PlanSHA || !hexID(c.book.ID, 32) || c.book.Epoch < 1 || c.book.Started.IsZero() {
 		return fmt.Errorf("invalid campaign checkpoint or changed frozen plan")
 	}
-	groups, err := c.Spec.schedule(c.Schema)
-	if err != nil || !reflect.DeepEqual(groups, c.Groups) {
+	groups, err := c.schedule(requireLimits)
+	if err != nil || !reflect.DeepEqual(groups, c.Groups) || !c.validTuples() {
 		return fmt.Errorf("campaign schedule differs from the frozen review")
 	}
 	parent := c.book.PlanSHA
@@ -304,6 +304,25 @@ func (c *campaign) printDecisions(out io.Writer, f *assessment) {
 	}
 	for _, reason := range f.Later {
 		fmt.Fprintln(out, "  After shadow checks  ", reason)
+	}
+	if c.Maintenance != nil {
+		for _, t := range c.Maintenance.Targets {
+			result, ok := f.Targets[t.Name]
+			if !ok {
+				continue
+			}
+			early, final := "n/a", "pending"
+			if result.Routine != nil {
+				early = result.Routine.Status
+			}
+			if result.Selected != "" {
+				final = result.Selected
+			}
+			fmt.Fprintf(out, "  %-25s routine %s, selected %s, full comparison %t\n", t.Name, early, final, result.Full)
+			for _, finding := range result.Later {
+				fmt.Fprintln(out, "    After routine checks ", finding)
+			}
+		}
 	}
 }
 

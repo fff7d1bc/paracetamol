@@ -156,6 +156,9 @@ results actually observed on the named hardware.
 For llama.cpp or shared ROCm changes, use the maintainer kit's complete
 required plain/DFlash2 campaign and repeated baseline/candidate comparisons,
 in addition to matching-source native and applicable cross-hardware gates.
+Follow [model coverage across updates](../tools/llama-acceptance/model-coverage.md)
+to plan additional targets and record outcomes. Advance rotation only when
+adopting the change.
 Predeclare performance tolerance, preserve coding misses and first attempts,
 and stop on deterministic failures. A targeted short-suite PASS does not
 replace absent long-history/cache, prefill, coding or native evidence; mark

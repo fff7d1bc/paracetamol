@@ -108,7 +108,8 @@ func TestShadowNeverHidesLateEvidence(t *testing.T) {
 func TestLegacyStatusUsesFrozenOrderAndNeverRetrofitsDecisions(t *testing.T) {
 	c := fixture(t)
 	c.Schema = legacySchema
-	groups, err := c.Spec.schedule(c.Schema)
+	c.Maintenance, c.Tuples = nil, nil
+	groups, err := c.schedule(requireLimits)
 	if err != nil {
 		t.Fatal(err)
 	}

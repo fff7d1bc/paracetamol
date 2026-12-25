@@ -13,6 +13,10 @@ Keep installation, host changes and the final maintainer decision separate.
 
 ## 1. Freeze the plan and prerequisites
 
+For a bounded selection, [estimate model coverage](model-coverage.md)
+before preparing builds. Review each execution path, any full comparisons
+due for rotation and the extra checks required by this change.
+
 Start from clean, reviewed Git checkouts: one checker checkout and separate
 baseline/candidate source checkouts at their full reviewed revisions. Preserve
 unrelated work; do not reset an existing checkout. On each, inspect:
@@ -370,6 +374,10 @@ overlap throughput requires total generated tokens divided by total wall time.
 Neither `all` nor `compare` approves the whole source update.
 
 ## 7. Close and hand off
+
+For a paired run, [save the verified outcome](runner.md#save-the-outcome)
+and keep rejected candidates in the dated record. Review any proposed
+rotation only after deciding which update to adopt.
 
 Interrupt only the foreground gateway you started (Ctrl-C in its terminal),
 wait for clean exit, and verify its exact captured child is removed and its

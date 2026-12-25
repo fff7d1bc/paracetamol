@@ -1,0 +1,45 @@
+{
+  "completed_updates": 0,
+  "targets": [
+    {
+      "target": "flash-next",
+      "presets": [
+        "plain",
+        "dflash2"
+      ],
+      "role": "primary",
+      "path": "flash-next-ud-q4-k-xl",
+      "record": "docs/research/llama-cpp-flash-next-2026-12-24.md"
+    },
+    {
+      "target": "huihui-flash-next",
+      "presets": [
+        "huihui-plain",
+        "huihui-dflash2"
+      ],
+      "role": "experimental",
+      "path": "flash-next-ud-q4-k-xl",
+      "record": "docs/research/huihui-engine-attribution-2026-11-23.md"
+    },
+    {
+      "target": "orcarouter-flash-next",
+      "presets": [
+        "orcarouter-plain",
+        "orcarouter-dflash2"
+      ],
+      "role": "experimental",
+      "path": "flash-next-q4-k-m",
+      "record": "docs/research/orcarouter-qfn-evaluation-2026-11-24.md"
+    },
+    {
+      "target": "qwen4-35b-a3b",
+      "presets": [
+        "qwen4",
+        "mtp"
+      ],
+      "role": "experimental",
+      "path": "qwen4-35b-a3b-q8-k-xl",
+      "record": "docs/research/qwen4-35b-a3b-q8-only-2026-12-12.md"
+    }
+  ]
+}

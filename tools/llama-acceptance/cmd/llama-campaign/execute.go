@@ -198,7 +198,7 @@ func (c *campaign) checkInputs(ctx context.Context, t task) error {
 	if err != nil {
 		return err
 	}
-	if err := current.inventory(b, c.Spec, c.Groups); err != nil {
+	if err := current.inventory(b, c.plan); err != nil {
 		return err
 	}
 	current.Evidence, err = b.prerequisites(c.root)
@@ -219,7 +219,7 @@ func (c *campaign) execute(ctx context.Context, t task, dir string) outcome {
 	} else {
 		b := c.Spec.arm(t.Arm)
 		opts := session.Options{Root: b.Checkout, Controller: b.Controller, DataDir: c.Spec.DataDir, RenderNode: c.Spec.RenderNode,
-			Port: c.Spec.Port, Model: presets[t.Preset].Model, Experimental: t.Preset == "mtp", ImageID: b.ImageID, Dir: dir}
+			Port: c.Spec.Port, Model: presets[t.Preset].Model, Experimental: presets[t.Preset].Experimental, ImageID: b.ImageID, Dir: dir}
 		var receipt session.Receipt
 		receipt, err = session.WithGateway(ctx, opts, func(work context.Context, g *session.Gateway) error {
 			var failure error

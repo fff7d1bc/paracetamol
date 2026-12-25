@@ -66,10 +66,11 @@ type milestone struct {
 }
 
 type assessment struct {
-	Shadow   milestone  `json:"shadow"`
-	Primary  *milestone `json:"flash_next,omitempty"`
-	Selected string     `json:"selected,omitempty"`
-	Later    []string   `json:"after_shadow,omitempty"`
+	Shadow   milestone                 `json:"shadow"`
+	Primary  *milestone                `json:"flash_next,omitempty"`
+	Selected string                    `json:"selected,omitempty"`
+	Later    []string                  `json:"after_shadow,omitempty"`
+	Targets  map[string]coverageResult `json:"targets,omitempty"`
 }
 
 func verdict(status string, retained []string) string {
@@ -134,7 +135,7 @@ func (p plan) next(attempts []attempt, epoch int) (decision, error) {
 		if !g.secondary() {
 			primary = append(primary, r.Retained[before:]...)
 		}
-		if p.Schema == planSchema && (finished || r.Status == "HOLD" || r.Status == "BLOCKED") {
+		if (p.Schema == planSchema || p.Schema == shadowSchema) && (finished || r.Status == "HOLD" || r.Status == "BLOCKED") {
 			// Snapshot the prefix before any later observation can affect it.
 			if g.shadow() && (!finished || i+1 == len(p.Groups) || !p.Groups[i+1].shadow()) {
 				r.Findings = &assessment{Shadow: milestone{r.cursor, verdict(r.Status, r.Retained), slices.Clone(r.Retained)}}
@@ -167,6 +168,9 @@ func (p plan) next(attempts []attempt, epoch int) (decision, error) {
 		}
 	}
 	if f := r.Findings; f != nil {
+		if p.Schema == planSchema {
+			f.Targets = p.coverage(r.decision, attempts)
+		}
 		f.Later = append(f.Later, r.Retained[len(f.Shadow.Retained):]...)
 		if r.Status == "HOLD" || r.Status == "BLOCKED" {
 			f.Selected = r.Status

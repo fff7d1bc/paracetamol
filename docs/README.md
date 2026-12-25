@@ -46,6 +46,8 @@ experiment as a version list.
   fixed-identity preparation, ordinary gateway runs and matched comparisons.
   The [paired runner](../tools/llama-acceptance/runner.md) schedules and
   checkpoints a reviewed subset on prepared builds.
+- [Model coverage across llama.cpp updates](../tools/llama-acceptance/model-coverage.md)
+  covers enrollment, offline estimates, risk selection, rotation and adoption records.
 - [Upgrading](upgrading.md) describes coupled pins, patch contracts, removal
   gates and application-specific procedures.
 - [Content catalog maintenance](content-catalog.md) covers exact artifacts,
@@ -113,6 +115,7 @@ same change when behavior, commands, counts or defaults change.
 | Container-side profile/application enforcement | llama.cpp entrypoint and helpers in `applications/llama-cpp/` |
 | Read-only Hugging Face metadata probes | `internal/probe/`, `tools/huggingface-probe` |
 | Opt-in llama.cpp production-path acceptance and CPU generated-code grading | `tools/llama-acceptance/` |
+| Reviewed acceptance presets, maintenance roles and full comparison history | `tools/llama-acceptance/internal/models/`, `tools/llama-acceptance/maintenance.json` |
 | Paired campaign planning, checkpoints and foreground gateway supervision | `tools/llama-acceptance/cmd/llama-campaign/`, `tools/llama-acceptance/internal/session/` |
 | Manual fail-fast engine screen with a CPU-only coding sandbox | `tools/engine-smoke/` |
 | Archived tasks and hidden grading fixtures, not an active Pi runner | `evaluations/coding/` |

@@ -58,18 +58,28 @@ kernel or driver policy as incidental test preparation.
 
 ### Scope of a bounded refresh
 
+Before preparing builds, [estimate the model coverage](../tools/llama-acceptance/model-coverage.md).
+Review the roster, paths, due comparisons and planned minutes with
+`llama-campaign scope`. Admission establishes each model's own baseline.
+Regularly used models on a represented path get paired routine checks
+and rotate through full comparisons. Additional primary workloads get
+full checks on every refresh. Keep experimental models opt-in.
+
 Prioritize regular Qwen3.8 Flash-Next 125B plain and greedy DFlash2 with
-explicit xhigh. For an update touching shared kernels, state or server
-behavior, run the Flash-Next comparison first with
-`"risks": ["history", "prefill"]` and a predeclared prefill tolerance.
-Record the shared changes and deferred coverage in `review`. Use `normal`
-only for a reviewed narrow change. Keep the native and hardware checks
-for every affected path, including the Qwen4Exp code used by Flash-Next.
+explicit xhigh. Use `normal` only for a reviewed narrow change. For known
+history and prompt-processing risks select `"risks": ["history", "prefill"]`
+and predeclare a prefill tolerance. Follow the [risk table](../tools/llama-acceptance/runner.md#choose-scope-before-timing)
+for attention, KV, speculation, templates, common kernels, ROCm or uncertain
+changes. Record the shared changes and deferred coverage in `review`.
+Keep the native and hardware checks for every affected path, including
+the Qwen4Exp code used by Flash-Next.
 
 Qwen4 **35B-A3B** plain and experimental MTP runs and fixes are best
-effort. When a change warrants a quick check, run the ordered smoke
-separately. Compare a miss with the control and check whether it affects
-Flash-Next or exposes a shared defect. Fix a clear, inexpensive cause.
+effort. When a change warrants a quick check, use
+`"extra": [{"target":"qwen4-35b-a3b","scope":"smoke"}]`
+or run the ordered smoke separately. Compare a miss with the control and
+check whether it affects Flash-Next or exposes a shared defect. Fix a
+clear, inexpensive cause.
 Otherwise record the 35B-only miss and move on. Defer extended profiling,
 repeated rebuilds and model-specific tuning unless requested.
 
@@ -544,6 +554,10 @@ For a source/patch refresh, start with the companion's
 [private refresh-note template](llama-cpp-patch-maintenance.md#private-refresh-note-template).
 It keeps every current patch disposition, guard reviews, build/checker/grader
 identities, results and remaining gates together with cleanup/deployment state.
+For a paired campaign, [save its outcome](../tools/llama-acceptance/runner.md#save-the-outcome)
+and record late findings even for a rejected candidate. Review the
+[rotation proposal](../tools/llama-acceptance/model-coverage.md#rotate-and-record-the-result)
+once per adopted update.
 
 Keep the public record and private evidence separate:
 
