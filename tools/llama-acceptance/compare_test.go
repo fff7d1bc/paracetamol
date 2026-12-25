@@ -140,6 +140,81 @@ func TestPerfGateUsesFivePercentAndRequiresCounterbalance(t *testing.T) {
 	}
 }
 
+func TestPerfNoiseRepeatRequiresRegressionUncertainty(t *testing.T) {
+	for _, metric := range []string{"prompt_ms", "generated_ms"} {
+		for _, tc := range []struct {
+			name          string
+			control, next [2]float64
+			status        contract.Status
+			repeat        bool
+		}{
+			{"tiny-gain-with-order-reversal", [2]float64{1600, 1648}, [2]float64{1608, 1624}, contract.Review, false},
+			{"tiny-noisy-gain", [2]float64{1600, 1648}, [2]float64{1600, 1616}, contract.Review, false},
+			{"below-guard", [2]float64{1600, 1648}, [2]float64{1632, 1679.99984}, contract.Review, false},
+			{"at-guard", [2]float64{1600, 1648}, [2]float64{1632, 1680}, contract.Review, true},
+			{"near-guard", [2]float64{1600, 1648}, [2]float64{1648, 1696}, contract.Review, true},
+			{"excessive-spread-even-with-gain", [2]float64{1600, 1600}, [2]float64{1400, 1500}, contract.Review, true},
+			{"noisy-regression-still-fails", [2]float64{1600, 1648}, [2]float64{1648, 1800}, contract.Fail, false},
+		} {
+			t.Run(metric+"/"+tc.name, func(t *testing.T) {
+				old, next := comparisonArms("perf")
+				for i := range old {
+					old[i].Cases[0].Measurements[metric] = tc.control[i]
+					next[i].Cases[0].Measurements[metric] = tc.next[i]
+				}
+				noisy := false
+				status, messages := compareRunsWithNoise(old, next, &noisy)
+				if status != tc.status || noisy != tc.repeat {
+					t.Fatalf("status=%s repeat=%t messages=%v", status, noisy, messages)
+				}
+				if !strings.Contains(strings.Join(messages, " "), "spread") {
+					t.Fatalf("timing uncertainty was not retained: %v", messages)
+				}
+			})
+		}
+	}
+}
+
+func TestPerfR103SizedNoiseRemainsReviewWithoutRepeat(t *testing.T) {
+	// Synthetic saved observations use the rounded rates from the r103 record.
+	// They preserve its small equivocal effects, not hardware acceptance evidence.
+	for _, tc := range []struct {
+		name          string
+		control, next [][2]float64 // Prompt and generation tokens/s per observation.
+	}{
+		{"plain", [][2]float64{{726.87, 20.50}, {711.63, 20.27}}, [][2]float64{{735.41, 20.41}, {730.49, 20.33}}},
+		{"plain-repeat", [][2]float64{{728.48, 20.51}, {728.70, 20.47}}, [][2]float64{{734.26, 20.48}, {730.52, 20.36}}},
+		{"plain-pooled", [][2]float64{{726.87, 20.50}, {711.63, 20.27}, {728.48, 20.51}, {728.70, 20.47}}, [][2]float64{{735.41, 20.41}, {730.49, 20.33}, {734.26, 20.48}, {730.52, 20.36}}},
+		{"dflash2", [][2]float64{{691.37, 33.91}, {692.53, 33.25}}, [][2]float64{{697.77, 32.97}, {695.82, 33.79}}},
+		{"dflash2-repeat", [][2]float64{{694.86, 33.86}, {695.73, 34.04}}, [][2]float64{{696.21, 33.55}, {694.90, 33.76}}},
+		{"dflash2-pooled", [][2]float64{{691.37, 33.91}, {692.53, 33.25}, {694.86, 33.86}, {695.73, 34.04}}, [][2]float64{{697.77, 32.97}, {695.82, 33.79}, {696.21, 33.55}, {694.90, 33.76}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var old, next []summary
+			for i := range tc.control {
+				block, within := i/2, i%2
+				a := comparisonFixture("perf", block*4+within*3, false)
+				b := comparisonFixture("perf", block*4+within+1, true)
+				for _, arm := range []struct {
+					run  *summary
+					rate [2]float64
+				}{{&a, tc.control[i]}, {&b, tc.next[i]}} {
+					m := arm.run.Cases[0].Measurements
+					m["prompt_ms"] = m["prompt_tokens"] / arm.rate[0] * 1000
+					m["generated_ms"] = m["generated_tokens"] / arm.rate[1] * 1000
+					m["prompt_tokens_per_second"] = arm.rate[0]
+					m["generated_tokens_per_second"] = arm.rate[1]
+				}
+				old, next = append(old, a), append(next, b)
+			}
+			noisy := false
+			if status, messages := compareRunsWithNoise(old, next, &noisy); status != contract.Review || noisy {
+				t.Fatalf("status=%s repeat=%t messages=%v", status, noisy, messages)
+			}
+		})
+	}
+}
+
 func TestLifecycleCoverageIsIndependentAndStillRequiredByAll(t *testing.T) {
 	history, _, err := caseCoverage(summary{Suite: "history"})
 	if err != nil || history["cancel-stream-false"] || !history["history-append-2"] {

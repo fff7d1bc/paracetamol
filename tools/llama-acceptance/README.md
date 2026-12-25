@@ -494,8 +494,9 @@ model and source. Its match digest covers the fields shared across arms,
 including fixtures, runtime arguments except the ephemeral port, artifacts,
 sampling, inventory, boot and host policy. `compare --json` uses the ordinary
 comparator and emits `paracetamol.llama-acceptance.comparison.v1` with
-`status`, `messages` and a `noisy` indicator for timing variability on a
-REVIEW. Both options write one JSON object to stdout on a valid observation.
+`status`, `messages` and a `noisy` indicator for timing REVIEW. For `perf`,
+`noisy` means the timing is eligible for a quiet repeat under the rule below.
+Both options write one JSON object to stdout on a valid observation.
 Keep checking exit status. A non-PASS comparison exits 2 and a setup or
 evidence error may have no JSON output. Default output stays human-readable.
 
@@ -595,6 +596,14 @@ per arm, identical performance request bytes, explicit cold-cache evidence and
 the fixed 64-token decode work. More than the declared 5% increase in pooled
 time per prompt or generated token is FAIL; a within-image spread above the
 tolerance or disagreeing order directions is REVIEW/BLOCKED, not acceptance.
+The comparator also keeps REVIEW when the pooled effect lies inside the
+observed spread. For a `perf` timing REVIEW, evaluate prompt and decode
+separately. A noisy metric qualifies for a quiet repeat if the slowest
+observed candidate time per token divided by the fastest control time per
+token reaches `1 + tolerance / 100`, or if within-arm spread exceeds the
+tolerance. This uses the observed range to decide whether to spend time
+on a repeat. The pooled gate and the recorded variability stay unchanged.
+Small reversals inside the limit still require review.
 The accepted baseline observations are in the
 [performance baseline record](../../docs/research/llama-cpp-performance-baseline-2026-11-25.md).
 `perf-smoke` is the diagnostic 8-token Tier 0 variant; it is marked

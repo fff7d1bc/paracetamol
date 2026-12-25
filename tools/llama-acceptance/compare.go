@@ -319,6 +319,9 @@ func compareRunsWithNoise(baseline, candidate []summary, noisy *bool) (contract.
 			{"prompt processing", "prompt_tokens", "prompt_ms"},
 			{"generation", "generated_tokens", "generated_ms"},
 		}
+		repeatEligible := false
+		// Keep the boundary eligible despite the final floating-point rounding.
+		repeatGuard := math.Nextafter(1+tolerance/100, math.Inf(-1))
 		for _, metric := range metrics {
 			oldRate, oldOK := metricRate(baseline, "perf-128k", metric.tokens, metric.ms)
 			newRate, newOK := metricRate(candidate, "perf-128k", metric.tokens, metric.ms)
@@ -334,16 +337,19 @@ func compareRunsWithNoise(baseline, candidate []summary, noisy *bool) (contract.
 				result = contract.Fail
 				messages = append(messages, fmt.Sprintf("128K %s regression exceeds the predeclared %.2f%% tolerance. Investigate before accepting this update.", metric.label, tolerance))
 			}
-			spread := max(metricSpread(baseline, "perf-128k", metric.tokens, metric.ms), metricSpread(candidate, "perf-128k", metric.tokens, metric.ms))
+			fastA, slowA := metricTimeRange(baseline, "perf-128k", metric.tokens, metric.ms)
+			fastB, slowB := metricTimeRange(candidate, "perf-128k", metric.tokens, metric.ms)
+			spread := max((slowA/fastA-1)*100, (slowB/fastB-1)*100)
 			if math.IsNaN(spread) || math.IsInf(spread, 0) {
 				return contract.Blocked, append(messages, "Performance variability calculation is nonfinite.")
 			}
+			metricNoisy := false
 			if spread > tolerance {
-				markNoise()
+				metricNoisy = true
 				result = comparisonReview(result)
 				messages = append(messages, fmt.Sprintf("128K %s: within-image timing spread %.2f%% exceeds the declared tolerance; repeat in a quieter window.", metric.label, spread))
 			} else if spread > 0 && math.Abs(percent) <= spread {
-				markNoise()
+				metricNoisy = true
 				result = comparisonReview(result)
 				messages = append(messages, fmt.Sprintf("128K %s: within-image timing spread %.2f%% makes the pooled effect equivocal.", metric.label, spread))
 			}
@@ -354,11 +360,19 @@ func compareRunsWithNoise(baseline, candidate []summary, noisy *bool) (contract.
 					return contract.Blocked, append(messages, "Paired performance effect is nonfinite.")
 				}
 				if first*second < 0 {
-					markNoise()
+					metricNoisy = true
 					result = comparisonReview(result)
 					messages = append(messages, "128K "+metric.label+": the two order directions disagree; retain the observations for review.")
 				}
 			}
+			// Keep small equivocal effects at REVIEW. Repeat only when the
+			// observed range reaches the guard or spread alone exceeds it.
+			if metricNoisy && (spread > tolerance || slowB/fastA >= repeatGuard) {
+				repeatEligible = true
+			}
+		}
+		if result == contract.Review && repeatEligible {
+			markNoise()
 		}
 	}
 	return result, messages
@@ -426,7 +440,7 @@ func metricRate(runs []summary, name, tokensField, msField string) (float64, boo
 	return value, finitePositive(value)
 }
 
-func metricSpread(runs []summary, name, tokensField, msField string) float64 {
+func metricTimeRange(runs []summary, name, tokensField, msField string) (float64, float64) {
 	lo, hi := math.Inf(1), 0.0
 	for _, run := range runs {
 		m := caseByName(run, name).Measurements
@@ -434,7 +448,7 @@ func metricSpread(runs []summary, name, tokensField, msField string) float64 {
 		lo = min(lo, value)
 		hi = max(hi, value)
 	}
-	return (hi/lo - 1) * 100
+	return lo, hi
 }
 
 func metricPairEffect(a, b observation, name, tokensField, msField string) float64 {

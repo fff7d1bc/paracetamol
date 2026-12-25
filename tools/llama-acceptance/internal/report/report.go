@@ -37,7 +37,8 @@ type Comparison struct {
 	Schema   string   `json:"schema"`
 	Status   string   `json:"status"`
 	Messages []string `json:"messages"`
-	Noisy    bool     `json:"noisy"`
+	// For perf, Noisy marks a timing REVIEW eligible for a quiet repeat.
+	Noisy bool `json:"noisy"`
 }
 
 type Summary struct {

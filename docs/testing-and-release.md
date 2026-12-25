@@ -177,8 +177,12 @@ Keep the historical 128K reference visible alongside the previous deployed
 image. Use a fresh matched comparison for attribution. Never pool old rates
 with a new block. A 5% regression is an investigation threshold. Check
 actual prompt work, output length, counters, cache hits and host contention.
-If the result is noisy, allow one predeclared quiet repeat and retain both
-blocks. Isolate the changed path with a trace and a matched uninstrumented
+For 128K timing REVIEW, allow one predeclared quiet repeat if the noisy
+metric's slowest observed candidate time/token is at least 5% above the
+fastest control or the within-arm spread exceeds 5%. Keep the original
+REVIEW even when no repeat runs. Retain both blocks and their pooled
+comparison when repeating. A FAIL always stands. Isolate the changed
+path with a trace and a matched uninstrumented
 control before proposing a performance fix.
 
 A bounded source update can carry a modest, investigated residual cost to

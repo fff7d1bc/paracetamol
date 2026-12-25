@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,7 +66,7 @@ func TestComparisonJSONAndDefaultOutput(t *testing.T) {
 }
 
 func TestNoisyComparisonOnlyForRepeatEligibleReview(t *testing.T) {
-	for _, kind := range []string{"quiet", "spread", "regression", "incomplete-block", "case-review", "case-fail", "blocked"} {
+	for _, kind := range []string{"quiet", "spread", "tiny-noise", "near-guard", "regression", "late-fail", "late-blocked", "incomplete-block", "case-review", "case-fail", "blocked"} {
 		old, next := comparisonArms("perf")
 		switch kind {
 		case "spread", "case-fail", "case-review", "blocked":
@@ -74,6 +75,22 @@ func TestNoisyComparisonOnlyForRepeatEligibleReview(t *testing.T) {
 		case "regression":
 			for i := range next {
 				next[i].Cases[0].Measurements["generated_ms"] = 1900
+			}
+		case "tiny-noise":
+			next[0].Cases[0].Measurements["generated_ms"] = 1608
+			next[1].Cases[0].Measurements["generated_ms"] = 1592
+		case "near-guard":
+			old[1].Cases[0].Measurements["generated_ms"] = 1648
+			next[0].Cases[0].Measurements["generated_ms"] = 1648
+			next[1].Cases[0].Measurements["generated_ms"] = 1696
+		case "late-fail", "late-blocked":
+			next[0].Cases[0].Measurements["prompt_ms"] = 190000
+			next[1].Cases[0].Measurements["prompt_ms"] = 150000
+			for i := range next {
+				next[i].Cases[0].Measurements["generated_ms"] = 1900
+				if kind == "late-blocked" {
+					next[i].Cases[0].Measurements["generated_ms"] = math.SmallestNonzeroFloat64
+				}
 			}
 		case "incomplete-block":
 			old = old[:1]
@@ -92,8 +109,7 @@ func TestNoisyComparisonOnlyForRepeatEligibleReview(t *testing.T) {
 		}
 		noisy := false
 		status, _ := compareRunsWithNoise(old, next, &noisy)
-		noisy = noisy && status == contract.Review
-		if noisy != (kind == "spread") {
+		if noisy != (kind == "spread" || kind == "near-guard") {
 			t.Fatalf("%s status=%s noisy=%t", kind, status, noisy)
 		}
 	}
@@ -129,7 +145,7 @@ func TestReportLoaderCanInspectButNotQualifyDiagnosticAndEarlyFailure(t *testing
 }
 
 func TestComparisonJSONRetainsNonPassAndNoiseClassification(t *testing.T) {
-	for _, kind := range []string{"noisy", "regression", "blocked"} {
+	for _, kind := range []string{"noisy", "tiny-noise", "near-guard", "regression", "blocked"} {
 		t.Run(kind, func(t *testing.T) {
 			old, next := comparisonArms("perf")
 			want := "REVIEW"
@@ -137,6 +153,13 @@ func TestComparisonJSONRetainsNonPassAndNoiseClassification(t *testing.T) {
 			case "noisy":
 				next[0].Cases[0].Measurements["generated_ms"] = 1800
 				next[1].Cases[0].Measurements["generated_ms"] = 1400
+			case "tiny-noise":
+				next[0].Cases[0].Measurements["generated_ms"] = 1608
+				next[1].Cases[0].Measurements["generated_ms"] = 1592
+			case "near-guard":
+				old[1].Cases[0].Measurements["generated_ms"] = 1648
+				next[0].Cases[0].Measurements["generated_ms"] = 1648
+				next[1].Cases[0].Measurements["generated_ms"] = 1696
 			case "regression":
 				want = "FAIL"
 				for i := range next {
@@ -166,7 +189,7 @@ func TestComparisonJSONRetainsNonPassAndNoiseClassification(t *testing.T) {
 			if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 				t.Fatalf("%q: %v", out.String(), err)
 			}
-			if result.Schema != report.ComparisonSchema || result.Status != want || result.Noisy != (kind == "noisy") {
+			if result.Schema != report.ComparisonSchema || result.Status != want || result.Noisy != (kind == "noisy" || kind == "near-guard") {
 				t.Fatalf("%+v", result)
 			}
 		})
