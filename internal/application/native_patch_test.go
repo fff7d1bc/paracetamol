@@ -8,28 +8,55 @@ import (
 	"testing"
 )
 
-func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
-	const relative = "applications/llama-cpp/dflash-mtmd-position-gap.patch"
-	const digest = "7d7bd8bde63d0b52b1dcc0647a369542749dfe087d75f1f2f1469d1af99c789f"
-	patch, err := os.ReadFile("../../" + relative)
+func readNativeBuildFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile("../../" + path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(patch)); got != digest {
+	return string(data)
+}
+
+func TestServerToolHintDefaultPackaging(t *testing.T) {
+	const relative = "applications/llama-cpp/server-tool-hints.patch"
+	const digest = "5a85cff415f6faec8f0ca2a82a12807365e0915e626099b2bdff3837f1694fde"
+	const target = "/opt/paracetamol/llama-server-tool-hints.patch"
+	patch := readNativeBuildFile(t, relative)
+	if fmt.Sprintf("%x", sha256.Sum256([]byte(patch))) != digest ||
+		!strings.Contains(patch, "+    params.prompt_hints = false;") ||
+		!strings.Contains(readNativeBuildFile(t, ".containerignore"), "\n!"+relative+"\n") {
+		t.Fatal("expected the reviewed server prompt default in the build context")
+	}
+	recipe := readNativeBuildFile(t, "Containerfile")
+	for _, step := range []string{
+		"test-qwen4exp-conv-rollback --cpu",
+		"COPY " + relative,
+		digest + "  " + target,
+		"git apply --check " + target,
+		"git apply " + target,
+		"git apply /opt/paracetamol/llama-server-speculative-metrics.patch",
+		"--target llama-server",
+		"cmake --install build",
+		",server-tool-hints,server-speculative-metrics,dflash-mtmd-position-gap\"",
+	} {
+		var ok bool
+		if _, recipe, ok = strings.Cut(recipe, step); !ok {
+			t.Fatalf("missing or misplaced server build step %q", step)
+		}
+	}
+}
+
+func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
+	const relative = "applications/llama-cpp/dflash-mtmd-position-gap.patch"
+	const digest = "7d7bd8bde63d0b52b1dcc0647a369542749dfe087d75f1f2f1469d1af99c789f"
+	patch := readNativeBuildFile(t, relative)
+	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(patch))); got != digest {
 		t.Fatalf("comment-qualified PR30220 patch digest = %s", got)
 	}
-	read := func(path string) string {
-		t.Helper()
-		value, err := os.ReadFile("../../" + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(value)
-	}
-	if !strings.Contains(read(".containerignore"), "\n!"+relative+"\n") {
+	if !strings.Contains(readNativeBuildFile(t, ".containerignore"), "\n!"+relative+"\n") {
 		t.Fatal("native patch is not in the build-context allowlist")
 	}
-	containerfile := read("Containerfile")
+	containerfile := readNativeBuildFile(t, "Containerfile")
 	start := strings.Index(containerfile, "COPY "+relative+" ")
 	metrics := strings.Index(containerfile, "COPY applications/llama-cpp/server-speculative-metrics.patch ")
 	metricsComplete := strings.Index(containerfile, "LD_LIBRARY_PATH=/opt/llama-install/lib /tmp/test-server-speculative-metrics\n")
@@ -57,22 +84,14 @@ func TestDFlashMultimodalPositionPatchPackaging(t *testing.T) {
 		t.Fatal("native patch provenance label omits or reorders the late correction")
 	}
 	spec, ok := ByID(string(LlamaCPP))
-	if !ok || !strings.HasSuffix(spec.Image, "-0bc838c7-r98") {
+	if !ok || !strings.HasSuffix(spec.Image, "-38eff130-r103") {
 		t.Fatalf("native patch packaging must use its current image identity: %q", spec.Image)
 	}
 }
 
 func TestObsoleteStateCopyPatchAbsent(t *testing.T) {
-	read := func(path string) string {
-		t.Helper()
-		value, err := os.ReadFile("../../" + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(value)
-	}
-	containerfile := read("Containerfile")
-	allowlist := read(".containerignore")
+	containerfile := readNativeBuildFile(t, "Containerfile")
+	allowlist := readNativeBuildFile(t, ".containerignore")
 	if strings.Contains(containerfile, "quantized-kv-state-copy") || strings.Contains(allowlist, "quantized-kv-state-copy") {
 		t.Fatal("upstream-owned state-copy correction must not remain in the local build")
 	}
@@ -82,16 +101,8 @@ func TestObsoleteStateCopyPatchAbsent(t *testing.T) {
 }
 
 func TestConvRollbackFixturePackaging(t *testing.T) {
-	read := func(path string) string {
-		t.Helper()
-		value, err := os.ReadFile("../../" + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(value)
-	}
-	containerfile := read("Containerfile")
-	allowlist := read(".containerignore")
+	containerfile := readNativeBuildFile(t, "Containerfile")
+	allowlist := readNativeBuildFile(t, ".containerignore")
 	for _, name := range []string{"test-qwen4exp-conv-rollback.cpp", "build-conv-rollback-test.sh"} {
 		path := "applications/llama-cpp/" + name
 		if !strings.Contains(allowlist, "\n!"+path+"\n") || !strings.Contains(containerfile, path) {

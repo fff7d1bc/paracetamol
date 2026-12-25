@@ -70,7 +70,7 @@ func TestComposeNativeCurrentProductionAndImmutableInputs(t *testing.T) {
 		if bytes.Contains(recipe, []byte("@SOURCE_")) || bytes.Contains(recipe, []byte("@INPUT_")) || bytes.Contains(recipe, []byte("@UPSTREAM_")) {
 			t.Fatal("unresolved placeholders")
 		}
-		if bytes.Contains(recipe, []byte("tests/test-backend-ops.cpp")) != upstream {
+		if bytes.Contains(recipe, []byte("tests/test-backend-ops/main.cpp")) != upstream {
 			t.Fatal("upstream tests option ignored")
 		}
 		for _, required := range []string{"test-recurrent-state-clear", "--negative-scale-zero", "recurrent-reset-negative-cpu.txt", "FAIL independent clear/gather reference"} {
@@ -83,7 +83,7 @@ func TestComposeNativeCurrentProductionAndImmutableInputs(t *testing.T) {
 				t.Fatalf("missing masked attention diagnostic contract %q", required)
 			}
 		}
-		for _, required := range []string{"--suite", "manifest-$suite.txt", "-I. -Iggml/include", "test-native-backend-ops"} {
+		for _, required := range []string{"--check-groups > /opt/native-probes/backend-groups.txt", "cat /opt/native-probes/backend-groups.txt >&2; exit 1;", "--suite", "manifest-$suite.txt", "-I. -Iggml/include", "test-native-backend-ops"} {
 			if bytes.Contains(recipe, []byte(required)) != upstream {
 				t.Fatalf("upstream diagnostic switch lost %q", required)
 			}
@@ -247,5 +247,38 @@ func TestNativeFragmentDoesNotRebuildOrExecuteInference(t *testing.T) {
 		if bytes.Contains(nativeFragment, []byte(forbidden)) || strings.Contains(nativeUpstreamTests, forbidden) {
 			t.Fatalf("unexpected diagnostic rebuild/inference %s", forbidden)
 		}
+	}
+}
+
+// Keep the diagnostic unity translation unit and the standalone upstream build
+// on the same explicit source closure reviewed in tests/CMakeLists.txt.
+func TestNativeSplitBackendSourceClosure(t *testing.T) {
+	root, err := project.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := nativeReadInput(root, "tools/llama-acceptance/fixtures/native-backend-ops.cpp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, afterHash, ok := strings.Cut(nativeUpstreamTests, "sha256sum ")
+	hashes, afterInputs, inputsOK := strings.Cut(afterHash, "> /opt/native-probes/upstream-inputs.sha256")
+	compile, _, buildOK := strings.Cut(afterInputs, "-o /opt/native-probes/test-backend-ops")
+	if !ok || !inputsOK || !buildOK {
+		t.Fatal("upstream hash or build step missing")
+	}
+	for _, name := range []string{"main", "common", "gemm", "conv", "attention", "recurrent", "fusion", "other", "example"} {
+		path := "tests/test-backend-ops/" + name + ".cpp"
+		if !strings.Contains(hashes, path) || !strings.Contains(compile, path) || !bytes.Contains(fixture, []byte(`#include "`+path+`"`)) {
+			t.Fatalf("split upstream test input omitted from build, hashes or native wrapper: %s", path)
+		}
+	}
+	for _, path := range []string{"tests/test-backend-ops/common.h", "tests/backend-feature.h"} {
+		if !strings.Contains(hashes, path) {
+			t.Fatalf("split upstream test header omitted from hashes: %s", path)
+		}
+	}
+	if strings.Contains(nativeUpstreamTests, "tests/test-backend-ops.cpp") || bytes.Contains(fixture, []byte(`"tests/test-backend-ops.cpp"`)) {
+		t.Fatal("deleted monolithic backend test source retained")
 	}
 }

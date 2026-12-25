@@ -65,6 +65,24 @@ assuming that an older checkout migrates them backward. See
 [source and image identity](operations.md#source-and-image-identity) when
 recording a reproducible report.
 
+## llama.cpp r103 (2026-12-25)
+
+Stop the old gateway or direct server, update the checkout, then run
+`./paracetamol build llama-cpp` and restart the service. This update uses
+the same ROCm 10.2.0 runtime, model IDs and verified files as r98. Keep
+the previous checkout revision and r98 image for [rollback](#update-an-existing-checkout).
+
+On Strix Halo with ROCm, use regular [Qwen3.8 Flash-Next](applications.md#flash-next)
+with greedy DFlash2 and explicit `reasoning_effort` set to `xhigh` for
+coding and tools. Both plain and DFlash2 passed these checks. For very
+long cached conversations, prefer plain and check exact values against
+the source. DFlash2 missed a value when reusing a 247K history and can
+repeat a completed tool answer with thinking off. Both presets missed a
+value in a separate 113.6K test after earlier prompts.
+
+The same image serves other presets. Qwen4 35B-A3B still gives inconsistent
+short answers. Its MTP variant remains experimental.
+
 ## llama.cpp r98 (2026-12-13)
 
 Stop the old gateway or direct server and rebuild the application from the

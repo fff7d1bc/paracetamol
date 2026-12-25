@@ -1,8 +1,19 @@
 // Diagnostic translation unit: reuse the exact pinned operator graphs,
 // numerical thresholds, sentinels and CPU comparison implementation. Never
 // patch or rebuild a production library to add acceptance-only cases.
+// The pinned test program is split by group. Include its matching sources in
+// this diagnostic translation unit so the private graph classes and factory
+// remain available without copying their implementations or numerical oracles.
+#include "tests/test-backend-ops/common.cpp"
+#include "tests/test-backend-ops/gemm.cpp"
+#include "tests/test-backend-ops/conv.cpp"
+#include "tests/test-backend-ops/attention.cpp"
+#include "tests/test-backend-ops/recurrent.cpp"
+#include "tests/test-backend-ops/fusion.cpp"
+#include "tests/test-backend-ops/other.cpp"
+#include "tests/test-backend-ops/example.cpp"
 #define main upstream_backend_ops_main
-#include "tests/test-backend-ops.cpp"
+#include "tests/test-backend-ops/main.cpp"
 #undef main
 
 #include <map>
@@ -103,13 +114,16 @@ static std::vector<native_case> native_cases(const std::string & suite) {
         };
         native_require(counts == expected, "maintained source manifest changed; deliberate review required");
     } else if (suite == "gdn") {
+        // Upstream adds 3 BF16 recurrence, 3 BF16 replay and 2 BF16
+        // prologue cases to the preserved 98/17/10 F32 cases. Cache fusion
+        // retains its nine cases; the six boundary probes are appended below.
         const std::map<std::string, size_t> expected = {
-            {"GATED_DELTA_NET", 98}, {"GATED_DELTA_NET_CACHE_FUSION", 9},
-            {"GATED_DELTA_NET_REPLAY", 17}, {"GDN_PROLOGUE", 10},
+            {"GATED_DELTA_NET", 101}, {"GATED_DELTA_NET_CACHE_FUSION", 9},
+            {"GATED_DELTA_NET_REPLAY", 20}, {"GDN_PROLOGUE", 12},
         };
         native_require(counts == expected, "GDN source manifest changed; deliberate review required");
     } else if (suite == "gdn-prologue") {
-        native_require(counts.size() == 1 && counts.at("GDN_PROLOGUE") == 10,
+        native_require(counts.size() == 1 && counts.at("GDN_PROLOGUE") == 12,
                        "GDN prologue source manifest changed");
     } else if (suite == "moe") {
         for (auto type : {GGML_TYPE_Q4_K, GGML_TYPE_Q5_1, GGML_TYPE_Q8_0}) {

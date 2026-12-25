@@ -23,10 +23,12 @@ Repeat the option to combine choices. Unknown or duplicate units fail.
 
 | Unit | Coverage |
 | --- | --- |
-| `fixtures` | C++ syntax and API use for native policy, chat templates, state, reset, MoE, convolution rollback, masked attention and operator probes. Runs the current convolution and chat-template helper source guards. |
+| `fixtures` | C++ syntax and API use for native policy, chat templates, state, reset, MoE, convolution rollback, masked attention and operator probes. Compiles the modified GEMM, recurrent and fusion test groups separately to catch cross-file assumptions. Runs the current convolution and chat-template helper source guards. |
 | `gdn` | Production HIP `gated_delta_net.cu` object |
 | `gdn-conv` | Production HIP `gdn-conv.cu` object |
 | `ple-conv` | Production HIP `ple-conv.cu` object |
+| `qsa-prefill`, `qsa-decode` | Selected-key attention in `qsa-prefill.cu` and `qsa-decode.cu` |
+| `mmq`, `qwen4-mmq` | Upstream dispatch in `mmq.cu` and private template instantiations in `qwen4exp-mmq-prefetch.cu` |
 
 The recipe keeps the production SDK stages, pinned checkout, early patch order
 and CMake configuration through the point just before the first library build.

@@ -13,6 +13,10 @@ without the relevant acceptance checks.
 
 ## Integration and acceptance journals
 
+- [Flash-Next on llama.cpp r103](llama-cpp-flash-next-2026-12-24.md) follows
+  the 125B coding failure to short-batch convolution rounding and records
+  the server default, the Qwen4 35B-A3B hold and the separate bounded
+  Strix Halo decision.
 - [llama.cpp r100 refresh](llama-cpp-refresh-2026-12-24.md) records the
   38eff130 patch port, paired checks on Linux 7.3.10 and the early hold
   on Flash-Next plain xhigh coding.

@@ -1046,7 +1046,7 @@ source-guarded diagnostic recipe, profiler qualification, expected launch
 names, physical-span interpretation and rejected `qsa-host-span` control.
 Host graph-construction logs are not graph-replay execution evidence;
 profiling and source logging cannot supply normal-image timing acceptance.
-On the 0bc838c7 pin, run the [native manifests](../tools/llama-acceptance/README.md#numerical-case-manifest)
+On the 38eff130 pin, run the [native manifests](../tools/llama-acceptance/README.md#numerical-case-manifest)
 including the poisoned-output 512/10 MoE cases, upstream skipped-slot
 `MUL_MAT_ID` and maintained `QWEN_MOE_TILES`. The retired compact routing helper
 predated upstream's skipped-slot zeroing. Its extracted ID map alone cannot
@@ -1121,6 +1121,17 @@ Set `PARACETAMOL_QWEN4EXP_QSA_KERNEL=1` and
 `PARACETAMOL_QWEN4EXP_QSA_GRAPH=1` when testing the accepted compact-graph
 stack. Leave them unset for upstream attention. The state modes print those
 switches and graph-disable overrides and can also test unpatched upstream.
+
+For the managed Flash-Next PLE convolution on `gfx1151`, set both switches
+to `1` and replace `--state-smoke` with `--ple-graph`. This mode loads the
+target with four unified slots and no warm-up. It reserves 14 model graphs
+without decoding. For one and four sequences, require im2col at 1, 4 and 8
+tokens per sequence and direct depthwise convolution at 9, 211 and 255.
+At 256 only the single-sequence graph should select im2col for the bulk
+fusion. Repeat with `PARACETAMOL_QWEN4EXP_PLE_CONV=0` and require that
+only that last selection changes. The test checks graph construction.
+Use the native operator checks, dispatch trace and xhigh gateway screen
+for kernel arithmetic, activation and the coding result.
 
 For a separate DFlash2 graph check on the managed Flash-Next target, set
 both switches to `1` and replace `--state-smoke` with `--feature-capture`.

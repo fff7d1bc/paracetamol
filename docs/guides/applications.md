@@ -113,6 +113,12 @@ identifier. It selects both the GGUF and the runtime policy Paracetamol has
 validated for it. The task instructions and output rules remain part of the
 request messages.
 
+Direct and routed llama.cpp servers disable automatic tool-choice hints
+by default. Changing `tool_choice` after a tool call therefore keeps the
+earlier user message intact. Chat Completions clients can explicitly set
+`prompt_hints` to `true` to let llama.cpp append instructions to that
+message. This can change the answer and reduce prompt cache reuse.
+
 Text preset IDs start with the pinned GGUF publisher's Hugging Face account.
 For example, `unsloth-` identifies Unsloth's Qwen conversion, and `huihui-ai-`
 identifies the optional modified weights. The prefix

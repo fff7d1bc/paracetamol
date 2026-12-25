@@ -1,8 +1,8 @@
 diff --git a/ggml/include/ggml.h b/ggml/include/ggml.h
-index 660f90e..03ba913 100644
+index 8f4d95824..5a5f1e91e 100644
 --- a/ggml/include/ggml.h
 +++ b/ggml/include/ggml.h
-@@ -283,6 +283,9 @@ extern "C" {
+@@ -284,6 +284,9 @@ extern "C" {
      enum ggml_op_hint {
          GGML_HINT_NONE             = 0,
          GGML_HINT_SRC0_IS_HADAMARD = 1,
@@ -12,7 +12,7 @@ index 660f90e..03ba913 100644
      };
  
      // model file types
-@@ -1335,7 +1338,7 @@ extern "C" {
+@@ -1353,7 +1356,7 @@ extern "C" {
              struct ggml_tensor  * scale_a,
              struct ggml_tensor  * scale_b);
  
@@ -23,7 +23,7 @@ index 660f90e..03ba913 100644
              enum ggml_op_hint    hint);
 diff --git a/ggml/src/ggml-cuda/conv-tail.cuh b/ggml/src/ggml-cuda/conv-tail.cuh
 new file mode 100644
-index 0000000..3ed9084
+index 000000000..3ed908477
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/conv-tail.cuh
 @@ -0,0 +1,177 @@
@@ -205,18 +205,18 @@ index 0000000..3ed9084
 +    return x;
 +}
 diff --git a/ggml/src/ggml-cuda/fusion.cu b/ggml/src/ggml-cuda/fusion.cu
-index 1fe1960..acb5f5a 100644
+index 5d131a06c..2ba534219 100644
 --- a/ggml/src/ggml-cuda/fusion.cu
 +++ b/ggml/src/ggml-cuda/fusion.cu
-@@ -8,6 +8,7 @@
- #include "mmq.cuh"
+@@ -10,6 +10,7 @@
+ #include "mm.cuh"
  #include "mmq-few.cuh"
  #include "mmvf.cuh"
 +#include "qwen4exp-mmv.cuh"
  #include "mmvq.cuh"
  #include "moe-weighted-reduction.cuh"
  #include "norm.cuh"
-@@ -18,6 +19,13 @@
+@@ -20,6 +21,13 @@
  #include "ssm-scan.cuh"
  #include "topk-moe.cuh"
  #include "unary.cuh"
@@ -228,12 +228,12 @@ index 1fe1960..acb5f5a 100644
 +
 +#include <cstdlib>
  
+ #include <algorithm>
  #include <cstring>
- #include <initializer_list>
-@@ -2645,6 +2653,104 @@ static int ggml_cuda_try_fuse_hc_weights(ggml_backend_cuda_context * cuda_ctx, g
-     return idxs[3] - i;
+@@ -2171,6 +2179,103 @@ static int ggml_cuda_try_fuse_mul_mat_vec_q_group(ggml_backend_cuda_context * cu
+     ggml_cuda_mul_mat_vec_q_group(*cuda_ctx, nodes, n);
+     return n - 1;
  }
- 
 +#if defined(GGML_USE_HIP)
 +static bool qsa_fusion_enabled(const ggml_backend_cuda_context * ctx, const char * flag) {
 +    const char * graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
@@ -331,11 +331,10 @@ index 1fe1960..acb5f5a 100644
 +    return ui - i;
 +}
 +#endif
-+
+ 
  // try and fuse nodes and return the number of nodes to skip
  int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, int i) {
-     if (int n = ggml_cuda_try_fuse_inkling2(cuda_ctx, cgraph, i)) {
-@@ -2653,6 +2759,73 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -2180,6 +2285,73 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
  
      ggml_tensor * node = cgraph->nodes[i];
  
@@ -409,7 +408,7 @@ index 1fe1960..acb5f5a 100644
      if (node->op == GGML_OP_GET_ROWS) {
          if (int n = ggml_cuda_try_fuse_ssm_conv_hist(cuda_ctx, cgraph, i)) {
              return n;
-@@ -3208,6 +3381,53 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
+@@ -2764,6 +2936,53 @@ int ggml_cuda_try_fuse(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgrap
  }
  
  void ggml_cuda_fusion_add_alloc_deps(ggml_backend_cuda_context * cuda_ctx, ggml_cgraph * cgraph, ggml_backend_graph_optimize_params * params) {
@@ -465,10 +464,12 @@ index 1fe1960..acb5f5a 100644
          for (size_t i = start; i < last_node; ++i) {
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cu b/ggml/src/ggml-cuda/gdn-conv.cu
 new file mode 100644
-index 0000000..4d27966
+index 000000000..1cca9b569
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cu
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,198 @@
++#include "common-context.cuh"
++#include "common-arch.cuh"
 +#include "gdn-conv.cuh"
 +#include "conv-tail.cuh"
 +#include "unary.cuh"
@@ -667,7 +668,7 @@ index 0000000..4d27966
 +}
 diff --git a/ggml/src/ggml-cuda/gdn-conv.cuh b/ggml/src/ggml-cuda/gdn-conv.cuh
 new file mode 100644
-index 0000000..54745f7
+index 000000000..54745f766
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/gdn-conv.cuh
 @@ -0,0 +1,18 @@
@@ -689,19 +690,19 @@ index 0000000..54745f7
 +bool ggml_cuda_gdn_conv_match_at_conv(const ggml_cgraph * cgraph, int j, ggml_cuda_gdn_conv_match & m);
 +void ggml_cuda_gdn_conv_write_tail(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m);
 +void ggml_cuda_gdn_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_gdn_conv_match & m);
-diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index 3fdad46..d092d47 100644
---- a/ggml/src/ggml-cuda/ggml-cuda.cu
-+++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -37,6 +37,7 @@
- #include "ggml-cuda/mmq.cuh"
- #include "ggml-cuda/mmq-few.cuh"
- #include "ggml-cuda/mmvf.cuh"
-+#include "ggml-cuda/qwen4exp-mmv.cuh"
- #include "ggml-cuda/mmvq.cuh"
- #include "ggml-cuda/norm.cuh"
- #include "ggml-cuda/opt-step-adamw.cuh"
-@@ -2223,6 +2224,10 @@ static void ggml_cuda_mul_mat_cublas(ggml_backend_cuda_context & ctx, const ggml
+diff --git a/ggml/src/ggml-cuda/mm.cu b/ggml/src/ggml-cuda/mm.cu
+index 162cf8689..158c072b9 100644
+--- a/ggml/src/ggml-cuda/mm.cu
++++ b/ggml/src/ggml-cuda/mm.cu
+@@ -8,6 +8,7 @@
+ #include "getrows.cuh"
+ #include "mmq-few.cuh"
+ #include "mmvf.cuh"
++#include "qwen4exp-mmv.cuh"
+ #include "mmvq.cuh"
+ #include "mm-small-k.cuh"
+ 
+@@ -477,6 +478,10 @@ static bool ggml_cuda_mul_mat_cublas(ggml_backend_cuda_context & ctx, const ggml
  static bool ggml_cuda_mul_mat(ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
      GGML_TENSOR_BINARY_OP_LOCALS
  
@@ -712,23 +713,15 @@ index 3fdad46..d092d47 100644
      if (ggml_cuda_op_mul_mat_use_fwht(dst) && ggml_cuda_op_fwht(ctx, src1, dst)) {
          return false;
      }
-diff --git a/ggml/src/ggml-cuda/mmid.cu b/ggml/src/ggml-cuda/mmid.cu
-index 5e3a4a2..b17f0e3 100644
---- a/ggml/src/ggml-cuda/mmid.cu
-+++ b/ggml/src/ggml-cuda/mmid.cu
-@@ -1,6 +1,5 @@
- #include "common.cuh"
- #include "mmid.cuh"
--
- // To reduce shared memory use, store "it" and "iex_used" with 22/10 bits each.
- struct mm_ids_helper_store {
-     uint32_t data;
 diff --git a/ggml/src/ggml-cuda/moe-weighted-reduction.cu b/ggml/src/ggml-cuda/moe-weighted-reduction.cu
-index 11ec584..fb65e43 100644
+index 637223dc3..fd3c3e04d 100644
 --- a/ggml/src/ggml-cuda/moe-weighted-reduction.cu
 +++ b/ggml/src/ggml-cuda/moe-weighted-reduction.cu
-@@ -1,5 +1,28 @@
+@@ -1,7 +1,31 @@
+ #include "common-context.cuh"
++#include "common-arch.cuh"
  #include "moe-weighted-reduction.cuh"
+ #include "convert.cuh"
  
 +// Four adjacent columns per thread, retaining the scalar expert accumulation
 +// order. Extracted from halo-box/strix-llama.cpp 7a9196d (MIT), F32 path only.
@@ -753,10 +746,10 @@ index 11ec584..fb65e43 100644
 +    *(float4 *) (dst + token * embd + col) = sum;
 +}
 +
- static __global__ void moe_weighted_reduction_f32(const float * __restrict__ experts,
-                                                   const float * __restrict__ expert_scale,
-                                                   const float * __restrict__ weights,
-@@ -57,6 +80,21 @@ void ggml_cuda_op_moe_weighted_reduction(ggml_backend_cuda_context & ctx,
+ // T: type of the experts and of dst (float or nv_bfloat16), the sum is F32
+ template <typename T>
+ static __global__ void moe_weighted_reduction(const T *     __restrict__ experts,
+@@ -62,6 +86,22 @@ void ggml_cuda_op_moe_weighted_reduction(ggml_backend_cuda_context & ctx,
      const int64_t n_tokens      = experts->ne[2] * experts->ne[3];
      cudaStream_t  stream        = ctx.stream();
  
@@ -764,6 +757,7 @@ index 11ec584..fb65e43 100644
 +    const char * enabled = getenv("PARACETAMOL_QWEN4EXP_MOE_V4");
 +    if ((!enabled || strcmp(enabled, "0") != 0) &&
 +            ggml_cuda_info().devices[ctx.device].cc == GGML_CUDA_CC_OFFSET_AMD + 0x1151 &&
++            experts->type == GGML_TYPE_F32 && dst->type == GGML_TYPE_F32 &&
 +            experts->op == GGML_OP_MUL_MAT_ID && ggml_get_op_params_i32(experts, 1) == GGML_HINT_SMALL_MOE_TILES &&
 +            n_embd % 4 == 0 && uintptr_t(experts->data) % 16 == 0 && uintptr_t(dst->data) % 16 == 0) {
 +        constexpr int threads = 256;
@@ -775,15 +769,17 @@ index 11ec584..fb65e43 100644
 +        return;
 +    }
 +#endif
-     launch_moe_weighted_reduction((const float *) experts->data,
-                                   expert_scale ? (const float *) expert_scale->data : nullptr,
-                                   (const float *) weights->data,
+     const float * expert_scale_d = expert_scale ? (const float *) expert_scale->data : nullptr;
+     if (experts->type == GGML_TYPE_BF16) {
+         launch_moe_weighted_reduction((const nv_bfloat16 *) experts->data, expert_scale_d, (const float *) weights->data,
 diff --git a/ggml/src/ggml-cuda/ple-conv.cu b/ggml/src/ggml-cuda/ple-conv.cu
 new file mode 100644
-index 0000000..4dd9e10
+index 000000000..683802060
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cu
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,310 @@
++#include "common-context.cuh"
++#include "common-arch.cuh"
 +#include "ple-conv.cuh"
 +#include "conv-tail.cuh"
 +#include "unary.cuh"
@@ -1094,7 +1090,7 @@ index 0000000..4dd9e10
 +}
 diff --git a/ggml/src/ggml-cuda/ple-conv.cuh b/ggml/src/ggml-cuda/ple-conv.cuh
 new file mode 100644
-index 0000000..cb7979d
+index 000000000..cb7979dea
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/ple-conv.cuh
 @@ -0,0 +1,20 @@
@@ -1120,10 +1116,13 @@ index 0000000..cb7979d
 +void ggml_cuda_ple_conv_direct(ggml_backend_cuda_context & ctx, const ggml_cuda_ple_conv_match & m);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cu b/ggml/src/ggml-cuda/qwen4exp-hc.cu
 new file mode 100644
-index 0000000..e6d61c1
+index 000000000..cfa57a10f
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cu
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,218 @@
++#include "common-context.cuh"
++#include "common-reduce.cuh"
++#include "common-arch.cuh"
 +#include "qwen4exp-hc.cuh"
 +#include "ggml-backend-impl.h"
 +
@@ -1341,7 +1340,7 @@ index 0000000..e6d61c1
 +}
 diff --git a/ggml/src/ggml-cuda/qwen4exp-hc.cuh b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 new file mode 100644
-index 0000000..4de509d
+index 000000000..4de509dfa
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-hc.cuh
 @@ -0,0 +1,13 @@
@@ -1360,10 +1359,13 @@ index 0000000..4de509d
 +void qwen_hc_combine_norm(ggml_backend_cuda_context & ctx, const qwen_hc_match & match);
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cu b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
 new file mode 100644
-index 0000000..ad71570
+index 000000000..0ad66b02d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cu
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,324 @@
++#include "common-context.cuh"
++#include "common-reduce.cuh"
++#include "common-arch.cuh"
 +// Q8-only extraction from halo-box/strix-llama.cpp, MIT,
 +// 7a9196dad8b13b70fb3420886aadaf98fc09b849. No BF16 shadow weights or residuals.
 +#include "qwen4exp-mmv.cuh"
@@ -1687,7 +1689,7 @@ index 0000000..ad71570
 +#endif
 diff --git a/ggml/src/ggml-cuda/qwen4exp-mmv.cuh b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 new file mode 100644
-index 0000000..3f3525d
+index 000000000..3f3525d1a
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/qwen4exp-mmv.cuh
 @@ -0,0 +1,11 @@
@@ -1703,10 +1705,10 @@ index 0000000..3f3525d
 +bool ggml_cuda_qwen4exp_q8_matvec_epilogue(ggml_backend_cuda_context & ctx,
 +    const ggml_tensor * weights, const ggml_tensor * input, const ggml_tensor * mm, ggml_tensor * silu);
 diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
-index ea0f787..d57c9bd 100644
+index 3276d0927..0a8c34751 100644
 --- a/ggml/src/ggml.c
 +++ b/ggml/src/ggml.c
-@@ -3451,7 +3451,7 @@ struct ggml_tensor * ggml_mul_mat_ext(
+@@ -3486,7 +3486,7 @@ struct ggml_tensor * ggml_mul_mat_ext(
  void ggml_mul_mat_set_hint(
          struct ggml_tensor * a,
          enum ggml_op_hint    hint) {
@@ -1716,7 +1718,7 @@ index ea0f787..d57c9bd 100644
      const int32_t hint_i32 = (int32_t) hint;
  
 diff --git a/src/models/delta-net-base.cpp b/src/models/delta-net-base.cpp
-index 4ea6fb7..2617ca8 100644
+index e022f786e..14c3a1a00 100644
 --- a/src/models/delta-net-base.cpp
 +++ b/src/models/delta-net-base.cpp
 @@ -142,7 +142,8 @@ ggml_tensor * llm_build_delta_net_base::build_conv_state_replay(
@@ -1779,7 +1781,7 @@ index 4ea6fb7..2617ca8 100644
      ggml_tensor * hist_all = ggml_reshape_3d(ctx0, conv_states_all, channels, n_blk*n_hist, conv_states_all->ne[1]);
      ggml_tensor * hist_dst = ggml_view_3d(ctx0, hist_all, channels, n_dst, n_seqs, hist_all->nb[1], hist_all->nb[2],
 diff --git a/src/models/models.h b/src/models/models.h
-index a932f9b..949be10 100644
+index 154625b1e..5cd2b9239 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
 @@ -86,6 +86,7 @@ struct llm_build_delta_net_base : public llm_graph_context {
@@ -1800,7 +1802,7 @@ index a932f9b..949be10 100644
  
      ggml_tensor * build_recurrent_attn_replay(
              llm_graph_input_rs * inp,
-@@ -3237,7 +3239,8 @@ struct llama_model_qwen4exp : public llama_model_base {
+@@ -3373,7 +3375,8 @@ struct llama_model_qwen4exp : public llama_model_base {
                      ggml_tensor * x,
                          int64_t   state_cols,
                          int64_t   channels,
@@ -1811,13 +1813,13 @@ index a932f9b..949be10 100644
          ggml_tensor * build_inp_ple(
    const llama_memory_hybrid_idx_context * mctx_hyb);
 diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
-index b6e0f3f..4ba1f10 100644
+index ff3f59f9e..b1f1d496f 100644
 --- a/src/models/qwen4exp.cpp
 +++ b/src/models/qwen4exp.cpp
-@@ -376,11 +376,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
-     // grouped RMSNorm: reduce over one stream, then scale all streams with the [n_embd, hc] gamma
-     // the converter folded each gamma to (1 + w)
-     ggml_tensor * xn = ggml_mul(ctx0, ggml_rms_norm(ctx0, x, hparams.f_norm_rms_eps), w_norm);
+@@ -420,11 +420,26 @@ llama_model_qwen4exp::graph::build_hc_mix(
+     // "norm" keeps the first op of the layer on the layer's device, so only the residual crosses a device boundary
+     cb(xn, "norm", il);
+     xn = ggml_mul(ctx0, xn, w_norm);
 +    // Preserve the residual identity for imatrix/control vectors.
 +    ggml_set_name(xn, "qwen4exp_hc_norm");
      xn = ggml_reshape_2d(ctx0, xn, hc_dim, nt);
@@ -1841,7 +1843,7 @@ index b6e0f3f..4ba1f10 100644
      if (w_down_inject) {
          // one matmul for both: the hc_down rows, then the hc_inject rows
          const int64_t n_lo = w_down_inject->ne[1] - hc;
-@@ -422,7 +437,7 @@ llama_model_qwen4exp::graph::build_hc_mix(
+@@ -466,7 +481,7 @@ llama_model_qwen4exp::graph::build_hc_mix(
      }
      cb(mixed, "hc_mixed", il);
  
@@ -1850,7 +1852,7 @@ index b6e0f3f..4ba1f10 100644
          inject = ggml_scale(ctx0, build_lora_mm(w_inject, xn), 1.0f / (float) hc);
          cb(inject, "hc_inject", il);
      }
-@@ -588,6 +603,22 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
+@@ -639,6 +654,22 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
      cur = build_lora_mm(model.output, cur);
      cb(cur, "result_output", -1);
      res->t_logits = cur;
@@ -1873,7 +1875,7 @@ index b6e0f3f..4ba1f10 100644
  }
  
  llama_model_qwen4exp::graph_mtp::graph_mtp(const llm_graph_params & params) :
-@@ -1158,6 +1189,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
+@@ -1473,6 +1504,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
      cb(beta, "beta", il);
      cb(alpha, "alpha", il);
  
@@ -1891,7 +1893,7 @@ index b6e0f3f..4ba1f10 100644
      beta = ggml_sigmoid(ctx0, beta);
      cb(beta, "beta_sigmoid", il);
  
-@@ -1180,7 +1222,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
+@@ -1495,7 +1537,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
      const int64_t conv_channels    = head_k_dim * num_k_heads * 2 + head_v_dim * num_v_heads;
  
      ggml_tensor * conv_input = build_conv_state_at(inp, conv_states_all, qkv_mixed,
@@ -1899,15 +1901,21 @@ index b6e0f3f..4ba1f10 100644
 +            conv_kernel_size - 1, conv_channels, il, true);
 +    ggml_set_name(conv_input, "qwen4exp_gdn_history");
  
-     ggml_tensor * state = build_rs(inp, ssm_states_all, hparams.n_embd_s(), n_seqs);
-     state = ggml_reshape_4d(ctx0, state, head_v_dim, head_v_dim, num_v_heads, n_seqs);
-@@ -1420,9 +1463,17 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
+     ggml_tensor * state = nullptr;
+     if (inp) {
+@@ -1757,7 +1800,8 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
          ggml_tensor *        x,
          int64_t              state_cols,
          int64_t              channels,
 -        int                  il) {
 +        int                  il,
 +        bool                 time_first) {
+     // without memory, the history is zero
+     if (inp == nullptr) {
+         ggml_tensor * state = ggml_fill(ctx0, ggml_new_tensor_3d(ctx0, GGML_TYPE_F32, state_cols, channels, x->ne[2]), 0.0f);
+@@ -1765,7 +1809,14 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
+     }
+ 
      if (cparams.rs_replay) {
 -        return build_conv_state_replay(inp, conv_states_all, x, state_cols, channels, il);
 +        // The fused convolution only matches the ordinary time-first concat.
@@ -1921,7 +1929,7 @@ index b6e0f3f..4ba1f10 100644
      }
  
      const int64_t n_seqs    = ubatch.n_seqs;
-@@ -1433,7 +1484,10 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
+@@ -1776,7 +1827,10 @@ ggml_tensor * llama_model_qwen4exp::graph::build_conv_state_at(
  
      auto it = rs_rows.find(conv_states_all);
      if (it == rs_rows.end()) {
@@ -1933,25 +1941,47 @@ index b6e0f3f..4ba1f10 100644
      }
      ggml_tensor * rows = it->second;
  
-@@ -1532,6 +1586,7 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
-     ggml_tensor * padded = build_conv_state_at(inp, inp->mctx->get_p_l(il),
+@@ -1875,11 +1929,26 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
+     ggml_tensor * padded = build_conv_state_at(inp, inp ? inp->mctx->get_p_l(il) : nullptr,
              ggml_reshape_3d(ctx0, normalized, hc_dim, n_seq_tokens, n_seqs),
              hist, hc_dim, il);
 +    ggml_set_name(padded, "qwen4exp_ple_history");
  
      ggml_tensor * w = model.layers[il].ple_conv1d;
  
-diff --git a/tests/test-backend-ops.cpp b/tests/test-backend-ops.cpp
-index 5979ff6..1db4453 100644
---- a/tests/test-backend-ops.cpp
-+++ b/tests/test-backend-ops.cpp
-@@ -12708,6 +12708,352 @@ struct test_falcon : public test_llm {
- };
++    const char * qsa_graph = getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
++    const char * ple_conv = getenv("PARACETAMOL_QWEN4EXP_PLE_CONV");
++    const bool managed_ple = qsa_graph && strcmp(qsa_graph, "1") == 0 &&
++        kern == 4 && dil == 3 && hc_dim % 256 == 0 &&
++        padded->type == GGML_TYPE_F32 && w->type == GGML_TYPE_F32;
++
++    // On gfx1151, HIP MMVF sums two pairs of taps through eight columns
++    // per sequence. Serial depthwise accumulation changes greedy decoding.
++    // Keep this order even when the separate bulk PLE fusion is disabled.
++    // Leave the one-token device placement probe on its original path.
++    const bool preserve_decode_order = managed_ple && !cparams.auto_fcdw && n_seq_tokens <= 8;
++    const bool pipeline_ple = managed_ple && n_seqs == 1 && n_seq_tokens >= 256 &&
++        (!ple_conv || strcmp(ple_conv, "0") != 0);
++
+     ggml_tensor * conv_out;
+-    if (cparams.fused_conv_2d_dw) {
++    if (cparams.fused_conv_2d_dw && !preserve_decode_order && !pipeline_ple) {
+         // each channel is an image of one row, so the direct depthwise conv does the whole convolution in one op
+         ggml_tensor * img = ggml_reshape_4d(ctx0, padded, padded->ne[0], 1, hc_dim, n_seqs);
+         ggml_tensor * knl = ggml_reshape_4d(ctx0, w, kern, 1, 1, hc_dim);
+diff --git a/tests/test-backend-ops/fusion.cpp b/tests/test-backend-ops/fusion.cpp
+index 4a9ba608b..b39ea5ded 100644
+--- a/tests/test-backend-ops/fusion.cpp
++++ b/tests/test-backend-ops/fusion.cpp
+@@ -11,6 +11,316 @@
+ #include <utility>
  
  
++
 +
 +
 +struct test_qwen_ple_conv : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    ggml_type type;
 +    int channels, tokens, slots;
 +    bool extra_reader, mutate_state;
@@ -2006,6 +2036,7 @@ index 5979ff6..1db4453 100644
 +};
 +
 +struct test_qwen_hc_norm : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    int embd, tokens;
 +    bool extra_reader;
 +    test_qwen_hc_norm(int embd, int tokens, bool extra_reader = false)
@@ -2042,6 +2073,7 @@ index 5979ff6..1db4453 100644
 +};
 +
 +struct test_qwen_hc_inject : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    int embd, tokens;
 +    bool extra_reader;
 +    test_qwen_hc_inject(int embd,int tokens,bool extra=false) : embd(embd),tokens(tokens),extra_reader(extra) {}
@@ -2101,6 +2133,7 @@ index 5979ff6..1db4453 100644
 +};
 +
 +struct test_qwen_gdn_conv : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    int channels, tokens, slots;
 +    bool extra_reader, mutate_state;
 +    test_qwen_gdn_conv(int channels, int tokens, int slots, bool extra_reader = false, bool mutate_state = false)
@@ -2149,53 +2182,8 @@ index 5979ff6..1db4453 100644
 +    }
 +};
 +
-+struct test_qwen_moe_tiles : public test_mul_mat_id {
-+    test_qwen_moe_tiles(ggml_type type, int rows, int tokens, bool broadcast, int experts = 8, int used = 2, int inner = 256)
-+        : test_mul_mat_id(type, GGML_TYPE_F32, experts, used, broadcast, rows, tokens, inner) {}
-+    std::string op_desc(ggml_tensor *) override { return "QWEN_MOE_TILES"; }
-+    bool run_whole_graph() override { return true; }
-+    ggml_tensor * build_graph(ggml_context * ctx) override {
-+        auto * out = test_mul_mat_id::build_graph(ctx);
-+        ggml_mul_mat_set_hint(out, GGML_HINT_SMALL_MOE_TILES);
-+        return out;
-+    }
-+};
-+
-+struct test_qwen_moe_reduce : public test_mul_mat_id {
-+    bool scaled;
-+    test_qwen_moe_reduce(int rows, int tokens, bool scaled)
-+        : test_mul_mat_id(GGML_TYPE_Q4_K, GGML_TYPE_F32, 16, 10, false, rows, tokens, 256), scaled(scaled) {}
-+    std::string op_desc(ggml_tensor *) override { return "QWEN_MOE_REDUCE"; }
-+    std::string vars() override { return test_mul_mat_id::vars() + VARS_TO_STR1(scaled); }
-+    bool run_whole_graph() override { return true; }
-+    double max_nmse_err() override { return 0; }
-+    double err(const float * actual, const float *, size_t n) override {
-+        for (size_t i = 0; i < n; ++i) if (actual[i] != 0.0f) return INFINITY;
-+        return 0;
-+    }
-+    ggml_tensor * build_graph(ggml_context * ctx) override {
-+        auto * experts = test_mul_mat_id::build_graph(ctx);
-+        ggml_mul_mat_set_hint(experts, GGML_HINT_SMALL_MOE_TILES);
-+        auto * weights = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 1, n_used, n);
-+        auto * scales = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 1, n_used, n);
-+        auto branch = [&](bool marked) {
-+            auto * values = marked ? experts : ggml_scale(ctx, experts, 1.0f);
-+            if (scaled) values = ggml_mul(ctx, values, scales);
-+            values = ggml_mul(ctx, values, weights);
-+            ggml_tensor * sum = nullptr;
-+            for (int e = 0; e < n_used; ++e) {
-+                auto * view = ggml_view_2d(ctx, values, m, n, values->nb[2], e*values->nb[1]);
-+                sum = sum ? ggml_add(ctx, sum, view) : view;
-+            }
-+            return sum;
-+        };
-+        auto * fast = branch(true);
-+        auto * original = branch(false);
-+        return ggml_sub(ctx, fast, original);
-+    }
-+};
-+
 +struct test_qwen_q8_group : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    int cols, count, queries;
 +    bool explicit_precision;
 +    test_qwen_q8_group(int cols, int count, int queries = 1, bool explicit_precision = false)
@@ -2232,6 +2220,7 @@ index 5979ff6..1db4453 100644
 +};
 +
 +struct test_qwen_q8_matvec : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    int cols, rows, queries;
 +    bool zero;
 +    ggml_tensor * input=nullptr;
@@ -2266,6 +2255,7 @@ index 5979ff6..1db4453 100644
 +// silu(0.25f*sum) into the SiLU tensor, so the whole chain must stay bit-equal
 +// to the generic path. Existing Q8 cases and tolerances are unchanged.
 +struct test_qwen_q8_epilogue : public test_case {
++    test_group group(ggml_tensor *) override { return TEST_GROUP_FUSION; }
 +    int cols, rows, up_rows;
 +    test_qwen_q8_epilogue(int cols,int rows,int up_rows) : cols(cols),rows(rows),up_rows(up_rows) {}
 +    std::string op_desc(ggml_tensor *) override {return "QWEN_Q8_MMV";}
@@ -2295,13 +2285,15 @@ index 5979ff6..1db4453 100644
 +};
 +
 +
- struct test_qsa_prefill : public test_case {
-     const int dim, queries, keys, selected, streams, ratio;
-     const bool interleaved, poison;
-@@ -16697,6 +17043,75 @@ static std::vector<std::unique_ptr<test_case>> make_test_cases_eval() {
-         test_cases.emplace_back(new test_qsa_order(513, selected));
-         test_cases.emplace_back(new test_qsa_prefill(513, 4096, selected, true, true));
-     }
++
++
+ // GGML_OP_ROPE + GGML_OP_VIEW + GGML_OP_SET_ROWS
+ struct test_rope_set_rows : public test_case {
+     const ggml_type type;
+@@ -4450,6 +4760,56 @@ void add_eval_cases_fusion(std::vector<std::unique_ptr<test_case>> & test_cases)
+     test_cases.emplace_back(new test_qsa_maskless(1, 4096, 2051, true));
+     test_cases.emplace_back(new test_qsa_maskless(513, 4096, 2051, true));
+     test_cases.emplace_back(new test_qsa_maskless(2, 4096, 2051, false, 4));
 +    for (int tokens : {1, 255, 256, 257, 512, 2048}) {
 +        test_cases.emplace_back(new test_qwen_gdn_conv(512, tokens, 3));
 +    }
@@ -2325,20 +2317,6 @@ index 5979ff6..1db4453 100644
 +    test_cases.emplace_back(new test_qwen_gdn_conv(8192, 2048, 8));
 +    test_cases.emplace_back(new test_qwen_gdn_conv(513, 256, 1));
 +    test_cases.emplace_back(new test_qwen_gdn_conv(512, 256, 3, true));
-+    for (auto type : { GGML_TYPE_Q4_K, GGML_TYPE_Q5_1, GGML_TYPE_Q8_0 }) {
-+        // Keep multi-K and actual model dimensions alongside reduced/declined
-+        // shapes so later scheduling edits cannot pass on one K chunk alone.
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 2048, true, 512, 10, 2048));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 2048, false, 512, 10, 2048));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 257, true, 512, 10));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 257, false, 512, 10));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 512, 513, true));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 257, false));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 129, 513, true));
-+        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 8, true));
-+    }
-+    test_cases.emplace_back(new test_qwen_moe_tiles(GGML_TYPE_Q4_K, 640, 2048, true, 512, 10, 2560));
-+    test_cases.emplace_back(new test_qwen_moe_tiles(GGML_TYPE_Q5_1, 2560, 2048, false, 512, 10, 640));
 +    test_cases.emplace_back(new test_qwen_q8_matvec(32,1));
 +    for (int cols : {320, 2560, 10240}) {
 +        for (int count : {2, 3, 4}) test_cases.emplace_back(new test_qwen_q8_group(cols, count));
@@ -2346,11 +2324,6 @@ index 5979ff6..1db4453 100644
 +    test_cases.emplace_back(new test_qwen_q8_group(2560, 3, 2));
 +    test_cases.emplace_back(new test_qwen_q8_group(320, 3, 1, true));
 +    test_cases.emplace_back(new test_qwen_q8_group(320, 3, 512, true));
-+    for (bool scaled : {false, true}) {
-+        test_cases.emplace_back(new test_qwen_moe_reduce(256, 257, scaled));
-+        test_cases.emplace_back(new test_qwen_moe_reduce(2560, 1, scaled));
-+        test_cases.emplace_back(new test_qwen_moe_reduce(129, 17, scaled));
-+    }
 +    test_cases.emplace_back(new test_qwen_q8_matvec(320,17));
 +    test_cases.emplace_back(new test_qwen_q8_matvec(2560,10240));
 +    test_cases.emplace_back(new test_qwen_q8_matvec(2560,768));
@@ -2371,6 +2344,93 @@ index 5979ff6..1db4453 100644
 +    test_cases.emplace_back(new test_qwen_q8_epilogue(10240,320,10240));
 +    test_cases.emplace_back(new test_qwen_q8_epilogue(320,320,2560));
 +    test_cases.emplace_back(new test_qwen_q8_epilogue(2560,2048,2560));
-     test_cases.emplace_back(new test_qsa_prefill(128, 2048, 512));
-     test_cases.emplace_back(new test_qsa_prefill(256, 4096, 2048, true, true));
-     test_cases.emplace_back(new test_qsa_prefill(513, 4096, 2051, true, true));
+ 
+ 
+     // fused relu + sqr (squared ReLU)
+diff --git a/tests/test-backend-ops/gemm.cpp b/tests/test-backend-ops/gemm.cpp
+index c4ae98f33..44c7fecbf 100644
+--- a/tests/test-backend-ops/gemm.cpp
++++ b/tests/test-backend-ops/gemm.cpp
+@@ -582,6 +582,55 @@ struct test_mul_mat_id : public test_case {
+     }
+ };
+ 
++// Keep these whole-graph tests with their file-private MUL_MAT_ID base.
++struct test_qwen_moe_tiles : public test_mul_mat_id {
++    test_qwen_moe_tiles(ggml_type type, int rows, int tokens, bool broadcast, int experts = 8, int used = 2, int inner = 256)
++        : test_mul_mat_id(type, GGML_TYPE_F32, experts, used, broadcast, rows, tokens, inner) {}
++    std::string op_desc(ggml_tensor *) override { return "QWEN_MOE_TILES"; }
++    test_group group(ggml_tensor *) override { return TEST_GROUP_GEMM; }
++    bool run_whole_graph() override { return true; }
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        auto * out = test_mul_mat_id::build_graph(ctx);
++        ggml_mul_mat_set_hint(out, GGML_HINT_SMALL_MOE_TILES);
++        return out;
++    }
++};
++
++struct test_qwen_moe_reduce : public test_mul_mat_id {
++    bool scaled;
++    test_qwen_moe_reduce(int rows, int tokens, bool scaled)
++        : test_mul_mat_id(GGML_TYPE_Q4_K, GGML_TYPE_F32, 16, 10, false, rows, tokens, 256), scaled(scaled) {}
++    std::string op_desc(ggml_tensor *) override { return "QWEN_MOE_REDUCE"; }
++    std::string vars() override { return test_mul_mat_id::vars() + VARS_TO_STR1(scaled); }
++    test_group group(ggml_tensor *) override { return TEST_GROUP_GEMM; }
++    bool run_whole_graph() override { return true; }
++    double max_nmse_err() override { return 0; }
++    double err(const float * actual, const float *, size_t n) override {
++        for (size_t i = 0; i < n; ++i) if (actual[i] != 0.0f) return INFINITY;
++        return 0;
++    }
++    ggml_tensor * build_graph(ggml_context * ctx) override {
++        auto * experts = test_mul_mat_id::build_graph(ctx);
++        ggml_mul_mat_set_hint(experts, GGML_HINT_SMALL_MOE_TILES);
++        auto * weights = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 1, n_used, n);
++        auto * scales = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 1, n_used, n);
++        auto branch = [&](bool marked) {
++            auto * values = marked ? experts : ggml_scale(ctx, experts, 1.0f);
++            if (scaled) values = ggml_mul(ctx, values, scales);
++            values = ggml_mul(ctx, values, weights);
++            ggml_tensor * sum = nullptr;
++            for (int e = 0; e < n_used; ++e) {
++                auto * view = ggml_view_2d(ctx, values, m, n, values->nb[2], e*values->nb[1]);
++                sum = sum ? ggml_add(ctx, sum, view) : view;
++            }
++            return sum;
++        };
++        auto * fast = branch(true);
++        auto * original = branch(false);
++        return ggml_sub(ctx, fast, original);
++    }
++};
++
+ // MUL_MAT_ID with the result type set by ggml_set_compute_type, then changed by ggml_set_type if set_type is given
+ struct test_mul_mat_id_compute_type : public test_mul_mat_id {
+     const ggml_type type_dst;
+@@ -950,6 +999,26 @@ static const ggml_type other_types[] = {
+ #endif
+ 
+ void add_eval_cases_gemm(std::vector<std::unique_ptr<test_case>> & test_cases) {
++    for (auto type : { GGML_TYPE_Q4_K, GGML_TYPE_Q5_1, GGML_TYPE_Q8_0 }) {
++        // Keep multi-K and actual model dimensions alongside reduced/declined
++        // shapes so later scheduling edits cannot pass on one K chunk alone.
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 2048, true, 512, 10, 2048));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 2048, false, 512, 10, 2048));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 257, true, 512, 10));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 257, false, 512, 10));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 512, 513, true));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 257, false));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 129, 513, true));
++        test_cases.emplace_back(new test_qwen_moe_tiles(type, 256, 8, true));
++    }
++    test_cases.emplace_back(new test_qwen_moe_tiles(GGML_TYPE_Q4_K, 640, 2048, true, 512, 10, 2560));
++    test_cases.emplace_back(new test_qwen_moe_tiles(GGML_TYPE_Q5_1, 2560, 2048, false, 512, 10, 640));
++    for (bool scaled : {false, true}) {
++        test_cases.emplace_back(new test_qwen_moe_reduce(256, 257, scaled));
++        test_cases.emplace_back(new test_qwen_moe_reduce(2560, 1, scaled));
++        test_cases.emplace_back(new test_qwen_moe_reduce(129, 17, scaled));
++    }
++
+     // tiny inner dimension, e.g. NemoChonk hyper-connection read [3,1], mix [3,3], write [1,3]
+     for (ggml_type type_a : {GGML_TYPE_F32, GGML_TYPE_F16, GGML_TYPE_BF16}) {
+         for (int64_t k : {1, 2, 3, 5, 8}) {

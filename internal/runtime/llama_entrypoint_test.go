@@ -521,6 +521,34 @@ func TestLlamaEntrypointNgramFirstChain(t *testing.T) {
 	}
 }
 
+func TestLlamaEntrypointPromptHints(t *testing.T) {
+	router := func(model string) string {
+		return fmt.Sprintf("version = 1\n\n[fixture]\nmodel = %s\nc = 4096\n", model)
+	}
+	for _, tc := range []struct {
+		name   string
+		mode   string
+		preset func(string) string
+	}{
+		{"direct", "server", nil},
+		{"router", "server", router},
+		{"cli", "cli", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151",
+				[]string{"PARACETAMOL_LLAMA_MODE=" + tc.mode}, tc.preset)
+			if err != nil {
+				t.Fatalf("entrypoint failed: %v\n%s", err, output)
+			}
+			// The server owns this default. A version-specific flag changes
+			// worker arguments in a paired comparison with the previous pin.
+			if strings.Contains(output, "ARG=<--prompt-hints") {
+				t.Fatalf("entrypoint overrides the server prompt policy: %s", output)
+			}
+		})
+	}
+}
+
 func TestLlamaEntrypointReviewedChatTemplatePolicy(t *testing.T) {
 	output, err := runLlamaPolicyEntrypoint(t, "rocm", "gfx1151", []string{"PARACETAMOL_LLAMA_CHAT_TEMPLATE=qwen3.8"}, nil)
 	if err != nil {

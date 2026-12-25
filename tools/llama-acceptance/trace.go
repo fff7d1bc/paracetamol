@@ -147,11 +147,11 @@ const traceSpanPatch = `diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4e
  #include <algorithm>
 +#include <cstdio>
  #include <cinttypes>
-@@ -1113,6 +1114,15 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
-         inp_kpool->n_sel > 0 && inp_kpool->n_sel <= 2560 &&
-         causal && causal->ne[2] == 1 && causal->ne[3] == 1;
+@@ -1424,6 +1425,15 @@
+         causal && !inp->self_attn_mask.rows && causal->ne[0] == cache_k->ne[2] &&
+         causal->ne[2] == 1 && causal->ne[3] == 1;
      const bool compact_selection = selected_keys && graph && std::string(graph) == "1";
-+    if (qsa) {
++    if (qsa && inp) {
 +        std::fprintf(stderr, "ACCEPTANCE_QSA_SPAN layer=%d tokens=%lld batch_indices=%zu k_span=%lld v_ne0=%lld v_ne1=%lld v_ne2=%lld n_sel=%lld selected=%d compact=%d\n",
 +                il, (long long) n_tokens,
 +                ubatch.data ? ubatch.data->batch_idxs.size() : size_t(0), (long long) cache_k->ne[2],
@@ -161,6 +161,6 @@ const traceSpanPatch = `diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4e
 +    }
 +
      ggml_tensor * selected_ids = nullptr;
-     ggml_tensor * sel = qsa ? build_qsa_sel(mctx_hyb, inp_kpool, cur, inp_pos, causal,
-             il, &selected_ids, selected_keys, compact_selection) : nullptr;
+     ggml_tensor * sel_rows = nullptr;
+     ggml_tensor * sel = nullptr;
 `

@@ -1,6 +1,7 @@
 #include "arg.h"
 #include "common.h"
 #include "llama.h"
+#include "llama-ext.h"
 
 #include <chrono>
 #include <cmath>
@@ -16,6 +17,7 @@
 // The default also covers our compact QSA graph's causal-mode transitions.
 // --state-smoke isolates clear/restore without that transition or speculation.
 // --feature-capture isolates Flash-Next layer-input extraction without a draft.
+// --ple-graph checks the managed Flash-Next graph without decoding.
 // Keep this usable with unpatched upstream as well as the downstream stack.
 static void require(bool ok, const char * message) {
     if (!ok) throw std::runtime_error(message);
@@ -115,19 +117,51 @@ static void check_feature_capture(llama_context * ctx) {
     std::puts("PASS Qwen4exp feature capture, layers=5 batches=292+90+4");
 }
 
+// Inspect the model's graph, not a reconstruction of the policy in a fixture.
+// The bulk matcher can only fire on the im2col branch. Short batches use that
+// branch for the MMVF reduction order even with the bulk matcher disabled.
+static void check_ple_graph(llama_context * ctx) {
+    const char * fast = std::getenv("PARACETAMOL_QWEN4EXP_QSA_GRAPH");
+    const char * conv = std::getenv("PARACETAMOL_QWEN4EXP_PLE_CONV");
+    const bool bulk = !conv || std::strcmp(conv, "0") != 0;
+    require(fast && std::strcmp(fast, "1") == 0, "PLE test requires the managed fast graph");
+    require(llama_n_seq_max(ctx) == 4 && llama_n_ubatch(ctx) >= 1024, "PLE test requires four slots and a 1K ubatch");
+    for (int seqs : {1, 4}) for (int tokens : {1, 4, 8, 9, 211, 255, 256}) {
+        auto * graph = llama_graph_reserve(ctx, tokens*seqs, seqs, seqs);
+        require(graph, "could not reserve PLE graph");
+        int found = 0;
+        for (int i = 0; i < ggml_graph_n_nodes(graph); ++i) {
+            const auto * node = ggml_graph_node(graph, i);
+            if (node->op != GGML_OP_IM2COL && node->op != GGML_OP_CONV_2D_DW) continue;
+            const auto * history = node->src[1]->view_src;
+            if (!history || std::strcmp(history->name, "qwen4exp_ple_history") != 0) continue;
+            require(history->type == GGML_TYPE_F32 && history->ne[0] == tokens + 9 &&
+                    history->ne[1] == 10240 && history->ne[2] == seqs, "unexpected Flash-Next PLE geometry");
+            ++found;
+            std::printf("PLE_GRAPH sequences=%d tokens_per_sequence=%d op=%s\n", seqs, tokens, ggml_op_name(node->op));
+            const bool matmul = tokens <= 8 || (bulk && seqs == 1 && tokens == 256);
+            require(node->op == (matmul ? GGML_OP_IM2COL : GGML_OP_CONV_2D_DW), "wrong PLE graph");
+        }
+        require(found == 1, "expected exactly one Flash-Next PLE convolution");
+    }
+    std::puts("PASS Flash-Next PLE graph, 14 shapes");
+}
+
 int main(int argc, char ** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const auto start = std::chrono::steady_clock::now();
     try {
         bool smoke = false;
         bool capture = false;
+        bool ple_graph = false;
         std::vector<char *> args = {argv[0]};
         for (int i = 1; i < argc; ++i) {
             if (std::strcmp(argv[i], "--state-smoke") == 0) smoke = true;
             else if (std::strcmp(argv[i], "--feature-capture") == 0) capture = true;
+            else if (std::strcmp(argv[i], "--ple-graph") == 0) ple_graph = true;
             else args.push_back(argv[i]);
         }
-        require(!smoke || !capture, "choose only one probe mode");
+        require(smoke + capture + ple_graph <= 1, "choose only one probe mode");
         args.push_back(nullptr);
         for (const char * key : {"PARACETAMOL_QWEN4EXP_QSA_GRAPH", "PARACETAMOL_QWEN4EXP_QSA_KERNEL",
                                 "GGML_CUDA_DISABLE_GRAPHS",
@@ -138,13 +172,17 @@ int main(int argc, char ** argv) {
         common_params params;
         params.n_ctx = 8192;
         params.n_batch = params.n_ubatch = 2048;
-        params.n_parallel = 1;
-        params.kv_unified = false;
+        params.n_parallel = ple_graph ? 4 : 1;
+        params.kv_unified = ple_graph;
         params.cache_type_k = params.cache_type_v = GGML_TYPE_F16;
         common_init();
         // Compile against the exact source under test. common_params is not a
         // stable ABI, even between upstream and a patched build of one commit.
         if (!common_params_parse((int) args.size() - 1, args.data(), params, LLAMA_EXAMPLE_CLI)) return 1;
+        if (ple_graph) {
+            require(params.n_parallel == 4 && params.kv_unified, "PLE test requires four unified slots");
+            params.warmup = false;
+        }
         llama_backend_init();
         auto instance = common_init_from_params(params);
         require(instance && instance->context(), "model initialization failed");
@@ -152,8 +190,9 @@ int main(int argc, char ** argv) {
         char arch[64] = {};
         llama_model_meta_val_str(instance->model(), "general.architecture", arch, sizeof(arch));
         require(std::string(arch) == "qwen4exp", "requires Qwen4exp model");
-        if (capture) {
-            check_feature_capture(ctx);
+        if (capture || ple_graph) {
+            if (capture) check_feature_capture(ctx);
+            else check_ple_graph(ctx);
             instance.reset();
             llama_backend_free();
             return 0;

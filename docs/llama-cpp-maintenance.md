@@ -78,51 +78,54 @@ needs its own admission and reliability evidence.
 
 ### Accepted baseline and open issues
 
-The current bounded Strix Halo deployment is `0bc838c7-r98` on ROCm
-10.2.0. Use the [r98 refresh record](research/llama-cpp-refresh-2026-12-12.md)
-for exact images, all 15 patch decisions, measured exceptions and pending
-coverage. Keep `74e7f44-r97` as rollback and r83 as the historical 128K
-performance reference. Full acceptance remains open.
+The bounded Strix Halo deployment is `38eff130-r103` on ROCm 10.2.0.
+The [r103 investigation](research/llama-cpp-flash-next-2026-12-24.md) records the
+fixes, matched Linux 7.3.10 comparisons and limits. Keep
+[`0bc838c7-r98`](research/llama-cpp-refresh-2026-12-24.md) for rollback
+and [r83](research/llama-cpp-performance-baseline-2026-11-25.md) for
+historical 128K drift. Full source and hardware acceptance remains open.
 
-The [r100 refresh](research/llama-cpp-refresh-2026-12-24.md) stopped on the
-first paired smoke group. Flash-Next plain returned passing Go code on r98
-and exhausted 2,048 tokens without code on `38eff130-r100` at xhigh. Keep
-the candidate isolated. For a separate investigation, compare the coding
-request alone with the full preceding sequence before expanding the matrix.
+1. Reconstruct the tree and run the [early compile check](../tools/llama-acceptance/compile-check.md)
+   for the split tests, QSA kernels, dispatch and private MMQ objects.
+   Keep the 148-case GDN manifest separate from r98's 140 cases.
+   Reject raw prologue inputs on the tiled path. Check poisoned expert
+   destinations and recurrent reset before loading a model.
+2. Run the [PLE graph test](testing-and-release.md#fast-flash-next-state-screen).
+   The [r100 port](research/llama-cpp-refresh-2026-12-24.md) changed the
+   small-batch F32 reduction order. This exhausted the 2,048-token xhigh
+   coding budget without producing code. Preserve the limit and the
+   independent CPU grader. Retain the [masked attention probe](../tools/llama-acceptance/README.md#prepare-matching-source-native-probes)
+   and feature-capture failures reproduced on r98 and r103. See the
+   [r99 investigation](research/llama-cpp-reliability-2026-12-14.md)
+   before trying a masking change.
+3. On regular Flash-Next use greedy DFlash2 at depth three and the plain
+   control. Both passed the warm-up, seven-case smoke, independent xhigh
+   suite, first-attempt Go and Python coding, cancellation, slot reuse
+   and changed media. Plain also passed strict short and the 247K history.
+4. Retain five DFlash2 thinking-off replay misses, its sampled history
+   population miss and both presets' 113.6K conditioned retrieval misses.
+   Require exact fresh matches. Prefer plain for near-limit histories.
+   Keep fixed-work 128K timings separate from xhigh coding. Pooled
+   generation time per token rose 0.19% on plain and 0.73% on DFlash2
+   against r98, both within observed variation. Retain REVIEW.
+   The QSA rejection control remains blocked on real request coverage.
 
-1. Reconstruct the tree and run the changed native cases first. A tiled
-   GDN launch must reject raw prologue inputs. Check the poisoned expert
-   destinations and recurrent reset before testing a model.
-2. On the regular Flash-Next 125B target use greedy DFlash2 depth three
-   with explicit xhigh and the same plain control. Require the exact
-   warm-up, slot marker, seven-case smoke and independent xhigh suite.
-   Both presets passed xhigh tools, coding on first attempts, cancellation,
-   slot reuse and changed media on r98.
-3. Preserve the completed-tool no-thinking replay FAIL. DFlash2 now misses
-   five of six fixed diagnostic cases versus one on r97. Plain short passes.
-   Do not extend the exception to a new symptom. Both presets miss the
-   113.6K conditioned query. At 247K, plain passed the full xhigh history
-   and DFlash2 failed on cache population under default sampling. The
-   successful temperature-zero pair is diagnostic only.
-4. Preserve the 128K REVIEW. Against r97, DFlash2 prefill time rose 2.37%
-   and decode time fell 10.54%. Plain prefill time rose 3.77%. The old
-   512/10 expert helper was faster but omitted required skipped-row writes.
-   Require a safe replacement and a new matched block before restoring it.
-   The QSA ceiling control remains BLOCKED on real request coverage.
+Keep automatic tool-choice hints off by default in the server before
+argument parsing. [Upstream #33394](https://github.com/ggml-org/llama.cpp/commit/2bd161d32aa96d469a4ed7d2ad096bde934d1765)
+can append instructions to the last user message on a tool follow-up.
+With tools supplied and `tool_choice: "none"`, check `/apply-template`
+in direct and router modes. The default must match r98 and explicit
+`prompt_hints: false`. Explicit `true` must still add the hint. This
+deliberately differs from the omitted-option case of upstream
+`tools/server/tests/unit/test_template.py::test_prompt_hints`. Check
+cached tokens and compare the tiny CPU router's worker arguments with
+the control, allowing only the ephemeral port to change, before GPU work.
 
-Qwen4 35B-A3B is Q8-only. Its xhigh tool cases passed, but the plain coding
-screen exhausted its budget and the 113.6K query missed an adjacent record.
-Keep MTP experimental. Changed cache layout broke prefix equivalence at
-both tested depths.
-
-The [reliability investigation](research/llama-cpp-reliability-2026-12-14.md)
-retains r98. On `gfx1151` use the [masked attention probe](../tools/llama-acceptance/README.md#prepare-matching-source-native-probes)
-and [feature-capture check](testing-and-release.md#fast-flash-next-state-screen)
-before the long suites. Both reproduce known failures on r98. The r99
-candidate passed both, but missed the cold 247K DFlash2 retrieval and
-exhausted the Qwen4 MTP coding budget. Prefer plain for the measured
-near-limit Flash-Next history. Keep fixed token-count timings with
-thinking disabled separate from the explicit xhigh results.
+Qwen4 35B-A3B is Q8-only. Its ordered plain and experimental MTP smoke
+checks passed on r103. The plain short checks failed on different cases
+on r98 and r103. Keep the shared campaign on HOLD. If revisiting MTP,
+run the ordered smoke on a fresh gateway. Sending the coding request
+first missed the r101 failure.
 
 ### Earlier source and packaging decisions
 
