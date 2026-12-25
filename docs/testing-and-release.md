@@ -189,6 +189,11 @@ unexplained slowdown, an absolute-floor failure or a new unresolved
 correctness or quality regression. A bounded decision leaves the full
 acceptance gate open.
 
+For a [Flash-Next decision](llama-cpp-maintenance.md#scope-of-a-bounded-refresh),
+keep Qwen4 35B-A3B results separate. A 35B-only output miss stays visible
+and leaves 35B unqualified. It does not block the bounded Flash-Next
+decision. A new shared correctness failure still blocks it.
+
 ### Package and fixture checks
 
 Package-local Go tests cover catalog invariants, download command confinement,
@@ -953,8 +958,8 @@ not a model-content result. A future Qwen4 dense or Flash family needs its own
 profile rather than inheriting this one.
 
 The [Qwen4 upstream follow-up](research/qwen4-upstream-followup-2026-12-05.md)
-tracks the matching public issues/PRs and the isolated diagnostics that must
-run before any source refresh or MTP promotion.
+tracks the matching issues and diagnostics for a dedicated 35B investigation
+or MTP promotion. Routine source updates keep 35B checks best effort.
 
 Current source refreshes use regular Unsloth Flash-Next UD-Q4_K_XL as the
 primary large-model acceptance case, with the managed greedy DFlash2 preset

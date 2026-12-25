@@ -84,6 +84,13 @@ risks. Review both upstream changes and carried patches.
 | `qwen4` | Add Qwen4 Q8_K_XL plain and experimental MTP smoke, xhigh, short and coding checks |
 | `shared` or `unknown` | Include all extras for common kernels, speculative paths or uncertain impact |
 
+For the usual [bounded Flash-Next refresh](../../docs/llama-cpp-maintenance.md#scope-of-a-bounded-refresh)
+touching shared paths, use `"risks": ["history", "prefill"]` and describe
+the deferred 35B coverage in `review`. Run any best-effort Qwen4 35B-A3B
+[smoke](../engine-smoke/README.md) separately. Selecting `qwen4`, `shared`
+or `unknown` includes the 35B groups in the same decision and a new miss
+there will stop it.
+
 For conditioned prefill only, include `"prefill_regression_percent": 10`
 with the percentage replaced by the predeclared baseline tolerance in
 0..100. The complete sequence includes cold 32K continuity, so the shorter

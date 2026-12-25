@@ -43,10 +43,8 @@ task. It screens gross faults only and never qualifies a source update.
 
 For two prepared builds on an idle `gfx1151`, use the
 [paired runner](../tools/llama-acceptance/runner.md). Review upstream and
-patch changes together. Select shared or unknown scope for uncertain paths.
-Preserve the first actionable decision separately from later experiments.
-An unresolved regression holds the candidate. Keep the existing deployment
-and scope further investigation separately.
+patch changes together. Preserve the first actionable decision separately
+from later experiments.
 
 Before runtime work, establish which host and render node are available,
 whether another workload is active, and who owns its gateway and containers.
@@ -54,6 +52,29 @@ A previous session's permission or recorded PID is not evidence that a
 process is still yours. Inspect image IDs, labels and process start times.
 Do not restart user workloads, prune resources or change host power, swap,
 kernel or driver policy as incidental test preparation.
+
+### Scope of a bounded refresh
+
+Prioritize regular Qwen3.8 Flash-Next 125B plain and greedy DFlash2 with
+explicit xhigh. For an update touching shared kernels, state or server
+behavior, run the Flash-Next comparison first with
+`"risks": ["history", "prefill"]` and a predeclared prefill tolerance.
+Record the shared changes and deferred coverage in `review`. Use `normal`
+only for a reviewed narrow change. Keep the native and hardware checks
+for every affected path, including the Qwen4Exp code used by Flash-Next.
+
+Qwen4 **35B-A3B** plain and experimental MTP runs and fixes are best
+effort. When a change warrants a quick check, run the ordered smoke
+separately. Compare a miss with the control and check whether it affects
+Flash-Next or exposes a shared defect. Fix a clear, inexpensive cause.
+Otherwise record the 35B-only miss and move on. Defer extended profiling,
+repeated rebuilds and model-specific tuning unless requested.
+
+Use `shared` or `unknown` for a broader decision that includes 35B.
+A HOLD still stops that campaign. Preserve it and report any narrower
+result separately. An unresolved regression on Flash-Next or in shared
+correctness still holds the update. A future Qwen4 Flash or 27B model
+needs its own admission and reliability evidence.
 
 ### Accepted baseline and open issues
 

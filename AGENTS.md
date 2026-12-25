@@ -35,6 +35,10 @@ making every document mandatory startup reading.
   Use the tracked [maintainer acceptance kit](tools/llama-acceptance/README.md)
   for production-path regression cases; a short suite alone is not source-update
   acceptance, and missing required gates remain BLOCKED/deferred.
+  Prioritize regular Qwen3.8 Flash-Next 125B plain and greedy DFlash2.
+  Keep [Qwen4 35B-A3B runs and fixes](docs/llama-cpp-maintenance.md#scope-of-a-bounded-refresh)
+  best effort. Check for shared failures, then defer 35B-only tuning.
+  Assess future Qwen4 Flash or 27B models independently.
 - Read [content catalog maintenance](docs/content-catalog.md) before changing
   models, bundles, recipes, licenses, or benchmark resources.
 - New or changed GGUF content also needs the
