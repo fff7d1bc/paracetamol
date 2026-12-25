@@ -84,6 +84,20 @@ adversarial manipulation of same-process ownership checks.
 
 ## Screen changes before a full build
 
+With the reviewed upstream commit available in a local Git repository,
+[replay the ordered patches](../../docs/llama-cpp-patch-maintenance.md#2-replay-in-a-disposable-source-checkout)
+and record their individual trees before building.
+
+```bash
+"$CHECKER" prepare-patches --source "$SOURCE" --out build/llama-patch-replay
+```
+
+Use the absolute repository root for `SOURCE`. The command reads the
+production pin from this checker's checkout, uses a private Git index and
+writes `prepare-patches.json`. It never fetches missing objects or runs
+Containerfile commands. Resolve conflicts and review changed guards before
+proceeding.
+
 Use the optional [early compile check](compile-check.md) to catch fixture API,
 source guard and selected HIP compilation failures before spending time on a
 full image. `prepare-compile` writes a recipe for a separate diagnostic target.

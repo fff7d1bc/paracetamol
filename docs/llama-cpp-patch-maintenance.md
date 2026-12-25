@@ -85,6 +85,35 @@ An apply conflict is blocked work, not evidence of upstream replacement.
 
 ## 2. Replay in a disposable source checkout
 
+Start with an offline replay from the integration checkout. Set `SOURCE`
+to the absolute root of a trusted local upstream Git worktree or bare
+repository containing the reviewed `LLAMA_CPP_COMMIT` and its source objects.
+Its checked-out revision, staged changes and working files are irrelevant
+to this replay. Use a fresh output outside that repository.
+
+```bash
+make llama-acceptance
+CHECKER=./build/linux-amd64/bin/llama-acceptance
+"$CHECKER" prepare-patches --source "$SOURCE" --out build/patch-replay
+```
+
+The checker reads the integration checkout's production recipe, freezes the
+Containerfile and patch bytes, and replays its checked Git apply pairs in
+order, including the late server and DFlash patches. It uses an isolated
+bare repository and index with read-only access to the supplied object
+store. It checks the recipe's patch digests, whitespace at each step and
+the final tree. Review `build/patch-replay/prepare-patches.json` for the
+pin, per-patch SHA-256, before/after trees, first failure and observed tree.
+A stale final guard remains a failure. Review the diff before changing it.
+Keep the local object store available for further inspection of the trees
+under `build/patch-replay/git`. The report and frozen inputs stand alone.
+
+This checks Git patch compatibility only. Submodules, other source guards,
+compilation, activation and the production build still require the checks
+below. The command never fetches, edits a source checkout, regenerates
+patches or changes a guard. Use the manual steps below for a conflict,
+regeneration or independent worktree inspection.
+
 Keep experiment source, generated patches and logs below ignored `build/`.
 Use a fresh clone/worktree of the reviewed upstream source, detached at the
 full candidate commit; never reset an existing user checkout. `SOURCE` below

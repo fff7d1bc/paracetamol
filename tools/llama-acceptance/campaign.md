@@ -129,6 +129,10 @@ and policy matched across arms; a changed inventory is not a matched comparison.
 
 ## 3. Build and qualify each normal source closure
 
+Run [offline patch replay](../../docs/llama-cpp-patch-maintenance.md#2-replay-in-a-disposable-source-checkout)
+with the matching checkout's checker and reviewed upstream object store.
+Retain the per-patch evidence with the private campaign ledger.
+
 For changes affecting native fixture APIs, convolution guards or supported HIP
 objects, consider the [early compile check](compile-check.md) before the full
 build. Record its time as preparation. A pass leaves this section required.
