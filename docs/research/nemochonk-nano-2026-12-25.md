@@ -1,13 +1,17 @@
 # NemoChonk Nano Preview on Strix Halo, 2026-12-25
 
-**Decision.** Admit one opt-in text and function-tool preset. It passed
+**Initial decision.** Admit one opt-in text and function-tool preset. It passed
 the first seven-case screen, a native Maki read and a separate 34,923-token
 lookup. This is enough for an interactive trial. Quality parity with
 Flash-Next, repeated coding seeds, long chat reuse and unattended agent
 work remain open. No source refresh, roster change, guided recipe, vision
-projector, draft or MTP is part of this admission. See the [launch
-guide](../guides/applications.md#trying-nemochonk-nano-preview) and
-[model admission policy](../model-admission.md).
+projector, draft or MTP was part of the initial admission.
+
+**Follow-up.** After the [coding trial](#coding-trial), we made the same
+preset available without experimental opt-in and added the
+[`nemochonk-nano` recipe](../guides/applications.md#trying-nemochonk-nano-preview).
+The hardware scope, preferred Maki model and recurring llama.cpp checks
+stay unchanged. See the [model admission policy](../model-admission.md).
 
 ## Artifact review
 
@@ -169,8 +173,37 @@ generation controls. Prompt processing took 51.26 s at 681 tok/s and
 61.7 GiB from 120.6 GiB before startup. The run did not populate 256K
 or the advertised 1M context.
 
+## Coding trial
+
+At `9cc9923` we used Maki 0.8.0 through the r104 gateway to give Nano two
+historical Go bugs in separate sessions. Each session exposed the bug
+report, one unfixed file and the read, edit and multiedit tools. We used
+low effort and allowed up to six turns with 4,096 output tokens per
+response. The model received no test feedback.
+
+- Streamed token accounting (`observability.go` at `ced7b773`) passed
+  18 tests in each of three CPU runs. The session took 5m 27s.
+- Failed backend cleanup (`scheduler.go` at `12b5dc13`) passed eight
+  tests in each of three CPU runs. The session took 11m 07s.
+
+The grader combined regression tests from `767e814` and `91a0f7b` with
+additional cases for fragmented streams and concurrent shutdown. We
+graded one low-effort patch per task three times. These results support
+interactive use. They leave repeatability across generations and
+compaction untested.
+
+## Verification after promotion
+
+With the experimental flag unset, a fresh gateway listed Nano and exported
+it to Maki alongside the preferred Flash-Next DFlash2. Using that export
+unchanged in an isolated session, Maki read a synthetic file once and
+returned its exact code. Both requests used high effort. A separate direct
+server at the default 65,536 tokens returned the requested marker at low
+effort.
+
 Private evidence is under `build/nemo-20261225/` in `audit/`,
-`screen/`, `gateway/`, `maki/`, `matched/` and `direct-large/`.
+`screen/`, `gateway/`, `maki/`, `matched/`, `direct-large/`, `code-trial/`
+and `promotion/`.
 Re-audit on artifact or template changes. Before widening backend or
 profile support, repeat the tool and multi-turn checks on that tuple.
 Use [model enrollment](../../tools/llama-acceptance/model-coverage.md#enroll-a-model)

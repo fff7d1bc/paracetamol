@@ -614,7 +614,7 @@
       ]
     },
     "llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl": {
-      "description": "Mistral 5 Nano Preview (NemoChonk 95B-A7B) Unsloth UD-Q8_K_XL text model, experimental",
+      "description": "Mistral 5 Nano Preview (NemoChonk 95B-A7B) Unsloth UD-Q8_K_XL text model with function tools",
       "application": "llama-cpp",
       "artifacts": [
         "mistralai-nemochonk-nano-95b-a7b-preview-license",
@@ -1108,7 +1108,6 @@
     "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl": {
       "bundle": "llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl",
       "artifact": "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl-1",
-      "experimental": true,
       "backends": [
         "rocm"
       ],

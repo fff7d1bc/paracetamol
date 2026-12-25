@@ -293,6 +293,7 @@ func (app *App) contentInstall(args []string) error {
 	set := app.flagsWithExamples("content install", usage("content", "install", "[TARGET [SELECTION]]", "[OPTIONS]"), []string{
 		identity.Command("content", "install"),
 		identity.Command("content", "install", "llama-cpp", "qwen3.8"),
+		identity.Command("content", "install", "llama-cpp", "nemochonk-nano"),
 		identity.Command("content", "install", "llama-cpp", "all", "--dry-run"),
 		identity.Command("content", "install", "llama-cpp", "all", "--local-mirror", "/path/to/old-data", "--local-mirror-move", "--acknowledge-license-risk"),
 	})
@@ -667,7 +668,7 @@ func (app *App) printLlamaModelDetails(managed catalog.Catalog, models []modelin
 				{"Backends", llamaBackendPolicy(preset)},
 				{"Context policy", llamaContextPolicy(preset)}, {"Template", llamaTemplatePolicy(preset)},
 				{"Speculation", llamaSpeculationPolicy(preset)}, {"Reasoning", llamaInventoryReasoningPolicy(preset)},
-				{"Sampling", modelSamplingPolicy(preset.SamplingPolicy)}, {"Flash Attention", llamaProfilePolicy(preset.FlashAttention)},
+				{"Sampling", modelSamplingPolicy(preset)}, {"Flash Attention", llamaProfilePolicy(preset.FlashAttention)},
 				{"K/V cache", llamaProfilePolicy(preset.KVCache)}, {"Model load", llamaModelLoadInventoryPolicy(preset.ModelLoad)},
 			})
 		}
@@ -766,11 +767,14 @@ func llamaInventoryReasoningPolicy(preset catalog.LlamaPreset) string {
 	return fmt.Sprintf("%s; %s; default %s", preset.ReasoningControl, strings.Join(levels, ", "), preset.ReasoningDefault)
 }
 
-func modelSamplingPolicy(policy string) string {
-	if policy == "" {
+func modelSamplingPolicy(preset catalog.LlamaPreset) string {
+	if preset.SamplingPolicy == "" {
 		return "request or native engine defaults"
 	}
-	return "gateway policy " + policy + " (thinking/non-thinking)"
+	if preset.ReasoningControl != "" && !preset.ReasoningOff {
+		return "gateway policy " + preset.SamplingPolicy + " (thinking only)"
+	}
+	return "gateway policy " + preset.SamplingPolicy + " (thinking/non-thinking)"
 }
 
 func llamaProfilePolicy(policy map[string]string) string {

@@ -95,7 +95,7 @@ needs its own admission and reliability evidence.
 ### Accepted baseline and open issues
 
 The current image is `38eff130-r104` on ROCm 10.2.0. It adds the
-[experimental NemoChonk template](research/nemochonk-nano-2026-12-25.md)
+[reviewed NemoChonk template](research/nemochonk-nano-2026-12-25.md)
 without changing llama.cpp source, kernels or the recurring model roster.
 The last bounded Flash-Next campaign used `38eff130-r103`.
 The [r103 investigation](research/llama-cpp-flash-next-2026-12-24.md) records the

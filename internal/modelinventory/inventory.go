@@ -147,8 +147,8 @@ func catalogLlamaModels(managed catalog.Catalog, dataRoot string, store *verific
 		shards := 0
 		for _, artifactID := range requiredIDs {
 			artifact := required[artifactID]
-			// Drafts and projectors affect readiness and size, not target sharding.
-			if !auxiliary[artifactID] {
+			// License files, drafts and projectors still count toward size and readiness.
+			if !auxiliary[artifactID] && strings.EqualFold(filepath.Ext(artifact.Destination), ".gguf") {
 				shards++
 			}
 			expected += artifact.Size

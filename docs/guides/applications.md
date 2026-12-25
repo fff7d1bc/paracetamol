@@ -128,8 +128,8 @@ artifacts and verification receipts keep their original paths and IDs.
 
 ### Trying NemoChonk Nano Preview
 
-The experimental **Mistral 5 Nano Preview** preset serves text and
-function tools on Strix Halo with ROCm. Its two Unsloth `UD-Q8_K_XL`
+The **Mistral 5 Nano Preview** preset serves text and function tools
+on Strix Halo with ROCm. Its two Unsloth `UD-Q8_K_XL`
 shards total 58.02 GB (54.04 GiB). They keep the native MXFP4 experts
 and use BF16 and F32 for the other tensors. Allow additional working
 memory for the server and cache. The bundle includes the
@@ -137,12 +137,12 @@ memory for the server and cache. The bundle includes the
 Review its terms before use.
 
 With the current application and content-tools images built, install the
-exact bundle and start a fresh gateway. The environment flag exposes
-**all** compatible installed experimental presets for that launch.
+recipe and start a fresh gateway. If you already installed the exact
+bundle, skip the install step.
 
 ```bash
-./paracetamol content install llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl
-PARACETAMOL_EXPERIMENTAL=1 ./paracetamol run gateway --backend rocm
+./paracetamol content install llama-cpp nemochonk-nano
+./paracetamol run gateway --backend rocm
 ```
 
 Select `unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl` in your
@@ -153,12 +153,12 @@ outside this preview.
 Reasoning is always on. Use `low` for quick replies, `high` (the default)
 or `max`. Allow room for reasoning in the output budget. When returning a
 tool result, replay the complete assistant message including
-`reasoning_content` and `tool_calls`. For Maki, refresh the
-[provider export](remote-maki.md) after starting the experimental gateway.
+`reasoning_content` and `tool_calls`. After restarting the gateway,
+[refresh the Maki provider](remote-maki.md#refreshes-and-alternative-addresses).
 Choose `max` explicitly when you want the highest level.
 
-See the [initial screen](../research/nemochonk-nano-2026-12-25.md) for
-tested tasks and limits.
+See the [initial screen and coding trial](../research/nemochonk-nano-2026-12-25.md)
+for tested tasks and limits.
 
 ### Choosing a managed Qwen preset
 

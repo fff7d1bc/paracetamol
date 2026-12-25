@@ -69,7 +69,7 @@ func TestDwarfStarRecipesAreRetired(t *testing.T) {
 	}
 }
 
-func TestQwen4RecipesInstallPlainQuantizationsWithoutSpeculation(t *testing.T) {
+func TestPlainModelRecipesInstallWithoutSpeculation(t *testing.T) {
 	if _, err := Find("llama-cpp", "qwen4"); err == nil {
 		t.Fatal("catch-all qwen4 recipe remains selectable")
 	}
@@ -77,6 +77,7 @@ func TestQwen4RecipesInstallPlainQuantizationsWithoutSpeculation(t *testing.T) {
 		id, bundle, preset string
 	}{
 		{"qwen4-35b-a3b-q8", "llama-unsloth-qwen4-35b-a3b-ud-q8-k-xl", "unsloth-qwen4-35b-a3b-ud-q8-k-xl"},
+		{"nemochonk-nano", "llama-unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl", "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl"},
 	} {
 		recipe, err := Find("llama-cpp", test.id)
 		if err != nil {

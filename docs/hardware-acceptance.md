@@ -5,7 +5,7 @@ This reference defines the current bounded smoke, manual matrix and result
 requirements for `gfx1150`, `gfx1151`, `gfx1200` and `gfx1201`.
 
 The [r104 NemoChonk screen](research/nemochonk-nano-2026-12-25.md) covers
-the experimental text preset on Strix Halo with ROCm. It leaves the
+the text and function-tool preset on Strix Halo with ROCm. It leaves the
 Flash-Next and other hardware gates below unchanged.
 
 The latest bounded campaign is the [r103 Flash-Next update](research/llama-cpp-flash-next-2026-12-24.md)

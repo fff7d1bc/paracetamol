@@ -23,7 +23,7 @@ Recipes are organized by their consuming application:
 
 ```text
 llama-cpp
-  qwen3.8  qwen3.8-flash-next  qwen4-35b-a3b-q8
+  qwen3.8  qwen3.8-flash-next  qwen4-35b-a3b-q8  nemochonk-nano
 ```
 
 Install interactively, or select one recipe explicitly:
@@ -34,16 +34,16 @@ Install interactively, or select one recipe explicitly:
 ./paracetamol content install llama-cpp qwen3.8-flash-next \
   --acknowledge-license-risk
 ./paracetamol content install llama-cpp qwen4-35b-a3b-q8
+./paracetamol content install llama-cpp nemochonk-nano
 ```
 
 The `qwen4-35b-a3b-q8` recipe installs the plain Q8 preset. Its `-mtp` preset
 uses the embedded head and remains experimental; it is not a recipe default.
 The Q4 tuple was retired on 2026-12-12.
 
-For [NemoChonk Nano Preview](applications.md#trying-nemochonk-nano-preview),
-use the exact bundle. Its 54.04 GiB of weights and separate license
-notice are included in `content install all`. Serving it requires an
-experimental launch on Strix Halo with ROCm.
+The [NemoChonk Nano Preview](applications.md#trying-nemochonk-nano-preview)
+recipe installs both UD-Q8_K_XL shards (54.04 GiB) and the separate license
+notice. Serving this preset requires Strix Halo with ROCm.
 
 Before a large install, choose the [data location](operations.md#persistent-data)
 and inspect the same selection with `--dry-run`. The plan includes all required

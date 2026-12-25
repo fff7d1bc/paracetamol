@@ -14,7 +14,7 @@ without the relevant acceptance checks.
 ## Integration and acceptance journals
 
 - [NemoChonk Nano Preview on Strix Halo](nemochonk-nano-2026-12-25.md)
-  records the UD-Q8_K_XL admission audit and initial r104 text and tool screen.
+  records the UD-Q8_K_XL audit, r104 text and tool screen, and Maki coding trial.
 - [Paired campaign time projection](llama-cpp-campaign-efficiency-2026-12-25.md)
   replays the saved r103 results and identifies three retrieval failures
   outside the proposed early decision.

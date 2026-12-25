@@ -104,7 +104,7 @@ Record the evidence in the audit ledger below or in a dated research record.
 
 | Scope | Reviewed template | SHA-256 | Evidence |
 | --- | --- | --- | --- |
-| Unsloth NemoChonk Nano Preview UD-Q8_K_XL | `nemochonk.jinja` | `4cd6d842cba2a13e460a2049cc8ced4a0dfcae4daf37648e20240170dc368986` | [Both target shards, license, tokenizer, full scale scan, hostile rendering and tool screen](research/nemochonk-nano-2026-12-25.md). Experimental text only on Strix Halo with ROCm. |
+| Unsloth NemoChonk Nano Preview UD-Q8_K_XL | `nemochonk.jinja` | `4cd6d842cba2a13e460a2049cc8ced4a0dfcae4daf37648e20240170dc368986` | [Both target shards, license, tokenizer, full scale scan, hostile rendering and tool screen](research/nemochonk-nano-2026-12-25.md). Text and function tools on Strix Halo with ROCm. |
 | Qwen3.8-family presets | `qwen3.8.jinja` | `eec13618752e4cc957e65efca4c052aac43683bfae884f07299022a1322d0e9a` | Existing reviewed override; embedded model templates and file tails are deferred to the one-time audit. |
 | Qwen3 0.6B | `qwen3-0.6b.jinja` | `a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8` | Existing reviewed override; embedded model template and tail deferred. |
 | Qwen4 35B-A3B Q8_K_XL | `qwen4.jinja` | `084d94b8f4e1276af930bdd4cf231991289e596ee16822cb20e6a809d34f585b` | Revision `3260a77` changes the full MTP block (30 tensors in `blk.40.*`, six under `nextn`). The 11,373-byte embedded template is unchanged. The second shard and projector match their previous hashes. Only the embedded MTP head is admitted. See the [Q8-only decision record](research/qwen4-35b-a3b-q8-only-2026-12-12.md). |

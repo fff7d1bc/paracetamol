@@ -118,7 +118,8 @@ Dense Q4 and other optional variants remain available. See
 for commands, memory limits and measured tradeoffs.
 
 On Strix Halo with ROCm, [NemoChonk Nano Preview](docs/guides/applications.md#trying-nemochonk-nano-preview)
-is an experimental text and tool option with 54.04 GiB of weights.
+supports text and function tools with 54.04 GiB of weights. Install it with
+`./paracetamol content install llama-cpp nemochonk-nano`.
 
 For an isolated direct server or interactive terminal instead of the gateway:
 

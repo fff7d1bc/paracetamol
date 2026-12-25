@@ -117,19 +117,22 @@ func TestLlamaRejectsInvalidExplicitScan(t *testing.T) {
 }
 
 func TestLlamaSeparatesVariantRequirementsAndExcludesAuxiliaryShards(t *testing.T) {
-	for _, role := range []string{"draft", "projector"} {
+	for _, role := range []string{"draft", "projector", "license"} {
 		t.Run(role, func(t *testing.T) {
 			managed := fixtureCatalog()
 			extra := catalog.Artifact{ID: "extra", Destination: "extra.gguf", Target: "llama-models", Size: 4, SHA256: "0"}
-			managed.Artifacts[extra.ID] = extra
 			managed.Bundles["variant"] = catalog.Bundle{ID: "variant", Application: "llama-cpp", Artifacts: []string{"known-first", "known-second", extra.ID}}
 			variant := catalog.LlamaPreset{ID: "variant", Artifact: "known-first", Bundle: "variant"}
-			if role == "draft" {
+			switch role {
+			case "draft":
 				variant.DraftArtifact = extra.ID
 				variant.SpeculativeType = "draft-dflash"
-			} else {
+			case "projector":
 				variant.MMProjArtifact = extra.ID
+			case "license":
+				extra.Destination = "LICENSE.md"
 			}
+			managed.Artifacts[extra.ID] = extra
 			managed.LlamaPresets[variant.ID] = variant
 			dataRoot := t.TempDir()
 			store, err := verification.Load(dataRoot)

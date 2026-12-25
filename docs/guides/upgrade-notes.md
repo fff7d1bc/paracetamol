@@ -67,12 +67,17 @@ recording a reproducible report.
 
 ## llama.cpp r104 (2026-12-25)
 
-Run `./paracetamol build llama-cpp` before restarting the gateway or a
-direct server. This packages the reviewed [NemoChonk Nano Preview
-template](applications.md#trying-nemochonk-nano-preview) on the same
+When upgrading from r103 or earlier, run `./paracetamol build llama-cpp`
+before restarting the gateway or a direct server. This packages the reviewed
+[NemoChonk Nano Preview template](applications.md#trying-nemochonk-nano-preview) on the same
 llama.cpp revision and ROCm version as r103. Existing Qwen installations
-keep their files and settings. The new bundle is optional and its preset
-requires `PARACETAMOL_EXPERIMENTAL=1`.
+keep their files and settings.
+
+The optional `nemochonk-nano` recipe installs the same bundle as the initial
+preview. Serving it on Strix Halo with ROCm no longer requires
+`PARACETAMOL_EXPERIMENTAL=1`. If you already have r104 and the verified
+bundle, reuse the image and model files. Restart the gateway and
+[refresh your Maki provider](remote-maki.md#refreshes-and-alternative-addresses).
 
 ## llama.cpp r103 (2026-12-25)
 

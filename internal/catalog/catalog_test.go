@@ -76,9 +76,11 @@ func TestNemoChonkPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	const id = "unsloth-nemochonk-nano-95b-a7b-preview-ud-q8-k-xl"
-	p := loaded.LlamaPresets[id]
-	if _, visible := loaded.WithoutExperimentalLlamaPresets().LlamaPresets[id]; visible ||
-		!p.Experimental || !p.SupportsRuntime("rocm", "strix-halo") || p.SupportsBackend("vulkan") ||
+	p, visible := loaded.WithoutExperimentalLlamaPresets().LlamaPresets[id]
+	if !visible || p.Experimental {
+		t.Fatal("NemoChonk must be available without experimental opt-in")
+	}
+	if !p.SupportsRuntime("rocm", "strix-halo") || p.SupportsBackend("vulkan") ||
 		!reflect.DeepEqual(p.BackendProfiles["rocm"], []string{"strix-halo"}) ||
 		p.DefaultContext != 65536 || p.FlashAttention["strix-halo"] != "on" || p.KVCache["strix-halo"] != "f16" ||
 		p.SpeculativeType != "" || p.DraftArtifact != "" || p.MMProjArtifact != "" {

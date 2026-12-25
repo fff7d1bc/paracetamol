@@ -90,7 +90,11 @@ func TestContentModelInventoryIncludesAliasesAndDetailedPolicy(t *testing.T) {
 		},
 		LlamaPresets: map[string]catalog.LlamaPreset{
 			"qwen-base": {ID: "qwen-base", Bundle: "qwen", Artifact: "llama", DefaultContext: 65536, Jinja: true},
-			"qwen-mtp":  {ID: "qwen-mtp", Bundle: "qwen", Artifact: "llama", DefaultContext: 131072, SpeculativeType: "draft-mtp", DraftTokens: 3, SamplingPolicy: "qwen-policy"},
+			"qwen-mtp": {
+				ID: "qwen-mtp", Bundle: "qwen", Artifact: "llama", DefaultContext: 131072,
+				SpeculativeType: "draft-mtp", DraftTokens: 3, SamplingPolicy: "qwen-policy",
+				ReasoningControl: "toggle", ReasoningOff: true, ReasoningDefault: "on",
+			},
 		},
 	}
 	var stdout, stderr bytes.Buffer
@@ -100,11 +104,18 @@ func TestContentModelInventoryIncludesAliasesAndDetailedPolicy(t *testing.T) {
 	}
 	for _, expected := range []string{
 		"llama.cpp models", "qwen-base, qwen-mtp", "Managed preset details",
-		"Default context", "131072 tokens", "Sampling", "gateway policy qwen-policy",
+		"Default context", "131072 tokens", "Sampling", "gateway policy qwen-policy (thinking/non-thinking)",
 	} {
 		if !bytes.Contains(stdout.Bytes(), []byte(expected)) {
 			t.Fatalf("inventory lacks %q:\n%s", expected, stdout.String())
 		}
+	}
+}
+
+func TestContentModelInventoryRequiresThinkingForNemoChonk(t *testing.T) {
+	preset := catalog.LlamaPreset{SamplingPolicy: "nemochonk-nano", ReasoningControl: "effort"}
+	if got := modelSamplingPolicy(preset); got != "gateway policy nemochonk-nano (thinking only)" {
+		t.Fatalf("unexpected sampling description %q", got)
 	}
 }
 
